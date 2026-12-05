@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main, claude/isometric-post-apocalyptic-rpg-qz72do]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
