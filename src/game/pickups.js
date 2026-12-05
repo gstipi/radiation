@@ -15,7 +15,6 @@ export class Pickups {
     const scene = game.renderer.scene;
     const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
     this.orbPool = new InstPool(scene, new THREE.OctahedronGeometry(0.18, 0), new THREE.MeshBasicMaterial(), 256);
-    this.orbGlow = new InstPool(scene, new THREE.OctahedronGeometry(0.35, 0), new THREE.MeshBasicMaterial(add), 256);
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.boxPool = new InstPool(scene, simpleGeo((g) => { g.add('boxb', { sx: 0.5, sy: 0.32, sz: 0.36 }, 0xffffff); g.add('box', { y: 0.33, sx: 0.52, sy: 0.04, sz: 0.2 }, 0x8a8a8a); }), mat, 32);
     this.bagPool = new InstPool(scene, simpleGeo((g) => { g.add('ico', { y: 0.3, sx: 0.65, sy: 0.55, sz: 0.55 }, 0x6a5a40); g.add('box', { y: 0.6, sx: 0.15, sy: 0.15, sz: 0.15 }, 0x4a3a2a); }), mat, 32);
@@ -113,7 +112,7 @@ export class Pickups {
 
   render(time) {
     const g = this.g;
-    this.orbPool.begin(); this.orbGlow.begin(); this.boxPool.begin(); this.bagPool.begin(); this.beamPool.begin();
+    this.orbPool.begin(); this.boxPool.begin(); this.bagPool.begin(); this.beamPool.begin();
     const c = new THREE.Color();
     for (const p of this.list) {
       const bob = Math.sin(time * 3 + p.x) * 0.1;
@@ -122,7 +121,7 @@ export class Pickups {
         const v = p.value, col = v > 60 ? [0.9, 0.5, 1.0] : v > 15 ? [0.4, 0.7, 1.0] : [0.5, 1.0, 0.4];
         const s = Math.min(2, 0.8 + Math.log10(v + 1) * 0.5);
         this.orbPool.push(p.x, y + 0.4 + bob, p.z, time * 2, s, s, s, col[0], col[1], col[2]);
-        this.orbGlow.push(p.x, y + 0.4 + bob, p.z, time * 2, s, s, s, col[0] * 0.4, col[1] * 0.4, col[2] * 0.4);
+        g.fx.glow(p.x, y + 0.4 + bob, p.z, s * 0.9, v > 60 ? 0xe080ff : v > 15 ? 0x60b0ff : 0x80ff60, 0.7);
       } else if (p.kind === 'item') {
         c.set(RARITY[p.item.rarity].color);
         this.bagPool.push(p.x, y, p.z, p.t, 1, 1, 1, c.r * 0.6 + 0.4, c.g * 0.6 + 0.4, c.b * 0.6 + 0.4);
@@ -132,9 +131,9 @@ export class Pickups {
       } else {
         c.setHex(KIND_COLOR[p.kind] ?? 0xffffff);
         this.boxPool.push(p.x, y + 0.05 + Math.max(0, bob), p.z, time + p.x, 1, 1, 1, c.r, c.g, c.b);
-        this.orbGlow.push(p.x, y + 0.25, p.z, 0, 1.2, 0.6, 1.2, c.r * 0.25, c.g * 0.25, c.b * 0.25);
+        g.fx.glow(p.x, y + 0.35, p.z, 1.1, KIND_COLOR[p.kind] ?? 0xffffff, 0.35);
       }
     }
-    this.orbPool.end(); this.orbGlow.end(); this.boxPool.end(); this.bagPool.end(); this.beamPool.end();
+    this.orbPool.end(); this.boxPool.end(); this.bagPool.end(); this.beamPool.end();
   }
 }

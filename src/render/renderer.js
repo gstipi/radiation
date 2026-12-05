@@ -19,6 +19,8 @@ export class Renderer {
     this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.pr));
     this.r.shadowMap.enabled = this.q.shadows;
     this.r.shadowMap.type = THREE.PCFShadowMap;
+    this.r.shadowMap.autoUpdate = false; // refreshed every other frame in follow()
+    this.frameN = 0;
     this.r.outputColorSpace = THREE.SRGBColorSpace;
     this.r.toneMapping = THREE.ACESFilmicToneMapping;
     this.r.toneMappingExposure = 0.9;
@@ -42,7 +44,7 @@ export class Renderer {
     this.sun.castShadow = this.q.shadows;
     if (this.q.shadows) {
       this.sun.shadow.mapSize.set(this.q.shadowSize, this.q.shadowSize);
-      const s = 34; Object.assign(this.sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 120 });
+      const s = 26; Object.assign(this.sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 90 });
       this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.04;
     }
     this.scene.add(this.sun); this.scene.add(this.sun.target);
@@ -101,8 +103,12 @@ export class Renderer {
     const t = this.target;
     this.camera.position.set(t.x + CAM_DIR.x * CAM_DIST + sx, t.y + CAM_DIR.y * CAM_DIST, t.z + CAM_DIR.z * CAM_DIST + sz);
     this.camera.lookAt(t.x + sx, t.y, t.z + sz);
-    this.sun.position.set(t.x - 20, t.y + 40, t.z + 12);
-    this.sun.target.position.set(t.x, t.y, t.z);
+    // snap the shadow camera to its texel grid (no shimmering) and refresh shadows every other frame
+    const sc = this.sun.shadow.camera, texel = (sc.right - sc.left) / (this.q.shadowSize || 1024);
+    const sx_ = Math.round(t.x / texel) * texel, sz_ = Math.round(t.z / texel) * texel;
+    this.sun.position.set(sx_ - 20, t.y + 40, sz_ + 12);
+    this.sun.target.position.set(sx_, t.y, sz_);
+    if (this.q.shadows && (this.frameN++ & 1) === 0) this.r.shadowMap.needsUpdate = true;
   }
   snap(x, y, z) { this.target.set(x, y, z); this.follow(x, y, z, 1); }
   addShake(v) { if (this.settings.shake !== false) this.shake = Math.min(1.2, this.shake + v); }

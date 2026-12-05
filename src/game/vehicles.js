@@ -152,7 +152,7 @@ export class Vehicles {
     }
     // player rides along
     P.x = V.x; P.z = V.z; P.y = g.gen.height(V.x, V.z); P.vx = Math.sin(V.yaw) * V.speed; P.vz = Math.cos(V.yaw) * V.speed;
-    if (R.next() < Math.abs(V.speed) / 20) g.fx.particle(V.x - Math.sin(V.yaw) * 1.5, P.y + 0.2, V.z - Math.cos(V.yaw) * 1.5, R.float(-1, 1), 1.5, R.float(-1, 1), 0.8, 0.4, 0x9a8a70, { g: -0.5, drag: 2 });
+    if (R.next() < Math.abs(V.speed) / 20) g.fx.particle(V.x - Math.sin(V.yaw) * 1.5, P.y + 0.2, V.z - Math.cos(V.yaw) * 1.5, R.float(-1, 1), 1.5, R.float(-1, 1), 0.8, 0.4, 0x9a8a70, { g: -0.5, drag: 2, smoke: true });
     if (R.next() < dt * (2 + Math.abs(V.speed) / 3)) g.audio.play('saw');
   }
 

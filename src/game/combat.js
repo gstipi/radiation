@@ -15,7 +15,6 @@ export class Combat {
     const scene = game.renderer.scene;
     const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
     this.tracerPool = new InstPool(scene, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(add), 128);
-    this.orbPool = new InstPool(scene, new THREE.IcosahedronGeometry(0.5, 1), new THREE.MeshBasicMaterial(add), 128);
     this.coreOrbPool = new InstPool(scene, new THREE.IcosahedronGeometry(0.5, 0), new THREE.MeshBasicMaterial(), 128);
     this.solidPool = new InstPool(scene, simpleGeo((g) => { g.add('cyl8', { y: -0.3, sx: 0.5, sy: 0.6, sz: 0.5 }, 0x4a5a3a); g.add('cone8', { y: 0.3, sx: 0.5, sy: 0.3, sz: 0.5 }, 0x8a3a20); }), new THREE.MeshLambertMaterial({ vertexColors: true }), 32);
     this.gadgetMat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -273,7 +272,7 @@ export class Combat {
             const dmgMul = p.kind === 'flame' ? Math.max(0.4, 1 - p.age / p.life * 0.6) : 1;
             this.damage(e, p.dmg * dmgMul, { w: p.w, sx: p.sx, sz: p.sz, kind: p.kind === 'flame' ? 'burn' : undefined, quiet: p.kind === 'flame' });
             if (p.kind === 'flame' && R.next() < 0.5) { e.status.burn = 2.5; e.status.burnDps = Math.max(e.status.burnDps, p.dmg * 1.2); }
-            if (p.kind !== 'flame') g.fx.directional(p.x, p.y, p.z, p.vx, p.vz, 3, e.def.metal ? 0xffd080 : (e.blood ?? 0x7a1a12), { speed: 4, life: 0.35, size: 0.1, glow: e.def.metal, ground: e.y });
+            if (p.kind !== 'flame') g.fx.directional(p.x, p.y, p.z, p.vx, p.vz, e.def.metal ? 3 : 4, e.def.metal ? 0xffd080 : (e.blood ?? 0x7a1a12), { speed: 4.5, life: 0.5, size: e.def.metal ? 0.1 : 0.07, glow: e.def.metal, ground: e.y, stain: !e.def.metal });
             (p.hit ||= new Set()).add(e);
             if (p.pierce-- <= 0) { dead = true; break; }
           }
@@ -292,7 +291,7 @@ export class Combat {
       if (!dead && p.age >= p.life && p.blast && !p.lob) { this.explosion(p.x, p.z, p.blast, p.dmg, p.o, { w: p.w, src: p.src }); }
       if (!dead && p.age >= p.life && p.lob) this.land(p);
       // trails
-      if (p.kind === 'rocket' || p.kind === 'erocket') g.fx.particle(p.x, p.y, p.z, R.float(-0.5, 0.5), R.float(0, 1), R.float(-0.5, 0.5), 0.5, 0.25, 0x8a8a8a, { g: -1, drag: 2 });
+      if (p.kind === 'rocket' || p.kind === 'erocket') g.fx.particle(p.x, p.y, p.z, R.float(-0.5, 0.5), R.float(0, 1), R.float(-0.5, 0.5), 0.9, 0.5, 0x8a8a8a, { g: -1, drag: 2, smoke: true });
       if (p.kind === 'acid' && R.next() < 0.3) g.fx.particle(p.x, p.y, p.z, 0, 0, 0, 0.3, 0.15, p.color, { g: 2, glow: true });
       if (dead || p.age >= p.life) { this.proj[i] = this.proj[this.proj.length - 1]; this.proj.pop(); }
     }
@@ -388,32 +387,33 @@ export class Combat {
 
   render() {
     const g = this.g;
-    this.tracerPool.begin(); this.orbPool.begin(); this.coreOrbPool.begin(); this.solidPool.begin();
+    this.tracerPool.begin(); this.coreOrbPool.begin(); this.solidPool.begin();
+    const fx = g.fx;
     for (const p of this.proj) {
       const yaw = Math.atan2(p.vx, p.vz);
       switch (p.kind) {
-        case 'bullet': this.tracerPool.push(p.x, p.y, p.z, yaw, 0.07, 0.07, 0.9, 1.0, 0.85, 0.45); break;
+        case 'bullet': this.tracerPool.push(p.x, p.y, p.z, yaw, 0.06, 0.06, 1.0, 1.0, 0.85, 0.45); fx.glow(p.x, p.y, p.z, 0.45, 0xffc060, 0.6); break;
         case 'pellet': this.tracerPool.push(p.x, p.y, p.z, yaw, 0.06, 0.06, 0.45, 1.0, 0.75, 0.35); break;
-        case 'bolt': this.tracerPool.push(p.x, p.y, p.z, yaw, 0.06, 0.06, 1.0, 0.8, 0.7, 0.5); break;
-        case 'shard': this.tracerPool.push(p.x, p.y, p.z, yaw, 0.1, 0.1, 0.6, 0.6, 1.0, 0.7); break;
+        case 'bolt': this.tracerPool.push(p.x, p.y, p.z, yaw, 0.06, 0.06, 1.0, 0.8, 0.7, 0.5); fx.glow(p.x, p.y, p.z, 0.35, 0xd0c0a0, 0.4); break;
+        case 'shard': this.tracerPool.push(p.x, p.y, p.z, yaw, 0.1, 0.1, 0.6, 0.6, 1.0, 0.7); fx.glow(p.x, p.y, p.z, 0.8, 0x90ffb0, 0.8); break;
         case 'flame': {
-          const k = p.age / p.life, s = 0.4 + k * 1.6;
-          this.orbPool.push(p.x, p.y + k * 0.6, p.z, 0, s, s, s, 1.0 * (1 - k * 0.6), 0.45 * (1 - k), 0.1 * (1 - k));
+          const k = p.age / p.life, s = 0.8 + k * 2.6;
+          fx.glow(p.x, p.y + k * 0.8, p.z, s, k < 0.35 ? 0xffd070 : 0xff7020, (1 - k) * 0.9);
           break;
         }
         case 'grenade': case 'rocket': case 'erocket':
           this.solidPool.push(p.x, p.y, p.z, yaw, 0.45, 0.45, 0.45, 1, 1, 1, p.lob ? p.age * 10 : Math.PI / 2);
-          if (p.kind !== 'grenade') this.orbPool.push(p.x - p.vx * 0.03, p.y, p.z - p.vz * 0.03, 0, 0.5, 0.5, 0.5, 1, 0.5, 0.1);
+          if (p.kind !== 'grenade') fx.glow(p.x - p.vx * 0.03, p.y, p.z - p.vz * 0.03, 1.4, 0xff9030, 0.9);
           break;
         default: { // enemy shots / acid
           _c.setHex(p.color ?? 0xff6030);
           const s = (p.r || 0.2) * 2;
-          this.orbPool.push(p.x, p.y, p.z, 0, s * 1.6, s * 1.6, s * 1.6, _c.r * 0.6, _c.g * 0.6, _c.b * 0.6);
+          fx.glow(p.x, p.y, p.z, s * 4, p.color ?? 0xff6030, 0.85);
           this.coreOrbPool.push(p.x, p.y, p.z, 0, s * 0.7, s * 0.7, s * 0.7, Math.min(1, _c.r + 0.5), Math.min(1, _c.g + 0.5), Math.min(1, _c.b + 0.5));
         }
       }
       if (p.lob) g.fx.shadow(p.x, g.world.gen.height(p.x, p.z), p.z, 0.25);
     }
-    this.tracerPool.end(); this.orbPool.end(); this.coreOrbPool.end(); this.solidPool.end();
+    this.tracerPool.end(); this.coreOrbPool.end(); this.solidPool.end();
   }
 }

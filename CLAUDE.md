@@ -27,6 +27,9 @@ npm run preview   # serve dist/ on port 4173
 ## Conventions
 - Everything procedural derives from the run seed (`core/rng.js`). Cosmetic randomness uses the unseeded `fx` RNG.
 - Draw many similar objects with `InstPool` (one draw call per type). Static chunk geometry goes through `GeoBuilder`.
+- Creature models tag parts with limb codes (`limb`, pivot `px/py/pz`); `applyLimbAnimation` animates them in the vertex shader from the per-instance `iAnim` (walk phase, move amount, attack). `GeoBuilder` also bakes ground AO (`aoBase`) and organic displacement (`warp`).
+- Effects go through `FX`: `burst/particle` (`glow`, `smoke`, `stain` options), `decal` (atlas variants 0–2 splatter, 3 scorch; `grow`), `glow()` for one-frame halos, `flash`, `ring`, `beam`.
+- Graphics budget: about 100–150k triangles and ~60 draw calls in a 40-enemy fight. Benchmark changes against that; shadows refresh every other frame, and auto quality drops them when fps falls below 42.
 - Keep mobile performance in mind: about 60 fps on a mid-range phone, few draw calls, no per-frame allocations in hot loops.
 
 ## Testing

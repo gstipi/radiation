@@ -1,6 +1,14 @@
 // Procedural prop builders. Each adds geometry to `gb` (lit) or `glow` (unlit/emissive)
 // and pushes colliders: {t:'c',x,z,r} circles or {t:'b',x,z,hw,hd} axis-aligned boxes.
+import * as THREE from 'three';
 const PI = Math.PI, H = PI / 2;
+const _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _eu = new THREE.Euler();
+// tapered branch/trunk segment from a to b (bottom radius r)
+function limbSeg(gb, a, b, r, color, warp = 0) {
+  _d.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]); const L = _d.length(); _d.normalize();
+  _q.setFromUnitVectors(_up, _d); _eu.setFromQuaternion(_q, 'XYZ');
+  gb.add('trunk', { x: a[0], y: a[1], z: a[2], sx: r * 2, sy: L, sz: r * 2, rx: _eu.x, ry: _eu.y, rz: _eu.z, warp: warp * r }, color, 0.06);
+}
 
 const C = {
   bark: 0x4a3c2e, barkDark: 0x2e261e, barkPale: 0x8a8070, leafDead: 0x6a6038, pine: 0x34442c, pineDark: 0x283422,
@@ -16,46 +24,58 @@ function snowCap(gb, b, x, y, z, s) { if (b.snow) gb.add('cone6', { x, y, z, sx:
 
 export const PROPS = {
   deadTree(gb, g, x, y, z, r, b, col) {
-    const h = r.float(3, 6), lean = r.float(-0.15, 0.15), ry = r.float(0, PI * 2);
+    const h = r.float(3.2, 6.2), ry = r.float(0, PI * 2);
     const c = r.chance(0.3) ? C.barkPale : C.bark;
-    gb.add('cyl6', { x, y, z, sx: 0.35, sy: h, sz: 0.35, rz: lean }, c, 0.1);
-    for (let i = 0; i < r.int(2, 4); i++) {
-      const by = y + h * r.float(0.45, 0.9), a = ry + i * 2.1, bl = r.float(1, 2.2);
-      gb.add('cyl6', { x: x + Math.sin(a) * 0.3, y: by, z: z + Math.cos(a) * 0.3, sx: 0.14, sy: bl, sz: 0.14, rx: Math.cos(a) * 0.9, rz: -Math.sin(a) * 0.9 }, c, 0.1);
+    const top = [x + r.float(-0.5, 0.5), y + h, z + r.float(-0.5, 0.5)];
+    limbSeg(gb, [x, y - 0.2, z], top, 0.26 + h * 0.025, c, 0.06);
+    for (let i = 0; i < 3; i++) { const a = ry + i * 2.1; gb.add('cone4', { x: x + Math.sin(a) * 0.25, y: y - 0.05, z: z + Math.cos(a) * 0.25, sx: 0.35, sy: 0.6, sz: 0.25, rx: Math.cos(a) * 0.9, rz: -Math.sin(a) * 0.9, ry: a }, C.barkDark); } // roots
+    const n = r.int(3, 5);
+    for (let i = 0; i < n; i++) {
+      const k = r.float(0.4, 0.92), a = ry + i * (6.283 / n) + r.float(-0.4, 0.4), bl = r.float(1.0, 2.2) * (1.1 - k * 0.5);
+      const bx = x + (top[0] - x) * k, by = y + h * k, bz = z + (top[2] - z) * k;
+      const end = [bx + Math.sin(a) * bl, by + bl * r.float(0.35, 0.8), bz + Math.cos(a) * bl];
+      limbSeg(gb, [bx, by, bz], end, 0.08, c, 0.04);
+      const a2 = a + r.float(-1, 1); limbSeg(gb, end, [end[0] + Math.sin(a2) * 0.6, end[1] + r.float(0.1, 0.5), end[2] + Math.cos(a2) * 0.6], 0.035, c);
     }
-    if (b.snow) snowCap(gb, b, x, y + h * 0.95, z, 0.5);
+    if (b.snow) { snowCap(gb, b, top[0], top[1] - 0.1, top[2], 0.35); gb.add('cone6', { x, y: y - 0.1, z, sx: 1.4, sy: 0.3, sz: 1.4 }, C.snow); }
     col.push({ t: 'c', x, z, r: 0.35 });
   },
   pine(gb, g, x, y, z, r, b, col) {
-    const h = r.float(4, 7);
-    gb.add('cyl6', { x, y, z, sx: 0.3, sy: h * 0.4, sz: 0.3 }, C.barkDark);
-    const dead = r.chance(0.5);
-    for (let i = 0; i < 3; i++) gb.add('cone6', { x, y: y + h * (0.25 + i * 0.22), z, sx: (2.4 - i * 0.6), sy: h * 0.35, sz: (2.4 - i * 0.6), ry: i }, dead ? C.leafDead : C.pine, 0.12);
+    const h = r.float(4, 7.5), dead = r.chance(0.45);
+    limbSeg(gb, [x, y - 0.2, z], [x, y + h * 0.9, z], 0.2, C.barkDark);
+    for (let i = 0; i < 4; i++) { const s = 2.6 - i * 0.55; gb.add('cone8', { x, y: y + h * (0.18 + i * 0.18), z, sx: s, sy: h * 0.32, sz: s, ry: i * 0.7, warp: 0.12 }, dead ? (i % 2 ? C.leafDead : 0x5a5030) : (i % 2 ? C.pine : 0x3a4a30), 0.1); }
     col.push({ t: 'c', x, z, r: 0.45 });
   },
   snowPine(gb, g, x, y, z, r, b, col) {
     const h = r.float(4, 7.5);
-    gb.add('cyl6', { x, y, z, sx: 0.3, sy: h * 0.4, sz: 0.3 }, C.barkDark);
-    for (let i = 0; i < 3; i++) {
-      const s = 2.5 - i * 0.65;
-      gb.add('cone6', { x, y: y + h * (0.25 + i * 0.22), z, sx: s, sy: h * 0.35, sz: s, ry: i }, C.pineDark, 0.1);
-      gb.add('cone6', { x, y: y + h * (0.33 + i * 0.22), z, sx: s * 0.75, sy: h * 0.25, sz: s * 0.75, ry: i }, C.snow, 0.03);
+    limbSeg(gb, [x, y - 0.2, z], [x, y + h * 0.9, z], 0.2, C.barkDark);
+    for (let i = 0; i < 4; i++) {
+      const s = 2.7 - i * 0.58;
+      gb.add('cone8', { x, y: y + h * (0.18 + i * 0.18), z, sx: s, sy: h * 0.32, sz: s, ry: i * 0.7, warp: 0.1 }, C.pineDark, 0.08);
+      gb.add('cone8', { x, y: y + h * (0.27 + i * 0.18), z, sx: s * 0.72, sy: h * 0.2, sz: s * 0.72, ry: i * 0.7 }, C.snow, 0.03);
     }
     col.push({ t: 'c', x, z, r: 0.45 });
   },
   rock(gb, g, x, y, z, r, b, col) {
-    const s = r.float(0.6, 2.2);
-    gb.add(r.chance(0.5) ? 'dode' : 'ico', { x, y: y + s * 0.25, z, sx: s * r.float(0.8, 1.4), sy: s * r.float(0.5, 0.9), sz: s * r.float(0.8, 1.3), ry: r.float(0, 6), rx: r.float(-0.3, 0.3) }, b.id === 'desert' ? 0xa08868 : b.id === 'tundra' ? 0x8a9098 : C.rock, 0.12);
-    if (b.snow) gb.add('ico', { x, y: y + s * 0.55, z, sx: s * 0.9, sy: s * 0.25, sz: s * 0.9 }, C.snow, 0.02);
+    const s = r.float(0.6, 2.2), base = b.id === 'desert' ? 0xa08868 : b.id === 'tundra' ? 0x8a9098 : b.id === 'crater' ? 0x4a4842 : C.rock;
+    const sx = s * r.float(0.8, 1.4), sy = s * r.float(0.5, 0.85), sz = s * r.float(0.8, 1.3), ry = r.float(0, 6);
+    gb.add('ico1', { x, y: y + sy * 0.3, z, sx, sy, sz, ry, rx: r.float(-0.2, 0.2), warp: s * 0.14 }, base, 0.08);
+    if (s > 1.1 && r.chance(0.6)) gb.add('ico1', { x: x + sx * 0.45, y: y + sy * 0.1, z: z + sz * 0.2, s: s * 0.45, ry, warp: s * 0.08 }, base, 0.1);
+    if (b.snow) gb.add('ico1', { x, y: y + sy * 0.62, z, sx: sx * 0.85, sy: sy * 0.25, sz: sz * 0.85, ry, warp: s * 0.05 }, C.snow, 0.02);
+    else if ((b.id === 'forest' || b.id === 'swamp' || b.id === 'jungle') && r.chance(0.6)) gb.add('ico1', { x, y: y + sy * 0.58, z, sx: sx * 0.75, sy: sy * 0.22, sz: sz * 0.75, ry, warp: s * 0.06 }, C.moss, 0.1);
     if (s > 1) col.push({ t: 'c', x, z, r: s * 0.5 });
   },
   stump(gb, g, x, y, z, r, b, col) {
-    gb.add('cyl8', { x, y, z, sx: 0.7, sy: r.float(0.4, 0.9), sz: 0.7 }, C.bark, 0.1);
+    const h = r.float(0.4, 0.9);
+    gb.add('trunk', { x, y: y - 0.1, z, sx: 0.8, sy: h, sz: 0.8, warp: 0.04 }, C.bark, 0.1);
+    gb.add('cyl8', { x, y: y + h - 0.12, z, sx: 0.5, sy: 0.04, sz: 0.5 }, 0x8a7050);
+    for (let i = 0; i < 3; i++) { const a = i * 2.1 + r.float(0, 1); gb.add('cone4', { x: x + Math.sin(a) * 0.35, y: y - 0.05, z: z + Math.cos(a) * 0.35, sx: 0.3, sy: 0.5, sz: 0.2, rx: Math.cos(a) * 1.0, rz: -Math.sin(a) * 1.0 }, C.barkDark); }
     col.push({ t: 'c', x, z, r: 0.4 });
   },
   bush(gb, g, x, y, z, r, b) {
-    const c = b.id === 'suburbs' ? 0x6a6238 : b.id === 'jungle' ? C.jungle : 0x5a5a32;
-    for (let i = 0; i < r.int(2, 4); i++) gb.add('ico', { x: x + r.float(-0.5, 0.5), y: y + 0.3, z: z + r.float(-0.5, 0.5), s: r.float(0.6, 1.1), sy: r.float(0.4, 0.7) }, c, 0.15);
+    const c = b.id === 'suburbs' ? 0x6a6238 : b.id === 'jungle' ? C.jungle : b.id === 'tundra' ? 0x5a6058 : 0x5a5a32;
+    for (let i = 0; i < r.int(3, 5); i++) gb.add('ico1', { x: x + r.float(-0.55, 0.55), y: y + 0.25, z: z + r.float(-0.55, 0.55), s: r.float(0.55, 1.0), sy: r.float(0.45, 0.75), warp: 0.1 }, c, 0.15);
+    for (let i = 0; i < 3; i++) { const a = r.float(0, 6.28); limbSeg(gb, [x, y, z], [x + Math.sin(a) * 0.8, y + r.float(0.5, 1), z + Math.cos(a) * 0.8], 0.02, C.barkDark); }
   },
   log(gb, g, x, y, z, r, b, col) {
     const ry = r.chance(0.5) ? 0 : H, l = r.float(3, 5);
@@ -105,16 +125,28 @@ export const PROPS = {
   },
   car(gb, g, x, y, z, r, b, col) {
     const ry = r.float(0, PI * 2), c = r.pick([C.rust, 0x5a6a70, 0x7a3a30, 0x4a5a4a, 0x8a8a7a, 0x3a4a6a]);
-    const s = Math.sin(ry), co = Math.cos(ry);
-    const P = (lx, lz) => [x + lx * co + lz * s, z - lx * s + lz * co];
-    let [px, pz] = P(0, 0);
-    gb.add('boxb', { x: px, y: y + 0.25, z: pz, sx: 1.8, sy: 0.7, sz: 4, ry }, c, 0.1);
-    [px, pz] = P(0, -0.3);
-    gb.add('boxb', { x: px, y: y + 0.95, z: pz, sx: 1.6, sy: 0.55, sz: 2.1, ry }, c, 0.1);
-    gb.add('box', { x: px, y: y + 1.2, z: pz, sx: 1.62, sy: 0.3, sz: 1.8, ry }, C.glass);
-    for (const [wx, wz] of [[-0.85, 1.3], [0.85, 1.3], [-0.85, -1.3], [0.85, -1.3]]) { const [qx, qz] = P(wx, wz); gb.add('cyl8', { x: qx, y: y + 0.32, z: qz, sx: 0.55, sy: 0.25, sz: 0.55, rz: H, ry }, 0x1e1e1e); }
-    if (b.snow) gb.add('boxb', { x: px, y: y + 1.5, z: pz, sx: 1.5, sy: 0.12, sz: 1.9, ry }, C.snow);
-    let a = P(0, 1.1), bb = P(0, -1.1);
+    const M = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(r.float(-0.04, 0.04), ry, r.float(-0.05, 0.05))), new THREE.Vector3(1, 1, 1));
+    const A = (tpl, t, col, j = 0) => gb.add(tpl, { ...t, parent: M }, col, j);
+    A('boxb', { y: 0.32, sx: 1.8, sy: 0.55, sz: 4.1 }, c, 0.08); // body
+    A('box', { y: 0.86, z: 1.35, sx: 1.72, sy: 0.12, sz: 1.3, rx: 0.06 }, c, 0.08); // hood
+    A('box', { y: 0.86, z: -1.55, sx: 1.72, sy: 0.12, sz: 0.9 }, c, 0.08); // trunk lid
+    A('boxb', { y: 0.86, z: -0.25, sx: 1.62, sy: 0.55, sz: 1.9 }, c, 0.08); // cabin
+    A('box', { y: 1.43, z: -0.25, sx: 1.5, sy: 0.08, sz: 1.5 }, c, 0.08); // roof
+    A('box', { y: 1.15, z: 0.78, sx: 1.5, sy: 0.42, sz: 0.06, rx: -0.55 }, C.glass); // windshield
+    A('box', { y: 1.15, z: -1.25, sx: 1.5, sy: 0.38, sz: 0.06, rx: 0.5 }, C.glass);
+    for (const sd of [-1, 1]) A('box', { x: sd * 0.84, y: 1.12, z: -0.25, sx: 0.04, sy: 0.32, sz: 1.5 }, C.glass);
+    A('box', { y: 0.38, z: 2.08, sx: 1.9, sy: 0.18, sz: 0.12 }, 0x5a5a5a); A('box', { y: 0.38, z: -2.08, sx: 1.9, sy: 0.18, sz: 0.12 }, 0x5a5a5a); // bumpers
+    for (const sd of [-1, 1]) { A('box', { x: sd * 0.62, y: 0.68, z: 2.06, sx: 0.32, sy: 0.16, sz: 0.04 }, 0xc8c0a0); A('box', { x: sd * 0.68, y: 0.68, z: -2.06, sx: 0.28, sy: 0.12, sz: 0.04 }, 0x7a2018); }
+    for (let i = 0; i < 3; i++) A('box', { x: r.float(-0.7, 0.7), y: r.float(0.5, 0.9), z: r.float(-1.6, 1.6), sx: 0.06, sy: r.float(0.2, 0.4), sz: r.float(0.3, 0.6) }, C.rustDark); // rust patches
+    for (const [wx, wz] of [[-0.86, 1.3], [0.86, 1.3], [-0.86, -1.3], [0.86, -1.3]]) {
+      const flat = r.chance(0.3) ? 0.12 : 0;
+      A('cyl12', { x: wx + (wx < 0 ? -0.12 : 0.12), y: 0.36 - flat, z: wz, sx: 0.66, sy: 0.24, sz: 0.66, rz: H }, 0x1a1a1a);
+      A('cyl8', { x: wx + (wx < 0 ? -0.25 : 0.25), y: 0.36 - flat, z: wz, sx: 0.3, sy: 0.02, sz: 0.3, rz: H }, 0x7a7a7a);
+    }
+    if (r.chance(0.3)) A('box', { x: 0.4, y: 1.0, z: 1.6, sx: 0.5, sy: 0.04, sz: 0.4, rz: 0.6 }, c); // sprung hood panel
+    if (b.snow) A('boxb', { y: 1.16, z: -0.25, sx: 1.5, sy: 0.12, sz: 1.9 }, C.snow);
+    const P = (lx, lz) => [x + lx * Math.cos(ry) + lz * Math.sin(ry), z - lx * Math.sin(ry) + lz * Math.cos(ry)];
+    const a = P(0, 1.1), bb = P(0, -1.1);
     col.push({ t: 'c', x: a[0], z: a[1], r: 1.05 }, { t: 'c', x: bb[0], z: bb[1], r: 1.05 });
   },
   bus(gb, g, x, y, z, r, b, col) {

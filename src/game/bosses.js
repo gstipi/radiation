@@ -136,7 +136,7 @@ export class Bosses {
         if (!a.charging) { a.charging = true; a.ct = 0; a.hit = false; g.audio.play('growl'); }
         a.ct += dt;
         e.x += Math.sin(a.yaw) * p.speed * dt; e.z += Math.cos(a.yaw) * p.speed * dt;
-        if (R.next() < 0.6) g.fx.particle(e.x, e.y + 0.2, e.z, R.float(-2, 2), 2, R.float(-2, 2), 0.7, 0.5, 0x8a7a60, { g: -0.5, drag: 2 });
+        if (R.next() < 0.6) g.fx.particle(e.x, e.y + 0.2, e.z, R.float(-2, 2), 2, R.float(-2, 2), 0.7, 0.5, 0x8a7a60, { g: -0.5, drag: 2, smoke: true });
         if (!a.hit && d < e.r + P.r + 0.5) { a.hit = true; P.hurt(e.dmg * 1.5, e.x, e.z); P.knock(Math.sin(a.yaw) * 16, Math.cos(a.yaw) * 16); }
         if (a.ct >= p.dur || (e.blocked > 0.05 && a.ct > 0.15)) {
           if (e.blocked > 0.05) { g.renderer.addShake(0.5); g.fx.burst(e.x, e.y + 1, e.z, 10, 0xc0b090, { speed: 4, life: 0.6 }); }
@@ -220,7 +220,7 @@ export class Bosses {
       case 'burrow':
         if (a.t < 1.2) { // tunnel toward player
           g.enemies.moveToward(e, P.x, P.z, e.speed * 2.2, dt);
-          if (R.next() < 0.6) g.fx.particle(e.x + R.float(-1, 1), e.y + 0.1, e.z + R.float(-1, 1), R.float(-2, 2), 3, R.float(-2, 2), 0.6, 0.35, 0xc0c8d0, { drag: 1 });
+          if (R.next() < 0.6) g.fx.particle(e.x + R.float(-1, 1), e.y + 0.1, e.z + R.float(-1, 1), R.float(-2, 2), 3, R.float(-2, 2), 0.6, 0.35, 0xc0c8d0, { drag: 1, smoke: true });
         } else if (!a.marked) { a.marked = true; a.ex = P.x; a.ez = P.z; g.fx.ring(a.ex, P.y + 0.1, a.ez, p.r, 0xff3020, p.windup, { fill: true }); }
         if (a.marked && a.t >= 1.2 + p.windup) {
           e.x = a.ex; e.z = a.ez; e.hidden = false;

@@ -150,7 +150,7 @@ export class Player {
       g.audio.play('dash');
     }
     let mx = this.vx, mz = this.vz;
-    if (this.dashT > 0) { this.dashT -= dt; mx = this.dashDir.x * 21; mz = this.dashDir.z * 21; g.fx.particle(this.x, this.y + 0.2, this.z, R.float(-1, 1), 1, R.float(-1, 1), 0.4, 0.3, 0x9a8a70, { g: -0.5, drag: 2 }); }
+    if (this.dashT > 0) { this.dashT -= dt; mx = this.dashDir.x * 21; mz = this.dashDir.z * 21; g.fx.particle(this.x, this.y + 0.2, this.z, R.float(-1, 1), 1, R.float(-1, 1), 0.4, 0.3, 0x9a8a70, { g: -0.5, drag: 2, smoke: true }); }
     this.invuln -= dt;
     this.x += (mx + this.kx) * dt; this.z += (mz + this.kz) * dt;
     const kd = Math.exp(-dt * 7); this.kx *= kd; this.kz *= kd;

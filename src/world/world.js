@@ -20,9 +20,22 @@ export class World {
     this.group = new THREE.Group(); scene.add(this.group);
     this.extraBuilders = []; // hooks (POIs etc): fn(chunk, rng, gb, glow, colliders, meta)
 
-    this.terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: detailTexture() });
+    this.terrainMat.color.setScalar(1.12);
+    this.liquidU = { uTime: { value: 0 } };
+    this.liquidMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.78, depthWrite: false });
+    this.liquidMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uTime = this.liquidU.uTime;
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLW; uniform float uTime;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+  float w = sin(vLW.x * 1.7 + uTime * 1.3) * sin(vLW.z * 1.3 - uTime * 1.1) + 0.5 * sin((vLW.x + vLW.z) * 3.1 + uTime * 2.3);
+  diffuseColor.rgb *= 0.78 + 0.22 * w;
+  diffuseColor.rgb += vec3(0.18, 0.3, 0.06) * smoothstep(0.95, 1.4, w);`);
+    };
     this.propMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
+    this.scatterMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.cutU = { uPlayer: { value: new THREE.Vector3() }, uCamDir: { value: new THREE.Vector3(1, 1.15, 1).normalize() }, uCutR: { value: 3.2 } };
     this.propMat.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, this.cutU);
@@ -90,7 +103,7 @@ export class World {
     const meta = chunk;
 
     // --- terrain ---
-    const V = N + 1, hs = new Float32Array(V * V), cols = new Array(V * V);
+    const V = N + 1, hs = new Float32Array(V * V), cols = new Array(V * V), pools = new Float32Array(V * V);
     const b = { a: null, b: null, t: 0 };
     for (let iz = 0; iz < V; iz++) for (let ix = 0; ix < V; ix++) {
       const x = x0 + ix * step, z = z0 + iz * step;
@@ -105,10 +118,11 @@ export class World {
       const rd = gen.road(x, z, b.a);
       if (rd > 0) { c = mixColor(c, hexToRgb(A.road), rd * 0.9); h *= 1 - rd * 0.7; }
       const p = gen.pool(x, z, b.a);
-      if (p > 0) { c = mixColor(c, hexToRgb(A.pool), p); h -= p * 0.35; }
-      hs[iz * V + ix] = h; cols[iz * V + ix] = c;
+      if (p > 0) { c = mixColor(c, hexToRgb(A.pool).map((v) => v * 0.55), p); h -= p * 0.35; }
+      hs[iz * V + ix] = h; cols[iz * V + ix] = c; pools[iz * V + ix] = p > 0 ? p : 0;
+      if (p > 0) this._poolCol = A.pool;
     }
-    const tg = new GeoBuilder(), tri = [];
+    const tg = new GeoBuilder({ uv: true }), tri = [], lg = new GeoBuilder();
     for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
       const i00 = iz * V + ix, i10 = i00 + 1, i01 = i00 + V, i11 = i01 + 1;
       const xa = x0 + ix * step, xb = xa + step, za = z0 + iz * step, zb = za + step;
@@ -117,15 +131,21 @@ export class World {
       const t2 = flip ? [xa, hs[i00], za, xb, hs[i11], zb, xb, hs[i10], za] : [xb, hs[i10], za, xa, hs[i01], zb, xb, hs[i11], zb];
       const c1 = flip ? avg3(cols[i00], cols[i01], cols[i11]) : avg3(cols[i00], cols[i01], cols[i10]);
       const c2 = flip ? avg3(cols[i00], cols[i11], cols[i10]) : avg3(cols[i10], cols[i01], cols[i11]);
-      tg.addTris(t1, c1); tg.addTris(t2, c2);
+      tg.addTris(t1, c1, 0.2); tg.addTris(t2, c2, 0.2);
+      // toxic liquid sheet over pooled cells
+      if (pools[i00] > 0.3 && pools[i10] > 0.3 && pools[i01] > 0.3 && pools[i11] > 0.3) {
+        const lift = 0.14, lc = hexToRgb(this._poolCol || 0x7cff3a).map((v) => v * 0.42);
+        lg.addTris([xa, hs[i00] + lift, za, xa, hs[i01] + lift, zb, xb, hs[i11] + lift, zb, xa, hs[i00] + lift, za, xb, hs[i11] + lift, zb, xb, hs[i10] + lift, za], lc);
+      }
     }
     const terrain = new THREE.Mesh(tg.build(), this.terrainMat);
     terrain.receiveShadow = true;
     terrain.matrixAutoUpdate = false;
     chunk.meshes.push(terrain);
+    if (!lg.empty()) { const lm = new THREE.Mesh(lg.build(), this.liquidMat); lm.matrixAutoUpdate = false; lm.renderOrder = 1; chunk.meshes.push(lm); }
 
     // --- props ---
-    const gb = new GeoBuilder(), glow = new GeoBuilder();
+    const gb = new GeoBuilder({ aoBase: 0, aoH: 1.6, aoMin: 0.58 }), glow = new GeoBuilder();
     const placed = [];
     const centerB = gen.biome(x0 + CHUNK / 2, z0 + CHUNK / 2);
     const dens = BIOMES[centerB].density;
@@ -151,20 +171,31 @@ export class World {
       if (!ok) continue;
       placed.push({ x, z, s: size });
       const y = gen.height(x, z);
+      gb.aoBase = y - 0.1;
       PROPS[type](gb, glow, x, y, z, rng, B, chunk.colliders, chunk);
       count++;
     }
-    // ground scatter (no collision)
-    for (let i = 0; i < 26; i++) {
+    // ground scatter (no collision): grass tufts, pebbles, debris
+    const sg = new GeoBuilder({ aoBase: 0, aoH: 0.5, aoMin: 0.5 });
+    for (let i = 0; i < 70; i++) {
       const x = x0 + rng.float(0, CHUNK), z = z0 + rng.float(0, CHUNK);
       const bid = gen.biome(x, z), B = BIOMES[bid];
-      if (gen.road(x, z, bid) > 0.4) continue;
+      if (gen.road(x, z, bid) > 0.4 || gen.pool(x, z, bid) > 0.2) continue;
       const y = gen.height(x, z);
-      if (bid === 'desert' || bid === 'tundra' || bid === 'crater') gb.add('dode', { x, y, z, s: rng.float(0.15, 0.4), ry: rng.float(0, 3) }, B.ground[1], 0.2);
-      else gb.add('cone4', { x, y, z, sx: 0.25, sy: rng.float(0.3, 0.6), sz: 0.25, ry: rng.float(0, 3) }, bid === 'jungle' ? 0x3a7a32 : bid === 'swamp' ? 0x4a5a28 : 0x7a7040, 0.25);
+      sg.aoBase = y - 0.05;
+      const roll = rng.next();
+      if (bid === 'desert' || bid === 'crater' || roll < 0.25) {
+        sg.add('dode', { x, y, z, s: rng.float(0.1, 0.32), sy: rng.float(0.08, 0.2), ry: rng.float(0, 3) }, B.ground[1], 0.25); // pebble
+      } else if ((bid === 'city' || bid === 'industrial' || bid === 'suburbs') && roll < 0.35) {
+        sg.add(rng.chance(0.5) ? 'box' : 'cyl6', { x, y: y + 0.04, z, sx: rng.float(0.1, 0.5), sy: 0.06, sz: rng.float(0.1, 0.3), ry: rng.float(0, 3) }, rng.pick([0x6a6662, 0x5a4a3a, 0x7a3a2a, 0x4a4a4a]), 0.2); // debris
+      } else {
+        const gc = bid === 'jungle' ? 0x3a7a32 : bid === 'swamp' ? 0x5a6a2a : bid === 'tundra' ? 0x9aa098 : bid === 'forest' ? 0x6a6838 : 0x8a7a48;
+        const n = rng.int(3, 6), hh = rng.float(0.25, 0.6) * (bid === 'jungle' ? 1.6 : 1);
+        for (let k = 0; k < n; k++) sg.add('blade', { x: x + rng.float(-0.12, 0.12), y, z: z + rng.float(-0.12, 0.12), sx: 0.07, sy: hh * rng.float(0.6, 1.2), ry: rng.float(0, 6.28), rx: rng.float(-0.35, 0.35), rz: rng.float(-0.35, 0.35) }, gc, 0.25);
+      }
     }
-
     if (!gb.empty()) { const m = new THREE.Mesh(gb.build(), this.propMat); m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; chunk.meshes.push(m); }
+    if (!sg.empty()) { const m = new THREE.Mesh(sg.build(), this.scatterMat); m.receiveShadow = true; m.matrixAutoUpdate = false; chunk.meshes.push(m); }
     if (!glow.empty()) { const m = new THREE.Mesh(glow.build(), this.glowMat); m.matrixAutoUpdate = false; chunk.meshes.push(m); }
     for (const m of chunk.meshes) this.group.add(m);
 
@@ -249,6 +280,22 @@ export class World {
     for (const h of c.hazards) { const d = Math.hypot(x - h.x, z - h.z); if (d < h.r) r += h.rad * (1 - d / h.r); }
     return r;
   }
+}
+
+// tileable grayscale grain for the ground (multiplied over vertex colors)
+let _detail = null;
+function detailTexture() {
+  if (_detail) return _detail;
+  const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d');
+  x.fillStyle = '#e6e6e6'; x.fillRect(0, 0, S, S);
+  const dot = (px, py, r, col) => { for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) { x.beginPath(); x.arc(px + ox, py + oy, r, 0, 6.283); x.fillStyle = col; x.fill(); } };
+  for (let i = 0; i < 60; i++) { const v = 170 + Math.random() * 70; dot(Math.random() * S, Math.random() * S, 8 + Math.random() * 26, `rgba(${v},${v},${v},0.18)`); }
+  for (let i = 0; i < 1600; i++) { const v = Math.random() < 0.5 ? 120 + Math.random() * 60 : 235 + Math.random() * 20; dot(Math.random() * S, Math.random() * S, 0.6 + Math.random() * 1.6, `rgba(${v},${v},${v},0.55)`); }
+  for (let i = 0; i < 40; i++) { x.strokeStyle = 'rgba(140,140,140,0.25)'; x.lineWidth = 1; x.beginPath(); let px = Math.random() * S, py = Math.random() * S; x.moveTo(px, py); for (let k = 0; k < 4; k++) { px += (Math.random() - 0.5) * 30; py += (Math.random() - 0.5) * 30; x.lineTo(px, py); } x.stroke(); } // cracks
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return (_detail = t);
 }
 
 function avg3(a, b, c) { return [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3]; }

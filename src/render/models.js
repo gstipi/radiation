@@ -1,180 +1,333 @@
 // Procedural low-poly models for creatures, player, weapons and pickups.
-// All models face +Z, feet at y=0.
+// All models face +Z, feet at y=0. Creature parts carry limb tags (see geo.js)
+// so instanced enemies animate in the vertex shader.
 import * as THREE from 'three';
 import { GeoBuilder } from './geo.js';
 
+const LEG_L = 1, LEG_R = 2, ARM_L = 3, ARM_R = 4, SWAY = 5, HEAD = 6, SPIN = 7, WING = 8;
 const eye = 0xffe060, eyeRed = 0xff3020, eyeGreen = 0x9aff40, eyeCyan = 0x60ffff;
 
-function legs4(g, w, l, h, c, t = 0.14) {
-  for (const [sx, sz] of [[-1, 1], [1, 1], [-1, -1], [1, -1]]) g.add('boxb', { x: sx * w, y: 0, z: sz * l, sx: t, sy: h, sz: t }, c);
+const _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _eu = new THREE.Euler();
+// Capsule segment from point a to point b with radius r.
+function seg(g, a, b, r, color, o = {}) {
+  _d.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  const L = _d.length(); _d.normalize();
+  _q.setFromUnitVectors(_up, _d); _eu.setFromQuaternion(_q, 'XYZ');
+  g.add(o.tpl || 'capsule', { x: a[0], y: a[1], z: a[2], sx: r * 2, sy: (o.tpl ? L : L / 2), sz: r * 2 * (o.flat || 1), rx: _eu.x, ry: _eu.y, rz: _eu.z, parent: o.parent, limb: o.limb, px: o.pv?.[0], py: o.pv?.[1], pz: o.pv?.[2] }, color, o.jitter || 0, o.emissive || 0);
 }
+function hunchMatrix(hipY, angle) {
+  return new THREE.Matrix4().makeTranslation(0, hipY, 0).multiply(new THREE.Matrix4().makeRotationX(angle)).multiply(new THREE.Matrix4().makeTranslation(0, -hipY, 0));
+}
+function eyes(g, y, z, sep, size, color, parent, limb, pv) {
+  for (const s of [-1, 1]) g.add('sphere', { x: s * sep, y, z, s: size, parent, limb, px: pv?.[0], py: pv?.[1], pz: pv?.[2] }, color, 0, 2.2);
+}
+
+// Detailed humanoid. Returns anchor info for attaching weapons/gear.
 function humanoid(g, o) {
-  const { skin = 0x8a7a6a, cloth = 0x4a4038, pants = 0x3a3430, h = 1, w = 1, hunch = 0, head = skin, eyes = null, arms = true, armLen = 0.7 } = o;
-  g.add('boxb', { x: -0.14 * w, y: 0, z: 0, sx: 0.2 * w, sy: 0.75 * h, sz: 0.22 }, pants);
-  g.add('boxb', { x: 0.14 * w, y: 0, z: 0, sx: 0.2 * w, sy: 0.75 * h, sz: 0.22 }, pants);
-  g.add('boxb', { x: 0, y: 0.72 * h, z: hunch * 0.15, sx: 0.55 * w, sy: 0.62 * h, sz: 0.32 * w, rx: hunch * 0.5 }, cloth);
-  g.add('box', { x: 0, y: 1.5 * h - hunch * 0.12, z: 0.06 + hunch * 0.3, sx: 0.34, sy: 0.34, sz: 0.34 }, head);
-  if (eyes) { g.add('box', { x: -0.08, y: 1.53 * h - hunch * 0.12, z: 0.24 + hunch * 0.3, sx: 0.07, sy: 0.05, sz: 0.02 }, eyes, 0, 2); g.add('box', { x: 0.08, y: 1.53 * h - hunch * 0.12, z: 0.24 + hunch * 0.3, sx: 0.07, sy: 0.05, sz: 0.02 }, eyes, 0, 2); }
-  if (arms) for (const s of [-1, 1]) g.add('boxb', { x: s * 0.36 * w, y: (1.3 - armLen) * h, z: 0.1 + hunch * 0.2, sx: 0.15, sy: armLen * h, sz: 0.15, rx: -0.3 - hunch * 0.6 }, s < 0 ? cloth : skin);
+  const { skin = 0x8a7a6a, cloth = 0x4a4038, pants = 0x3a3430, boots = 0x2a221c, h = 1, w = 1, hunch = 0, head = skin, eyeCol = null, armLen = 1, headScale = 1, belly = 0 } = o;
+  const hipY = 0.86 * h, shY = 1.42 * h;
+  // legs (tagged: swing from the hip)
+  for (const s of [-1, 1]) {
+    const limb = s < 0 ? LEG_L : LEG_R, pv = [s * 0.13 * w, hipY, 0];
+    const hip = [s * 0.13 * w, hipY, 0], knee = [s * 0.14 * w, 0.46 * h, 0.04], ankle = [s * 0.14 * w, 0.1 * h, 0];
+    seg(g, hip, knee, 0.105 * w, pants, { limb, pv });
+    seg(g, knee, ankle, 0.085 * w, pants, { limb, pv });
+    g.add('boxb', { x: s * 0.14 * w, y: 0, z: 0.05, sx: 0.18 * w, sy: 0.14 * h, sz: 0.3, limb, px: pv[0], py: pv[1], pz: pv[2] }, boots);
+  }
+  const P = hunch ? hunchMatrix(hipY, hunch * 0.55) : undefined;
+  // pelvis + torso
+  g.add('taperUp', { y: hipY - 0.12 * h, sx: 0.38 * w, sy: 0.22 * h, sz: 0.26 * w, parent: P }, pants);
+  g.add('taper', { y: hipY + 0.05 * h, sx: (0.5 + belly) * w, sy: (shY - hipY) * 1.02, sz: (0.3 + belly) * w, parent: P }, cloth, 0.05);
+  g.add('box', { y: hipY + 0.06 * h, sx: 0.4 * w, sy: 0.06, sz: 0.3 * w, parent: P }, 0x2a2218); // belt
+  // neck & head (nods)
+  const hy = shY + 0.2 * h * headScale, hp = [0, shY, 0];
+  g.add('cyl8', { y: shY - 0.04, sx: 0.13, sy: 0.12, sz: 0.13, parent: P, limb: HEAD, px: 0, py: shY, pz: 0 }, skin);
+  g.add('sphere12', { y: hy, z: 0.02, sx: 0.29 * headScale, sy: 0.33 * headScale, sz: 0.31 * headScale, parent: P, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2] }, head);
+  g.add('box', { y: hy - 0.12 * headScale, z: 0.08 * headScale, sx: 0.18 * headScale, sy: 0.08, sz: 0.16 * headScale, parent: P, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2] }, head); // jaw
+  if (eyeCol) eyes(g, hy + 0.03 * headScale, 0.15 * headScale, 0.07 * headScale, 0.06 * headScale, eyeCol, P, HEAD, hp);
+  // arms (tagged: swing from the shoulder, raise on attack)
+  const arm = {};
+  for (const s of [-1, 1]) {
+    const limb = s < 0 ? ARM_L : ARM_R, sh = [s * 0.31 * w, shY - 0.05 * h, 0], pv = sh;
+    const el = [s * 0.36 * w, shY - 0.33 * h * armLen, 0.06], wr = [s * 0.33 * w, shY - 0.6 * h * armLen, 0.14];
+    g.add('sphere', { x: sh[0], y: sh[1], z: 0, s: 0.2 * w, parent: P, limb, px: pv[0], py: pv[1], pz: pv[2] }, cloth); // shoulder
+    seg(g, sh, el, 0.075 * w, cloth, { limb, pv, parent: P });
+    seg(g, el, wr, 0.065 * w, skin, { limb, pv, parent: P });
+    g.add('sphere', { x: wr[0], y: wr[1] - 0.04, z: wr[2] + 0.02, s: 0.13 * w, parent: P, limb, px: pv[0], py: pv[1], pz: pv[2] }, skin);
+    arm[s] = { wr, limb, pv, P };
+  }
+  return { hipY, shY, hy, P, arm, hp };
+}
+// put something in the right hand (moves with the arm)
+function inHand(g, H, tpl, t, color, emissive) {
+  const a = H.arm[1];
+  g.add(tpl, { ...t, x: a.wr[0] + (t.x || 0), y: a.wr[1] + (t.y || 0), z: a.wr[2] + (t.z || 0), parent: a.P, limb: a.limb, px: a.pv[0], py: a.pv[1], pz: a.pv[2] }, color, 0, emissive || 0);
+}
+function gunInHand(g, H, len, color = 0x2a2a2a) {
+  inHand(g, H, 'box', { z: len * 0.35, y: 0.02, sx: 0.08, sy: 0.12, sz: len }, color);
+  inHand(g, H, 'cyl8', { z: len * 0.85, y: 0.05, sx: 0.05, sy: len * 0.35, sz: 0.05, rx: Math.PI / 2 }, 0x1a1a1a);
+  inHand(g, H, 'box', { z: 0.05, y: -0.1, sx: 0.06, sy: 0.16, sz: 0.08 }, 0x3a2a1a);
+}
+
+// Quadruped body
+function quad(g, o) {
+  const { L = 1, H = 0.6, R = 0.25, col = 0x7a5a4a, belly = col, legCol = 0x4a3a30, legR = 0.06, headR = 0.18, neck = 0.25, snout = 0.2, ears = true, tail = 0.5, tailCol = col, eyeCol = eyeRed, spine = 0 } = o;
+  const by = H + R * 0.2;
+  seg(g, [0, by, -L / 2], [0, by + 0.04, L / 2], R, col, { jitter: 0.04 }); // body (horizontal capsule)
+  g.add('blob', { y: by - R * 0.35, sx: R * 1.6, sy: R * 1.1, sz: L * 0.8 }, belly);
+  // head & neck (nods)
+  const hz = L / 2 + neck * 0.7, hy = by + neck * 0.6, hp = [0, by, L / 2];
+  seg(g, [0, by + 0.05, L / 2 - 0.05], [0, hy, hz], R * 0.55, col, { limb: HEAD, pv: hp });
+  g.add('blob', { y: hy, z: hz, sx: headR * 2, sy: headR * 1.7, sz: headR * 2.2, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2] }, col);
+  g.add('cone8', { y: hy - 0.02, z: hz + headR * 0.6, sx: headR * 1.1, sy: snout + headR, sz: headR * 0.9, rx: Math.PI / 2, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2] }, belly);
+  if (ears) for (const s of [-1, 1]) g.add('cone4', { x: s * headR * 0.6, y: hy + headR * 0.6, z: hz - headR * 0.2, sx: headR * 0.5, sy: headR * 1.1, sz: headR * 0.3, rz: -s * 0.3, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2] }, col);
+  eyes(g, hy + headR * 0.25, hz + headR * 0.75, headR * 0.45, headR * 0.35, eyeCol, undefined, HEAD, hp);
+  // spine ridge
+  for (let i = 0; i < spine; i++) g.add('cone4', { y: by + R * 0.8, z: -L / 2 + (i + 0.5) * (L / spine), sx: 0.08, sy: 0.22, sz: 0.08, rx: -0.4 }, 0xd8d0b8);
+  // legs: front-left & back-right share a phase
+  for (const [sx, sz, limb] of [[-1, 1, LEG_L], [1, 1, LEG_R], [-1, -1, LEG_R], [1, -1, LEG_L]]) {
+    const top = [sx * R * 0.7, by - R * 0.3, sz * L * 0.38], knee = [sx * R * 0.75, H * 0.45, sz * L * 0.38 + (sz > 0 ? 0.04 : -0.08)], foot = [sx * R * 0.72, 0.04, sz * L * 0.38];
+    seg(g, top, knee, legR * 1.3, col, { limb, pv: top });
+    seg(g, knee, foot, legR, legCol, { limb, pv: top });
+  }
+  // tail sways
+  if (tail) {
+    const t0 = [0, by + 0.05, -L / 2 - R * 0.6];
+    seg(g, t0, [0, by + 0.15, -L / 2 - R * 0.6 - tail], R * 0.2, tailCol, { limb: SWAY, pv: t0 });
+  }
+  return { by, hy, hz, hp };
+}
+
+// Insect with 6 legs
+function insect(g, o) {
+  const { L = 1, H = 0.35, col = 0x4a2a1a, legCol = 0x2a1a10, head = 0x3a2010, eyeCol = eyeRed } = o;
+  g.add('ico2', { y: H, z: -L * 0.15, sx: L * 0.7, sy: H * 0.9, sz: L * 1.0 }, col);
+  g.add('ico1', { y: H, z: L * 0.38, sx: L * 0.42, sy: H * 0.7, sz: L * 0.35 }, head);
+  eyes(g, H + 0.05, L * 0.52, L * 0.12, 0.07, eyeCol);
+  for (const s of [-1, 1]) {
+    seg(g, [s * 0.06, H + 0.05, L * 0.5], [s * 0.3, H + 0.3, L * 1.05], 0.015, legCol, { limb: HEAD, pv: [0, H, L * 0.4] }); // antennae
+    [-1, 0, 1].forEach((i, k) => {
+      const limb = (k + (s > 0 ? 1 : 0)) % 2 ? LEG_L : LEG_R, top = [s * L * 0.25, H, i * L * 0.28];
+      const knee = [s * L * 0.62, H + 0.15, i * L * 0.32], foot = [s * L * 0.82, 0.02, i * L * 0.4];
+      seg(g, top, knee, 0.035, legCol, { limb, pv: top }); seg(g, knee, foot, 0.028, legCol, { limb, pv: top });
+    });
+  }
 }
 
 export const ENEMY_MODELS = {
+  // ---------------- Mutants ----------------
   radrat(g, p) {
-    g.add('box', { y: 0.25, sx: 0.4, sy: 0.3, sz: 0.7 }, p.a ?? 0x6a5a50, 0.1);
-    g.add('cone4', { y: 0.28, z: 0.35, sx: 0.3, sy: 0.35, sz: 0.25, rx: Math.PI / 2 }, p.b ?? 0x9a7a70);
-    g.add('box', { y: 0.25, z: -0.6, sx: 0.06, sy: 0.06, sz: 0.6 }, 0xb08a80);
-    g.add('box', { x: -0.1, y: 0.35, z: 0.52, sx: 0.05, sy: 0.05, sz: 0.02 }, eyeRed, 0, 2); g.add('box', { x: 0.1, y: 0.35, z: 0.52, sx: 0.05, sy: 0.05, sz: 0.02 }, eyeRed, 0, 2);
-    legs4(g, 0.15, 0.22, 0.15, 0x3a3030, 0.08);
+    quad(g, { L: 0.65, H: 0.16, R: 0.17, col: p.a ?? 0x6a5a50, belly: p.b ?? 0x8a6a5a, legCol: 0x3a3030, legR: 0.03, headR: 0.12, neck: 0.12, snout: 0.16, tail: 0.6, tailCol: 0xb08a80 });
+    for (const s of [-1, 1]) g.add('box', { x: s * 0.04, y: 0.2, z: 0.62, sx: 0.02, sy: 0.05, sz: 0.02 }, 0xe8e0c8); // teeth
+    for (let i = 0; i < 3; i++) g.add('sphere', { x: (i - 1) * 0.08, y: 0.36, z: -0.1 + i * 0.1, s: 0.09 }, 0xa04a40); // sores
   },
   dog(g, p) {
-    g.add('box', { y: 0.65, sx: 0.45, sy: 0.4, sz: 1.1 }, p.a ?? 0x7a5a4a, 0.1);
-    g.add('box', { y: 0.8, z: 0.65, sx: 0.35, sy: 0.35, sz: 0.45 }, p.b ?? 0x8a6a5a);
-    g.add('box', { y: 0.7, z: 0.95, sx: 0.22, sy: 0.18, sz: 0.3 }, 0x5a3a30);
-    g.add('box', { y: 0.85, z: -0.1, sx: 0.5, sy: 0.12, sz: 0.6 }, 0xa04a40); // exposed flesh
-    g.add('box', { x: -0.1, y: 0.88, z: 0.88, sx: 0.06, sy: 0.05, sz: 0.02 }, eyeRed, 0, 2); g.add('box', { x: 0.1, y: 0.88, z: 0.88, sx: 0.06, sy: 0.05, sz: 0.02 }, eyeRed, 0, 2);
-    legs4(g, 0.17, 0.4, 0.5, 0x4a3a30, 0.12);
+    const r = quad(g, { L: 1.0, H: 0.52, R: 0.22, col: p.a ?? 0x7a5a4a, belly: p.b ?? 0x8a6a5a, legCol: 0x4a3a30, legR: 0.05, headR: 0.17, neck: 0.32, snout: 0.22, tail: 0.4, spine: 4 });
+    g.add('box', { y: r.by + 0.12, z: -0.05, sx: 0.34, sy: 0.1, sz: 0.5 }, 0xa04a40); // exposed flesh
+    for (let i = 0; i < 4; i++) g.add('box', { x: (i % 2 ? 1 : -1) * 0.16, y: r.by + 0.05, z: -0.3 + i * 0.15, sx: 0.04, sy: 0.12, sz: 0.04 }, 0xd8d0b8); // ribs
   },
   bloater(g, p) {
-    g.add('ico1', { y: 0.9, sx: 1.4, sy: 1.3, sz: 1.3 }, p.a ?? 0x8a9a50, 0.1);
-    for (let i = 0; i < 5; i++) g.add('sphere', { x: Math.sin(i * 1.3) * 0.55, y: 0.9 + Math.cos(i * 2.1) * 0.4, z: Math.cos(i * 1.3) * 0.5, s: 0.35 }, 0xc8d860, 0, 1.6);
-    g.add('box', { y: 1.5, z: 0.4, sx: 0.3, sy: 0.25, sz: 0.25 }, 0x6a7040);
-    legs4(g, 0.3, 0.2, 0.35, 0x5a5a30, 0.16);
+    g.add('ico2', { y: 1.0, sx: 1.45, sy: 1.35, sz: 1.35 }, p.a ?? 0x8a9a50, 0.06);
+    for (let i = 0; i < 9; i++) { const a = i * 2.4, b = (i % 3) * 0.6 - 0.3; g.add('sphere12', { x: Math.sin(a) * 0.6, y: 1.0 + b, z: Math.cos(a) * 0.55, s: 0.22 + (i % 3) * 0.08 }, 0xc8d860, 0, 1.5); }
+    g.add('blob', { y: 1.65, z: 0.35, sx: 0.32, sy: 0.3, sz: 0.3, limb: HEAD, px: 0, py: 1.5, pz: 0.3 }, 0x6a7040);
+    eyes(g, 1.7, 0.5, 0.08, 0.06, eyeGreen, undefined, HEAD, [0, 1.5, 0.3]);
+    for (const s of [-1, 1]) { const top = [s * 0.35, 0.5, 0]; seg(g, top, [s * 0.38, 0.03, 0.05], 0.1, 0x5a5a30, { limb: s < 0 ? LEG_L : LEG_R, pv: top }); }
+    for (const s of [-1, 1]) { const sh = [s * 0.62, 1.2, 0.1]; seg(g, sh, [s * 0.75, 0.6, 0.35], 0.07, 0x7a8a48, { limb: s < 0 ? ARM_L : ARM_R, pv: sh }); }
   },
-  roach(g, p) {
-    g.add('ico', { y: 0.3, sx: 0.8, sy: 0.35, sz: 1.2 }, p.a ?? 0x4a2a1a, 0.1);
-    g.add('box', { y: 0.3, z: 0.6, sx: 0.4, sy: 0.25, sz: 0.3 }, 0x3a2010);
-    for (const s of [-1, 1]) { g.add('box', { x: s * 0.15, y: 0.4, z: 1.0, sx: 0.03, sy: 0.03, sz: 0.8, rx: -0.3, ry: s * 0.3 }, 0x2a1a10); for (let i = -1; i <= 1; i++) g.add('box', { x: s * 0.45, y: 0.15, z: i * 0.3, sx: 0.5, sy: 0.05, sz: 0.05, rz: s * 0.4 }, 0x2a1a10); }
-  },
+  roach(g, p) { insect(g, { L: 1.0, H: 0.3, col: p.a ?? 0x4a2a1a }); g.add('blob', { y: 0.42, z: -0.2, sx: 0.62, sy: 0.12, sz: 0.85 }, 0x5a3a22); },
   spitter(g, p) {
-    humanoid(g, { skin: p.a ?? 0x7a8a5a, cloth: 0x5a6a3a, pants: 0x4a4a30, hunch: 0.6, eyes: eyeGreen });
-    g.add('sphere', { y: 1.35, z: -0.25, sx: 0.7, sy: 0.7, sz: 0.6 }, 0xb0d040, 0, 1.4);
+    const H = humanoid(g, { skin: p.a ?? 0x7a8a5a, cloth: 0x5a6a3a, pants: 0x4a4a30, hunch: 0.7, eyeCol: eyeGreen, headScale: 1.1 });
+    g.add('blob', { y: 1.38, z: -0.25, sx: 0.75, sy: 0.75, sz: 0.65, parent: H.P }, 0xb0d040, 0, 1.4); // acid sac
+    for (let i = 0; i < 4; i++) g.add('sphere', { x: Math.sin(i * 1.6) * 0.3, y: 1.4 + Math.cos(i * 2) * 0.2, z: -0.5, s: 0.12, parent: H.P }, 0xe0ff70, 0, 1.6);
   },
   brute(g, p) {
-    humanoid(g, { skin: p.a ?? 0x8a6a5a, cloth: p.b ?? 0x8a6a5a, pants: 0x4a3a30, h: 1.5, w: 1.7, hunch: 0.5, eyes: eyeRed, armLen: 1.0 });
-    g.add('box', { x: -0.7, y: 0.2, z: 0.3, sx: 0.4, sy: 0.45, sz: 0.4 }, 0x7a5a4a); g.add('box', { x: 0.7, y: 0.2, z: 0.3, sx: 0.4, sy: 0.45, sz: 0.4 }, 0x7a5a4a);
-    for (let i = 0; i < 4; i++) g.add('cone4', { x: (i - 1.5) * 0.25, y: 2.0, z: -0.1, sx: 0.12, sy: 0.35, sz: 0.12 }, 0xd8d0b8);
+    const H = humanoid(g, { skin: p.a ?? 0x8a6a5a, cloth: p.b ?? 0x8a6a5a, pants: 0x4a3a30, h: 1.5, w: 1.8, hunch: 0.5, eyeCol: eyeRed, armLen: 1.25, belly: 0.08, headScale: 0.85 });
+    for (const s of [-1, 1]) { const a = H.arm[s]; g.add('ico2', { x: a.wr[0], y: a.wr[1] - 0.1, z: a.wr[2], s: 0.42, parent: a.P, limb: a.limb, px: a.pv[0], py: a.pv[1], pz: a.pv[2] }, 0x7a5a4a); }
+    for (let i = 0; i < 5; i++) g.add('cone6', { x: (i - 2) * 0.2, y: 2.05, z: -0.15, sx: 0.12, sy: 0.4, sz: 0.12, rx: -0.3, parent: H.P }, 0xd8d0b8);
+    for (let i = 0; i < 6; i++) g.add('sphere12', { x: Math.sin(i) * 0.35, y: 1.6 + (i % 3) * 0.15, z: -0.3, s: 0.2, parent: H.P }, 0xa05a4a);
   },
   mantis(g, p) {
-    g.add('box', { y: 0.9, sx: 0.35, sy: 0.35, sz: 1.2, rx: -0.3 }, p.a ?? 0x4a7a3a, 0.1);
-    g.add('box', { y: 1.4, z: 0.6, sx: 0.4, sy: 0.3, sz: 0.4 }, 0x5a8a4a);
-    g.add('box', { x: -0.12, y: 1.45, z: 0.82, sx: 0.12, sy: 0.12, sz: 0.04 }, eyeRed, 0, 2); g.add('box', { x: 0.12, y: 1.45, z: 0.82, sx: 0.12, sy: 0.12, sz: 0.04 }, eyeRed, 0, 2);
-    for (const s of [-1, 1]) { g.add('box', { x: s * 0.3, y: 1.1, z: 0.8, sx: 0.08, sy: 0.08, sz: 0.9, rx: 0.5 }, 0x6a9a4a); g.add('cone4', { x: s * 0.3, y: 0.8, z: 1.2, sx: 0.1, sy: 0.5, sz: 0.1, rx: 2.6 }, 0xd8e0a0); }
-    legs4(g, 0.35, 0.35, 0.8, 0x3a5a2a, 0.07);
+    const c = p.a ?? 0x4a7a3a, by = 0.95;
+    seg(g, [0, by, -0.7], [0, by + 0.1, 0.1], 0.2, c);
+    seg(g, [0, by + 0.1, 0.1], [0, by + 0.55, 0.45], 0.13, 0x5a8a4a, { limb: HEAD, pv: [0, by, 0.1] });
+    g.add('cone8', { y: by + 0.6, z: 0.58, sx: 0.35, sy: 0.35, sz: 0.25, rx: Math.PI / 2 + 0.4, limb: HEAD, px: 0, py: by, pz: 0.1 }, 0x6a9a5a);
+    eyes(g, by + 0.68, 0.6, 0.13, 0.12, eyeRed, undefined, HEAD, [0, by, 0.1]);
+    for (const s of [-1, 1]) { // scythe arms
+      const sh = [s * 0.15, by + 0.4, 0.3], el = [s * 0.25, by + 0.7, 0.75], tip = [s * 0.25, by + 0.1, 1.0], limb = s < 0 ? ARM_L : ARM_R;
+      seg(g, sh, el, 0.05, 0x6a9a4a, { limb, pv: sh }); seg(g, el, tip, 0.04, 0xd8e0a0, { limb, pv: sh });
+    }
+    for (const [sx, sz, limb] of [[-1, 0.05, LEG_L], [1, 0.05, LEG_R], [-1, -0.45, LEG_R], [1, -0.45, LEG_L]]) {
+      const top = [sx * 0.12, by, sz], knee = [sx * 0.5, by + 0.35, sz + 0.1], foot = [sx * 0.6, 0.02, sz + 0.05];
+      seg(g, top, knee, 0.04, 0x3a5a2a, { limb, pv: top }); seg(g, knee, foot, 0.035, 0x3a5a2a, { limb, pv: top });
+    }
+    for (const s of [-1, 1]) g.add('box', { x: s * 0.2, y: by + 0.22, z: -0.4, sx: 0.3, sy: 0.02, sz: 0.75, rz: s * 0.2, ry: s * 0.15, limb: WING, px: s * 0.06, py: by + 0.2, pz: -0.3 }, 0x5a6a4a);
   },
   worm(g, p) {
-    for (let i = 0; i < 5; i++) g.add('cyl8', { y: 0, z: -i * 0.55, sx: 1.1 - i * 0.12, sy: 1.6 - i * 0.25, sz: 1.1 - i * 0.12 }, i % 2 ? (p.a ?? 0x8a6a5a) : 0x7a5a4a, 0.08);
-    g.add('cyl8', { y: 1.6, sx: 1.0, sy: 0.2, sz: 1.0 }, 0x3a1a1a);
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; g.add('cone4', { x: Math.sin(a) * 0.4, y: 1.7, z: Math.cos(a) * 0.4, sx: 0.1, sy: 0.35, sz: 0.1 }, 0xe8e0d0); }
+    const c = p.a ?? 0x8a6a5a;
+    for (let i = 0; i < 6; i++) {
+      const r = 1.15 - i * 0.12, z = -i * 0.5, pv = [0, 0, z + 0.25];
+      g.add('cyl12', { y: -0.1, z, sx: r, sy: 1.7 - i * 0.24, sz: r, limb: i ? SWAY : 0, px: pv[0], py: pv[1], pz: pv[2] }, i % 2 ? c : 0x7a5a4a, 0.04);
+      g.add('torus', { y: 0.9 - i * 0.15, z, sx: r * 1.25, sy: r * 1.25, sz: 1, rx: Math.PI / 2, limb: i ? SWAY : 0, px: pv[0], py: pv[1], pz: pv[2] }, 0x5a3a30);
+    }
+    g.add('cyl12', { y: 1.58, sx: 1.0, sy: 0.15, sz: 1.0 }, 0x3a1010);
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; g.add('cone4', { x: Math.sin(a) * 0.42, y: 1.6, z: Math.cos(a) * 0.42, sx: 0.09, sy: 0.38, sz: 0.09, rx: Math.cos(a) * 0.4, rz: -Math.sin(a) * 0.4 }, 0xe8e0d0); }
   },
+  // ---------------- Raiders ----------------
   scav(g, p) {
-    humanoid(g, { skin: 0x9a7a62, cloth: p.a ?? 0x5a4a3a, pants: 0x3a3a3a, head: 0x6a5a4a, eyes: 0x202020 });
-    g.add('box', { x: 0.36, y: 0.55, z: 0.45, sx: 0.08, sy: 0.08, sz: 0.9, rx: -0.6 }, 0x6a6a6a);
+    const H = humanoid(g, { skin: 0x9a7a62, cloth: p.a ?? 0x5a4a3a, pants: 0x3a3a3a, head: 0x6a5a4a, eyeCol: 0x202020 });
+    g.add('hemi', { y: H.hy + 0.05, sx: 0.36, sy: 0.3, sz: 0.36, parent: H.P, limb: HEAD, px: 0, py: H.shY, pz: 0 }, 0x5a4a32); // hood
+    g.add('box', { y: H.hy - 0.06, z: 0.15, sx: 0.26, sy: 0.12, sz: 0.06, parent: H.P, limb: HEAD, px: 0, py: H.shY, pz: 0 }, 0x6a5a4a); // scarf
+    inHand(g, H, 'cyl8', { z: 0.4, sx: 0.07, sy: 0.9, sz: 0.07, rx: Math.PI / 2 - 0.4 }, 0x6a6a6a); // pipe
   },
   gunner(g, p) {
-    humanoid(g, { skin: 0x9a7a62, cloth: p.a ?? 0x6a3a2a, pants: 0x2a2a2a, head: 0x3a3a3a, eyes: eyeRed });
-    g.add('box', { x: 0.2, y: 1.0, z: 0.45, sx: 0.1, sy: 0.14, sz: 0.85 }, 0x2a2a2a);
-    for (let i = 0; i < 3; i++) g.add('cone4', { x: (i - 1) * 0.1, y: 1.66, z: -0.05, sx: 0.06, sy: 0.25, sz: 0.06 }, 0xb0a090); // mohawk spikes
+    const H = humanoid(g, { skin: 0x9a7a62, cloth: p.a ?? 0x6a3a2a, pants: 0x2a2a2a, head: 0x3a3a3a, eyeCol: eyeRed });
+    for (let i = 0; i < 4; i++) g.add('cone4', { y: H.hy + 0.15 + i * 0.02, z: -0.1 + i * 0.08, sx: 0.06, sy: 0.3, sz: 0.06, rx: -0.3, parent: H.P, limb: HEAD, px: 0, py: H.shY, pz: 0 }, 0xc0604a); // mohawk
+    g.add('box', { y: H.shY - 0.1, sx: 0.56, sy: 0.08, sz: 0.34, rz: 0.6, parent: H.P }, 0x2a2018); // bandolier
+    gunInHand(g, H, 0.8);
   },
   shotgunner(g, p) {
-    humanoid(g, { skin: 0x9a7a62, cloth: p.a ?? 0x4a4a3a, pants: 0x2a2a2a, head: 0x5a3a2a, w: 1.2, eyes: 0xffaa30 });
-    g.add('box', { x: 0.25, y: 1.0, z: 0.45, sx: 0.14, sy: 0.14, sz: 0.7 }, 0x3a2a20);
-    g.add('box', { y: 1.1, z: 0.05, sx: 0.7, sy: 0.4, sz: 0.4 }, 0x6a6a6a); // scrap armor
+    const H = humanoid(g, { skin: 0x9a7a62, cloth: p.a ?? 0x4a4a3a, pants: 0x2a2a2a, head: 0x5a3a2a, w: 1.25, eyeCol: 0xffaa30, belly: 0.06 });
+    g.add('box', { y: H.shY - 0.25, z: 0.1, sx: 0.66, sy: 0.4, sz: 0.38, parent: H.P }, 0x6a6a62); // scrap chestplate
+    for (const s of [-1, 1]) g.add('hemi', { x: s * 0.36, y: H.shY - 0.02, sx: 0.28, sy: 0.18, sz: 0.28, parent: H.P }, 0x7a7a6a); // pauldrons
+    gunInHand(g, H, 0.7, 0x3a2a20);
   },
   bomber(g, p) {
-    humanoid(g, { skin: 0xb0a090, cloth: p.a ?? 0x8a2a22, pants: 0x5a1a1a, head: 0x8a2a22, eyes: eyeGreen });
-    for (let i = 0; i < 4; i++) g.add('cyl6', { x: (i - 1.5) * 0.14, y: 0.85, z: 0.2, sx: 0.12, sy: 0.4, sz: 0.12 }, 0xc8a040, 0, 1.3);
+    const H = humanoid(g, { skin: 0xb0a090, cloth: p.a ?? 0x8a2a22, pants: 0x5a1a1a, head: 0x8a2a22, eyeCol: eyeGreen });
+    g.add('cone8', { y: H.hy + 0.1, sx: 0.4, sy: 0.4, sz: 0.4, parent: H.P, limb: HEAD, px: 0, py: H.shY, pz: 0 }, 0x6a1a14); // cultist hood
+    for (let i = 0; i < 5; i++) g.add('cyl8', { x: (i - 2) * 0.11, y: H.hipY + 0.15, z: 0.17, sx: 0.09, sy: 0.32, sz: 0.09, parent: H.P }, 0xc8a040, 0, 1.2); // dynamite
+    inHand(g, H, 'sphere', { y: -0.05, z: 0.08, s: 0.12 }, 0xff6020, 1.8); // lit fuse
   },
   enforcer(g, p) {
-    humanoid(g, { skin: 0x9a7a62, cloth: p.a ?? 0x4a4a52, pants: 0x2a2a30, head: 0x5a5a62, w: 1.3, h: 1.15, eyes: eyeRed });
-    g.add('box', { x: -0.2, y: 0.4, z: 0.6, sx: 1.1, sy: 1.5, sz: 0.12 }, 0x7a7a72, 0.05); // shield
-    g.add('box', { x: -0.2, y: 1.15, z: 0.67, sx: 0.4, sy: 0.12, sz: 0.04 }, 0x202020);
+    const H = humanoid(g, { skin: 0x9a7a62, cloth: p.a ?? 0x4a4a52, pants: 0x2a2a30, head: 0x5a5a62, w: 1.3, h: 1.12, eyeCol: eyeRed });
+    g.add('hemi', { y: H.hy + 0.02, sx: 0.4, sy: 0.36, sz: 0.4, parent: H.P, limb: HEAD, px: 0, py: H.shY, pz: 0 }, 0x3a3a42); // helmet
+    g.add('box', { y: H.hy + 0.02, z: 0.17, sx: 0.3, sy: 0.07, sz: 0.04, parent: H.P, limb: HEAD, px: 0, py: H.shY, pz: 0 }, 0xff3020, 0, 1.6); // visor
+    const a = H.arm[-1]; // riot shield on the left arm
+    g.add('box', { x: a.wr[0] + 0.12, y: a.wr[1] + 0.25, z: a.wr[2] + 0.18, sx: 0.72, sy: 1.15, sz: 0.08, ry: 0.25, parent: a.P, limb: a.limb, px: a.pv[0], py: a.pv[1], pz: a.pv[2] }, 0x6a6a62, 0.04);
+    g.add('box', { x: a.wr[0] + 0.12, y: a.wr[1] + 0.5, z: a.wr[2] + 0.23, sx: 0.4, sy: 0.1, sz: 0.04, ry: 0.25, parent: a.P, limb: a.limb, px: a.pv[0], py: a.pv[1], pz: a.pv[2] }, 0x202020);
+    inHand(g, H, 'cyl8', { z: 0.3, sx: 0.08, sy: 0.7, sz: 0.08, rx: Math.PI / 2 - 0.5 }, 0x2a2a2a); // baton
   },
   sniper(g, p) {
-    humanoid(g, { skin: 0x9a7a62, cloth: p.a ?? 0x5a5a3a, pants: 0x3a3a2a, head: 0x4a4a3a, eyes: eyeRed });
-    g.add('box', { x: 0.2, y: 1.05, z: 0.65, sx: 0.08, sy: 0.1, sz: 1.4 }, 0x2a2a2a);
-    g.add('cyl6', { x: 0.2, y: 1.15, z: 0.5, sx: 0.08, sy: 0.3, sz: 0.08, rx: Math.PI / 2 }, 0x1a1a1a);
+    const H = humanoid(g, { skin: 0x9a7a62, cloth: p.a ?? 0x5a5a3a, pants: 0x3a3a2a, head: 0x4a4a3a, eyeCol: eyeRed });
+    for (let i = 0; i < 8; i++) g.add('box', { x: Math.sin(i) * 0.2, y: H.shY - 0.2 - (i % 4) * 0.15, z: -0.12 + Math.cos(i) * 0.1, sx: 0.12, sy: 0.25, sz: 0.04, rz: Math.sin(i * 3) * 0.4, parent: H.P }, i % 2 ? 0x4a5a32 : 0x6a6a42); // ghillie
+    gunInHand(g, H, 1.4);
+    inHand(g, H, 'cyl8', { z: 0.4, y: 0.16, sx: 0.08, sy: 0.32, sz: 0.08, rx: Math.PI / 2 }, 0x1a1a1a); // scope
   },
+  // ---------------- Machines ----------------
   drone(g, p) {
-    g.add('box', { y: 0, sx: 0.6, sy: 0.25, sz: 0.6 }, p.a ?? 0x5a5a62, 0.05);
-    g.add('box', { y: 0.05, z: 0.3, sx: 0.25, sy: 0.15, sz: 0.1 }, eyeRed, 0, 2);
-    for (const [x, z] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) { g.add('box', { x: x * 0.7, y: 0, z: z * 0.7, sx: 0.08, sy: 0.08, sz: 0.5, ry: Math.atan2(x, z) }, 0x3a3a3a); g.add('cyl8', { x, y: 0.1, z, sx: 0.5, sy: 0.03, sz: 0.5 }, 0x8a8a8a); }
-    g.add('box', { y: -0.25, sx: 0.08, sy: 0.25, sz: 0.25 }, 0x2a2a2a);
+    g.add('ico2', { sx: 0.62, sy: 0.3, sz: 0.62 }, p.a ?? 0x5a5a62);
+    g.add('cyl12', { y: 0.12, sx: 0.4, sy: 0.08, sz: 0.4 }, 0x3a3a3a);
+    g.add('sphere12', { y: -0.05, z: 0.28, s: 0.16 }, eyeRed, 0, 2);
+    for (const [x, z] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
+      seg(g, [0, 0, 0], [x * 0.9, 0.05, z * 0.9], 0.04, 0x3a3a3a, { tpl: 'cyl8' });
+      g.add('cyl12', { x, y: 0.08, z, sx: 0.12, sy: 0.08, sz: 0.12 }, 0x2a2a2a);
+      g.add('box', { x, y: 0.14, z, sx: 0.55, sy: 0.015, sz: 0.07, limb: SPIN, px: x, py: 0.14, pz: z }, 0x9a9a9a);
+    }
+    g.add('box', { y: -0.25, sx: 0.07, sy: 0.25, sz: 0.25 }, 0x2a2a2a);
+    g.add('cyl8', { y: -0.34, z: 0.1, sx: 0.06, sy: 0.3, sz: 0.06, rx: Math.PI / 2 }, 0x1a1a1a); // gun
   },
   sentry(g, p) {
-    g.add('cyl8', { y: 0, sx: 1.2, sy: 0.5, sz: 1.2 }, 0x4a4a4a);
-    g.add('cyl8', { y: 0.5, sx: 0.4, sy: 0.6, sz: 0.4 }, 0x3a3a3a);
-    g.add('box', { y: 1.2, sx: 0.8, sy: 0.5, sz: 0.8 }, p.a ?? 0x8a7a30, 0.05);
-    g.add('box', { x: -0.15, y: 1.25, z: 0.7, sx: 0.1, sy: 0.1, sz: 0.8 }, 0x1a1a1a); g.add('box', { x: 0.15, y: 1.25, z: 0.7, sx: 0.1, sy: 0.1, sz: 0.8 }, 0x1a1a1a);
-    g.add('box', { y: 1.35, z: 0.41, sx: 0.3, sy: 0.08, sz: 0.02 }, eyeRed, 0, 2);
+    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; seg(g, [0, 0.4, 0], [Math.sin(a) * 0.7, 0, Math.cos(a) * 0.7], 0.05, 0x3a3a3a, { tpl: 'cyl8' }); }
+    g.add('cyl12', { y: 0.3, sx: 0.45, sy: 0.6, sz: 0.45 }, 0x3a3a3a);
+    g.add('sphere12', { y: 1.15, sx: 0.85, sy: 0.6, sz: 0.85 }, p.a ?? 0x8a7a30, 0.04);
+    for (const s of [-1, 1]) g.add('cyl8', { x: s * 0.16, y: 1.18, z: 0.4, sx: 0.1, sy: 0.75, sz: 0.1, rx: Math.PI / 2 }, 0x1a1a1a);
+    g.add('box', { y: 1.33, z: 0.36, sx: 0.32, sy: 0.08, sz: 0.04 }, eyeRed, 0, 2);
+    g.add('box', { y: 0.95, sx: 0.9, sy: 0.04, sz: 0.9 }, 0x5a5a30); // hazard band
   },
   secbot(g, p) {
-    g.add('boxb', { x: -0.25, y: 0, sx: 0.25, sy: 0.8, sz: 0.35 }, 0x3a3a3a); g.add('boxb', { x: 0.25, y: 0, sx: 0.25, sy: 0.8, sz: 0.35 }, 0x3a3a3a);
-    g.add('boxb', { y: 0.75, sx: 0.9, sy: 0.8, sz: 0.6 }, p.a ?? 0xb0b0a8, 0.04);
-    g.add('box', { y: 1.75, sx: 0.5, sy: 0.35, sz: 0.45 }, p.a ?? 0xb0b0a8);
-    g.add('box', { y: 1.78, z: 0.23, sx: 0.36, sy: 0.08, sz: 0.02 }, eyeCyan, 0, 2);
-    g.add('box', { x: 0.6, y: 1.1, z: 0.3, sx: 0.2, sy: 0.2, sz: 0.8 }, 0x2a2a2a); g.add('box', { x: -0.6, y: 1.1, z: 0.1, sx: 0.2, sy: 0.6, sz: 0.2 }, 0x2a2a2a);
+    const c = p.a ?? 0xb0b0a8;
+    for (const s of [-1, 1]) { const top = [s * 0.25, 0.85, 0], limb = s < 0 ? LEG_L : LEG_R; seg(g, top, [s * 0.27, 0.45, 0.06], 0.11, 0x3a3a3a, { limb, pv: top }); seg(g, [s * 0.27, 0.45, 0.06], [s * 0.27, 0.08, 0], 0.09, 0x3a3a3a, { limb, pv: top }); g.add('boxb', { x: s * 0.27, y: 0, z: 0.06, sx: 0.24, sy: 0.12, sz: 0.38, limb, px: top[0], py: top[1], pz: top[2] }, 0x2a2a2a); }
+    g.add('taper', { y: 0.8, sx: 0.95, sy: 0.85, sz: 0.62 }, c, 0.04);
+    g.add('box', { y: 1.2, z: 0.31, sx: 0.5, sy: 0.3, sz: 0.04 }, 0x3a4a5a); // chest panel
+    g.add('sphere12', { y: 1.85, sx: 0.5, sy: 0.4, sz: 0.48, limb: HEAD, px: 0, py: 1.65, pz: 0 }, c);
+    g.add('box', { y: 1.86, z: 0.22, sx: 0.38, sy: 0.08, sz: 0.04, limb: HEAD, px: 0, py: 1.65, pz: 0 }, eyeCyan, 0, 2);
+    for (const s of [-1, 1]) { const sh = [s * 0.55, 1.5, 0], limb = s < 0 ? ARM_L : ARM_R; g.add('sphere12', { x: sh[0], y: sh[1], s: 0.3, limb, px: sh[0], py: sh[1], pz: 0 }, 0x6a6a6a); seg(g, sh, [s * 0.62, 1.05, 0.25], 0.09, 0x3a3a3a, { limb, pv: sh }); g.add('box', { x: s * 0.62, y: 1.05, z: 0.5, sx: 0.2, sy: 0.2, sz: 0.55, limb, px: sh[0], py: sh[1], pz: 0 }, 0x2a2a2a); }
   },
   spiderbot(g, p) {
-    g.add('sphere', { y: 0.45, sx: 0.7, sy: 0.4, sz: 0.7 }, p.a ?? 0x5a5a5a);
-    g.add('sphere', { y: 0.65, s: 0.25 }, eyeRed, 0, 2);
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.5; g.add('box', { x: Math.sin(a) * 0.45, y: 0.3, z: Math.cos(a) * 0.45, sx: 0.06, sy: 0.06, sz: 0.6, ry: a, rx: 0.6 }, 0x2a2a2a); }
+    g.add('ico2', { y: 0.45, sx: 0.72, sy: 0.4, sz: 0.72 }, p.a ?? 0x5a5a5a);
+    g.add('sphere12', { y: 0.62, z: 0.15, s: 0.24 }, eyeRed, 0, 2);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + 0.5, limb = i % 2 ? LEG_L : LEG_R, top = [Math.sin(a) * 0.3, 0.45, Math.cos(a) * 0.3];
+      const knee = [Math.sin(a) * 0.6, 0.7, Math.cos(a) * 0.6], foot = [Math.sin(a) * 0.8, 0.02, Math.cos(a) * 0.8];
+      seg(g, top, knee, 0.035, 0x2a2a2a, { limb, pv: top, tpl: 'cyl8' }); seg(g, knee, foot, 0.03, 0x2a2a2a, { limb, pv: top, tpl: 'cyl8' });
+    }
   },
   mech(g, p) {
-    for (const s of [-1, 1]) { g.add('boxb', { x: s * 0.6, y: 0, sx: 0.4, sy: 1.6, sz: 0.5 }, 0x3a3a3a); g.add('box', { x: s * 0.6, y: 0.1, z: 0.2, sx: 0.6, sy: 0.2, sz: 1.0 }, 0x2a2a2a); }
-    g.add('boxb', { y: 1.5, sx: 2.0, sy: 1.2, sz: 1.5 }, p.a ?? 0x6a6a50, 0.04);
-    g.add('box', { y: 2.3, z: 0.6, sx: 0.8, sy: 0.4, sz: 0.3 }, 0x202020); g.add('box', { y: 2.3, z: 0.76, sx: 0.6, sy: 0.1, sz: 0.02 }, eyeRed, 0, 2);
-    g.add('box', { x: -1.25, y: 2.0, z: 0.4, sx: 0.5, sy: 0.5, sz: 1.4 }, 0x4a4a3a); g.add('box', { x: 1.25, y: 2.0, z: 0.2, sx: 0.6, sy: 0.6, sz: 0.8 }, 0x4a4a3a);
-    for (let i = 0; i < 4; i++) g.add('cyl6', { x: 1.1 + (i % 2) * 0.3, y: 2.1 + Math.floor(i / 2) * 0.25, z: 0.6, sx: 0.18, sy: 0.1, sz: 0.18, rx: Math.PI / 2 }, 0xff6020, 0, 1.3);
+    const c = p.a ?? 0x6a6a50;
+    for (const s of [-1, 1]) {
+      const top = [s * 0.6, 1.5, 0], limb = s < 0 ? LEG_L : LEG_R, knee = [s * 0.7, 0.8, 0.35];
+      seg(g, top, knee, 0.2, 0x3a3a3a, { limb, pv: top }); seg(g, knee, [s * 0.65, 0.15, 0], 0.16, 0x3a3a3a, { limb, pv: top });
+      g.add('boxb', { x: s * 0.65, y: 0, z: 0.1, sx: 0.55, sy: 0.2, sz: 0.9, limb, px: top[0], py: top[1], pz: top[2] }, 0x2a2a2a);
+      g.add('sphere12', { x: knee[0], y: knee[1], z: knee[2], s: 0.34, limb, px: top[0], py: top[1], pz: top[2] }, c);
+    }
+    g.add('boxb', { y: 1.4, sx: 2.0, sy: 1.15, sz: 1.5 }, c, 0.04);
+    g.add('box', { y: 2.1, z: 0.1, sx: 1.6, sy: 0.3, sz: 1.2 }, 0x5a5a42);
+    g.add('box', { y: 2.2, z: 0.62, sx: 0.8, sy: 0.4, sz: 0.3, limb: HEAD, px: 0, py: 2.0, pz: 0.5 }, 0x202020);
+    g.add('box', { y: 2.22, z: 0.78, sx: 0.6, sy: 0.08, sz: 0.02, limb: HEAD, px: 0, py: 2.0, pz: 0.5 }, eyeRed, 0, 2);
+    g.add('box', { x: -1.25, y: 1.95, z: 0.35, sx: 0.55, sy: 0.55, sz: 1.4, limb: ARM_L, px: -1.1, py: 2.0, pz: 0 }, 0x4a4a3a);
+    for (let i = 0; i < 3; i++) g.add('cyl8', { x: -1.25 + (i - 1) * 0.15, y: 1.95, z: 1.1, sx: 0.1, sy: 0.4, sz: 0.1, rx: Math.PI / 2, limb: ARM_L, px: -1.1, py: 2.0, pz: 0 }, 0x1a1a1a);
+    g.add('box', { x: 1.3, y: 2.0, z: 0.1, sx: 0.65, sy: 0.65, sz: 0.85, limb: ARM_R, px: 1.1, py: 2.0, pz: 0 }, 0x4a4a3a);
+    for (let i = 0; i < 4; i++) g.add('cyl8', { x: 1.15 + (i % 2) * 0.3, y: 1.9 + Math.floor(i / 2) * 0.25, z: 0.56, sx: 0.18, sy: 0.08, sz: 0.18, rx: Math.PI / 2, limb: ARM_R, px: 1.1, py: 2.0, pz: 0 }, 0xff6020, 0, 1.3);
+    for (const s of [-1, 1]) g.add('cyl8', { x: s * 0.5, y: 2.3, z: -0.6, sx: 0.12, sy: 0.6, sz: 0.12 }, 0x2a2a2a); // exhausts
   },
-  feral(g, p) { humanoid(g, { skin: p.a ?? 0x8a8a6a, cloth: p.b ?? 0x6a6a52, pants: 0x4a4a3a, hunch: 0.8, eyes: eyeGreen, armLen: 0.9 }); },
+  // ---------------- Ghouls / Anomalies ----------------
+  feral(g, p) {
+    const H = humanoid(g, { skin: p.a ?? 0x8a8a6a, cloth: p.b ?? 0x6a6a52, pants: 0x4a4a3a, boots: 0x5a5a42, hunch: 0.85, eyeCol: eyeGreen, armLen: 1.2, w: 0.9 });
+    for (let i = 0; i < 5; i++) g.add('box', { x: Math.sin(i * 2) * 0.22, y: H.shY - 0.1 - i * 0.12, z: 0.14, sx: 0.12, sy: 0.08, sz: 0.04, parent: H.P }, 0x5a3a2a); // torn shirt
+  },
   husk(g, p) {
-    humanoid(g, { skin: p.a ?? 0x6a6a5a, cloth: 0x4a4a42, pants: 0x3a3a32, w: 1.4, h: 1.1, hunch: 0.3, eyes: eyeGreen });
-    for (let i = 0; i < 4; i++) g.add('sphere', { x: Math.sin(i * 1.7) * 0.3, y: 1.0 + i * 0.15, z: Math.cos(i * 1.7) * 0.2, s: 0.3 }, 0x9a8a50);
+    const H = humanoid(g, { skin: p.a ?? 0x6a6a5a, cloth: 0x4a4a42, pants: 0x3a3a32, w: 1.45, h: 1.1, hunch: 0.35, eyeCol: eyeGreen, belly: 0.12 });
+    for (let i = 0; i < 7; i++) g.add('sphere12', { x: Math.sin(i * 1.7) * 0.4, y: 1.0 + (i % 4) * 0.15, z: Math.cos(i * 1.7) * 0.25, s: 0.22 + (i % 3) * 0.07, parent: H.P }, 0x9a8a50, 0.08);
   },
   glowing(g, p) {
-    humanoid(g, { skin: 0x9aff60, cloth: 0x6ac040, pants: 0x4a8030, h: 1.1, hunch: 0.2, head: 0xb0ff70, eyes: 0xffffff });
-    g.add('sphere', { y: 1.1, s: 1.6 }, 0x4aff20, 0, 0.35);
+    const H = humanoid(g, { skin: 0x9aff60, cloth: 0x6ac040, pants: 0x4a8030, boots: 0x3a6020, h: 1.1, hunch: 0.2, head: 0xb0ff70, eyeCol: 0xffffff });
+    for (let i = 0; i < 6; i++) g.add('sphere', { x: Math.sin(i * 2.1) * 0.25, y: 0.9 + i * 0.12, z: Math.cos(i * 2.1) * 0.18, s: 0.12, parent: H.P }, 0xd0ff90, 0, 1.6);
   },
   wraith(g, p) {
-    g.add('cone6', { y: 0, sx: 0.9, sy: 1.6, sz: 0.9, rx: Math.PI }, p.a ?? 0x5a6a6a); // trailing robe (inverted)
-    g.add('cone6', { y: 0.2, sx: 0.8, sy: 1.4, sz: 0.8 }, 0x3a4a4a);
-    g.add('box', { y: 1.7, sx: 0.35, sy: 0.4, sz: 0.35 }, 0xa0c0b0);
-    g.add('box', { y: 1.72, z: 0.18, sx: 0.25, sy: 0.06, sz: 0.02 }, eyeCyan, 0, 2.5);
-    for (const s of [-1, 1]) g.add('box', { x: s * 0.4, y: 1.0, z: 0.3, sx: 0.08, sy: 0.08, sz: 0.9, rx: -0.4 }, 0xa0c0b0);
+    g.add('cone10', { y: 0.05, sx: 0.95, sy: 1.6, sz: 0.95, limb: SWAY, px: 0, py: 1.4, pz: 0 }, p.a ?? 0x4a5a5a);
+    for (let i = 0; i < 6; i++) { const a = i; g.add('cone4', { x: Math.sin(a) * 0.35, y: 0.0, z: Math.cos(a) * 0.35, sx: 0.18, sy: 0.6, sz: 0.1, rx: Math.PI, limb: SWAY, px: 0, py: 1.4, pz: 0 }, 0x3a4a4a); } // tatters
+    g.add('sphere12', { y: 1.72, sx: 0.32, sy: 0.4, sz: 0.34, limb: HEAD, px: 0, py: 1.5, pz: 0 }, 0xa0c0b0);
+    g.add('hemi', { y: 1.78, sx: 0.46, sy: 0.4, sz: 0.46, limb: HEAD, px: 0, py: 1.5, pz: 0 }, 0x2a3a3a);
+    g.add('box', { y: 1.72, z: 0.17, sx: 0.24, sy: 0.05, sz: 0.02, limb: HEAD, px: 0, py: 1.5, pz: 0 }, eyeCyan, 0, 2.5);
+    for (const s of [-1, 1]) { const sh = [s * 0.3, 1.45, 0], limb = s < 0 ? ARM_L : ARM_R; seg(g, sh, [s * 0.42, 1.0, 0.4], 0.05, 0xa0c0b0, { limb, pv: sh }); seg(g, [s * 0.42, 1.0, 0.4], [s * 0.4, 0.85, 0.85], 0.04, 0xa0c0b0, { limb, pv: sh }); }
   },
   hivenode(g, p) {
-    g.add('cone8', { y: 0, sx: 2.6, sy: 2.6, sz: 2.6 }, p.a ?? 0x6a4a4a, 0.08);
-    g.add('ico1', { y: 1.8, s: 1.4 }, 0x8a4a5a, 0.1);
-    for (let i = 0; i < 6; i++) g.add('sphere', { x: Math.sin(i) * 0.9, y: 0.8 + (i % 3) * 0.5, z: Math.cos(i) * 0.9, s: 0.4 }, 0xffa040, 0, 1.6);
+    g.add('cone10', { y: 0, sx: 2.6, sy: 2.6, sz: 2.6 }, p.a ?? 0x6a4a4a, 0.06);
+    g.add('ico2', { y: 1.8, s: 1.5, limb: SWAY, px: 0, py: 1.2, pz: 0 }, 0x8a4a5a);
+    for (let i = 0; i < 10; i++) g.add('sphere12', { x: Math.sin(i * 1.3) * (0.7 + (i % 3) * 0.2), y: 0.6 + (i % 4) * 0.45, z: Math.cos(i * 1.3) * (0.7 + (i % 3) * 0.2), s: 0.25 + (i % 3) * 0.1 }, 0xffa040, 0, 1.6);
+    for (let i = 0; i < 5; i++) { const a = i * 1.26; seg(g, [Math.sin(a) * 1.1, 0.2, Math.cos(a) * 1.1], [Math.sin(a) * 1.9, 0.02, Math.cos(a) * 1.9], 0.15, 0x5a3a3a, { limb: SWAY, pv: [0, 0, 0] }); }
   },
-  // --- bosses ---
+  // ---------------- Bosses ----------------
   ratking(g, p) {
     ENEMY_MODELS.radrat(g, { a: 0x5a4a40, b: 0x8a6a60 });
-    g.add('cone4', { x: 0, y: 0.5, z: 0.1, sx: 0.4, sy: 0.25, sz: 0.4 }, 0xd8b040, 0, 1.3); // crown
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; g.add('cone4', { x: Math.sin(a) * 0.08, y: 0.42, z: 0.48 + Math.cos(a) * 0.06, sx: 0.05, sy: 0.12, sz: 0.05, limb: HEAD, px: 0, py: 0.3, pz: 0.32 }, 0xd8b040, 0, 1.3); }
+    g.add('cyl12', { y: 0.39, z: 0.48, sx: 0.2, sy: 0.04, sz: 0.2, limb: HEAD, px: 0, py: 0.3, pz: 0.32 }, 0xd8b040, 0, 1.3);
   },
   warlord(g, p) {
-    humanoid(g, { skin: 0x9a7a62, cloth: 0x3a2a2a, pants: 0x1a1a1a, head: 0x2a2a2a, w: 1.6, h: 1.3, eyes: eyeRed });
-    g.add('box', { y: 1.5, sx: 1.4, sy: 0.3, sz: 0.6 }, 0x6a6a6a); // shoulder plates
-    g.add('cyl8', { x: 0.55, y: 1.1, z: 0.7, sx: 0.4, sy: 1.2, sz: 0.4, rx: Math.PI / 2 }, 0x2a2a2a); // minigun
-    for (let i = 0; i < 5; i++) g.add('cone4', { x: (i - 2) * 0.12, y: 2.15, z: -0.05, sx: 0.08, sy: 0.4, sz: 0.08 }, 0xc04030);
+    const H = humanoid(g, { skin: 0x9a7a62, cloth: 0x3a2a2a, pants: 0x1a1a1a, head: 0x2a2a2a, w: 1.6, h: 1.3, eyeCol: eyeRed, belly: 0.08 });
+    for (const s of [-1, 1]) g.add('hemi', { x: s * 0.5, y: H.shY, sx: 0.45, sy: 0.3, sz: 0.45, parent: H.P }, 0x6a6a6a);
+    for (let i = 0; i < 7; i++) g.add('cone4', { x: (i - 3) * 0.09, y: H.hy + 0.25, z: -0.05, sx: 0.07, sy: 0.45, sz: 0.07, parent: H.P, limb: HEAD, px: 0, py: H.shY, pz: 0 }, 0xc04030);
+    const a = H.arm[1];
+    for (let i = 0; i < 6; i++) { const ang = (i / 6) * Math.PI * 2; g.add('cyl8', { x: a.wr[0] + Math.sin(ang) * 0.1, y: a.wr[1] + Math.cos(ang) * 0.1, z: a.wr[2] + 0.3, sx: 0.07, sy: 1.1, sz: 0.07, rx: Math.PI / 2, parent: a.P, limb: a.limb, px: a.pv[0], py: a.pv[1], pz: a.pv[2] }, 0x2a2a2a); }
+    g.add('cyl12', { x: a.wr[0], y: a.wr[1], z: a.wr[2], sx: 0.35, sy: 0.4, sz: 0.35, rx: Math.PI / 2, parent: a.P, limb: a.limb, px: a.pv[0], py: a.pv[1], pz: a.pv[2] }, 0x4a4a4a);
   },
-  behemoth(g, p) { ENEMY_MODELS.brute(g, { a: 0x6a5a4a, b: 0x5a4a3a }); g.add('box', { y: 1.6, z: -0.3, sx: 1.6, sy: 0.6, sz: 1.0 }, 0x4a3a30); },
-  sentinel(g, p) { ENEMY_MODELS.mech(g, { a: 0x5a5a6a }); g.add('cyl8', { y: 2.7, sx: 0.4, sy: 0.6, sz: 0.4 }, 0x2a2a2a); g.add('sphere', { y: 3.3, s: 0.35 }, eyeRed, 0, 2); },
+  behemoth(g, p) { ENEMY_MODELS.brute(g, { a: 0x6a5a4a, b: 0x5a4a3a }); for (let i = 0; i < 6; i++) g.add('dode', { x: Math.sin(i) * 0.6, y: 2.1 + (i % 2) * 0.15, z: -0.45 + Math.cos(i) * 0.3, s: 0.45 }, 0x5a5048); },
+  sentinel(g, p) { ENEMY_MODELS.mech(g, { a: 0x5a5a6a }); g.add('cyl12', { y: 2.6, sx: 0.4, sy: 0.6, sz: 0.4 }, 0x2a2a2a); g.add('sphere12', { y: 3.3, s: 0.4, limb: SPIN, px: 0, py: 3.3, pz: 0 }, eyeRed, 0, 2); },
   broodmother(g, p) {
-    g.add('ico1', { y: 0.8, z: -0.8, sx: 2.2, sy: 1.4, sz: 2.6 }, 0x5a3a4a, 0.08);
-    for (let i = 0; i < 6; i++) g.add('sphere', { x: Math.sin(i) * 0.9, y: 1.0 + (i % 2) * 0.4, z: -1.2 + Math.cos(i) * 0.8, s: 0.45 }, 0xffa040, 0, 1.5);
+    g.add('ico2', { y: 0.9, z: -1.0, sx: 2.3, sy: 1.5, sz: 2.8, limb: SWAY, px: 0, py: 0.9, pz: -0.2 }, 0x5a3a4a, 0.05);
+    for (let i = 0; i < 10; i++) g.add('sphere12', { x: Math.sin(i * 1.2) * 0.9, y: 1.0 + (i % 3) * 0.3, z: -1.3 + Math.cos(i * 1.2) * 0.9, s: 0.35 + (i % 2) * 0.15, limb: SWAY, px: 0, py: 0.9, pz: -0.2 }, 0xffa040, 0, 1.5);
     ENEMY_MODELS.mantis(g, { a: 0x6a4a5a });
   },
-  frostworm(g, p) { ENEMY_MODELS.worm(g, { a: 0x8a9aaa }); for (let i = 0; i < 4; i++) g.add('cone4', { x: 0.5, y: 0.5 + i * 0.3, z: -i * 0.5, sx: 0.2, sy: 0.6, sz: 0.2, rz: -0.8 }, 0xa8d8f0); },
+  frostworm(g, p) { ENEMY_MODELS.worm(g, { a: 0x8a9aaa }); for (let i = 0; i < 6; i++) g.add('cone4', { x: 0.5, y: 0.5 + i * 0.25, z: -i * 0.45, sx: 0.2, sy: 0.7, sz: 0.2, rz: -0.8, limb: i ? SWAY : 0, px: 0, py: 0, pz: -i * 0.45 + 0.25 }, 0xa8d8f0); },
   radiant(g, p) {
-    g.add('octa', { y: 2.2, sx: 2.2, sy: 3.2, sz: 2.2 }, 0x9aff40, 0, 1.5);
-    g.add('ico1', { y: 2.2, s: 3.6 }, 0x2a4a20, 0.05);
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; g.add('cone4', { x: Math.sin(a) * 1.6, y: 1.0, z: Math.cos(a) * 1.6, sx: 0.4, sy: 2.2, sz: 0.4, rx: Math.cos(a) * 0.5, rz: -Math.sin(a) * 0.5 }, 0x6ad030, 0, 1.2); }
+    g.add('octa', { y: 2.3, sx: 2.2, sy: 3.3, sz: 2.2, limb: SPIN, px: 0, py: 2.3, pz: 0 }, 0x9aff40, 0, 1.5);
+    g.add('ico2', { y: 2.3, s: 3.4 }, 0x2a4a20, 0.03);
+    for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; g.add('cone8', { x: Math.sin(a) * 1.6, y: 1.0, z: Math.cos(a) * 1.6, sx: 0.4, sy: 2.4, sz: 0.4, rx: Math.cos(a) * 0.5, rz: -Math.sin(a) * 0.5 }, 0x6ad030, 0, 1.2); }
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.3; const b = [Math.sin(a) * 1.2, 1.0, Math.cos(a) * 1.2]; seg(g, b, [Math.sin(a) * 3.0, 0.05, Math.cos(a) * 3.0], 0.18, 0x3a5a2a, { limb: SWAY, pv: [0, 1, 0] }); }
   },
 };
 
 export function buildEnemyGeometry(model, pal = {}) {
-  const g = new GeoBuilder();
+  const g = new GeoBuilder({ anim: true, aoBase: 0, aoH: 1.0, aoMin: 0.6 });
   ENEMY_MODELS[model](g, pal);
   return g.build();
 }
@@ -183,33 +336,60 @@ export function buildEnemyGeometry(model, pal = {}) {
 export function buildPlayer() {
   const root = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const mk = (fn) => { const g = new GeoBuilder(); fn(g); const m = new THREE.Mesh(g.build(), mat); m.castShadow = true; return m; };
+  const mk = (fn) => { const g = new GeoBuilder({ aoBase: 0, aoH: 1.1, aoMin: 0.65 }); fn(g); const m = new THREE.Mesh(g.build(), mat); m.castShadow = true; return m; };
   const body = new THREE.Group(); root.add(body);
   const legL = new THREE.Group(), legR = new THREE.Group();
-  legL.position.set(-0.14, 0.78, 0); legR.position.set(0.14, 0.78, 0);
-  const leg = (g) => { g.add('boxb', { y: -0.78, sx: 0.2, sy: 0.78, sz: 0.24 }, 0x3a3a32); g.add('box', { y: -0.72, z: 0.05, sx: 0.22, sy: 0.14, sz: 0.34 }, 0x2a221c); };
+  legL.position.set(-0.14, 0.82, 0); legR.position.set(0.14, 0.82, 0);
+  const leg = (g) => {
+    seg(g, [0, 0, 0], [0, -0.38, 0.04], 0.1, 0x3e3c32); // thigh (cargo pants)
+    g.add('box', { x: -0.08, y: -0.2, z: 0.02, sx: 0.06, sy: 0.14, sz: 0.12 }, 0x34322a); // pocket
+    seg(g, [0, -0.38, 0.04], [0, -0.7, 0], 0.085, 0x3e3c32);
+    g.add('cyl12', { y: -0.8, sx: 0.2, sy: 0.22, sz: 0.22 }, 0x2a221c); // boot shaft
+    g.add('boxb', { y: -0.82, z: 0.06, sx: 0.2, sy: 0.12, sz: 0.34 }, 0x221a14);
+    g.add('box', { y: -0.81, z: 0.06, sx: 0.21, sy: 0.03, sz: 0.35 }, 0x141010); // sole
+  };
   legL.add(mk(leg)); legR.add(mk(leg));
   body.add(legL, legR);
   const torso = mk((g) => {
-    g.add('boxb', { y: 0.74, sx: 0.56, sy: 0.64, sz: 0.34 }, 0x5a5238); // jacket
-    g.add('box', { y: 1.0, z: 0.0, sx: 0.6, sy: 0.12, sz: 0.38, rz: 0.5 }, 0x3a2a20); // strap
-    g.add('boxb', { y: 0.78, z: -0.3, sx: 0.46, sy: 0.55, sz: 0.28 }, 0x4a4030); // backpack
-    g.add('cyl8', { y: 1.28, z: -0.3, sx: 0.5, sy: 0.18, sz: 0.18, rz: Math.PI / 2 }, 0x6a5a3a); // bedroll
-    g.add('box', { y: 1.58, sx: 0.36, sy: 0.36, sz: 0.36 }, 0x6a6a5a); // hood
-    g.add('box', { y: 1.54, z: 0.17, sx: 0.3, sy: 0.24, sz: 0.06 }, 0x2a2a2a); // mask
-    g.add('box', { x: -0.08, y: 1.6, z: 0.2, sx: 0.1, sy: 0.08, sz: 0.02 }, 0xffc040, 0, 1.6); g.add('box', { x: 0.08, y: 1.6, z: 0.2, sx: 0.1, sy: 0.08, sz: 0.02 }, 0xffc040, 0, 1.6);
-    g.add('cyl8', { y: 1.42, z: 0.26, sx: 0.14, sy: 0.12, sz: 0.14, rx: Math.PI / 2 }, 0x3a3a3a); // filter
+    g.add('taperUp', { y: 0.66, sx: 0.4, sy: 0.22, sz: 0.28 }, 0x3e3c32);
+    g.add('taper', { y: 0.82, sx: 0.56, sy: 0.6, sz: 0.34 }, 0x5a5238, 0.03); // duster jacket
+    g.add('taperUp', { y: 0.55, sx: 0.62, sy: 0.4, sz: 0.38 }, 0x524a32); // coat tails
+    g.add('box', { y: 0.86, sx: 0.44, sy: 0.07, sz: 0.36 }, 0x2a2218); // belt
+    g.add('box', { x: 0.12, y: 0.86, z: 0.18, sx: 0.08, sy: 0.08, sz: 0.04 }, 0x9a8a5a); // buckle
+    g.add('box', { y: 1.12, z: 0, sx: 0.62, sy: 0.08, sz: 0.38, rz: 0.55 }, 0x3a2a20); // strap
+    for (let i = 0; i < 3; i++) g.add('box', { x: -0.08 + i * 0.08, y: 1.0 + i * 0.05, z: 0.17, sx: 0.05, sy: 0.1, sz: 0.04, rz: 0.55 }, 0xb08a30); // shells
+    // backpack
+    g.add('boxb', { y: 0.82, z: -0.3, sx: 0.46, sy: 0.55, sz: 0.26 }, 0x4a4030, 0.03);
+    g.add('box', { y: 1.0, z: -0.44, sx: 0.36, sy: 0.2, sz: 0.06 }, 0x3a3226);
+    seg(g, [-0.26, 1.42, -0.32], [0.26, 1.42, -0.32], 0.09, 0x6a5a3a); // bedroll
+    g.add('cyl8', { x: 0.27, y: 0.78, z: -0.28, sx: 0.12, sy: 0.32, sz: 0.12 }, 0x5a6a4a); // canteen
+    g.add('box', { x: -0.26, y: 1.38, z: -0.18, sx: 0.04, sy: 0.6, sz: 0.04, rz: -0.15 }, 0x2a2a2a); // radio antenna
+    // head: hood + gas mask
+    g.add('cyl8', { y: 1.38, sx: 0.16, sy: 0.12, sz: 0.16 }, 0x4a4436);
+    g.add('sphere12', { y: 1.6, z: 0, sx: 0.36, sy: 0.38, sz: 0.38 }, 0x6a6a5a); // hood
+    g.add('hemi', { y: 1.64, z: 0, sx: 0.4, sy: 0.32, sz: 0.4 }, 0x5e5e4e);
+    g.add('sphere12', { y: 1.56, z: 0.12, sx: 0.28, sy: 0.26, sz: 0.2 }, 0x2a2a2a); // mask
+    for (const s of [-1, 1]) {
+      g.add('cyl12', { x: s * 0.08, y: 1.62, z: 0.2, sx: 0.12, sy: 0.04, sz: 0.12, rx: Math.PI / 2 }, 0x6a6a6a); // lens rims
+      g.add('cyl12', { x: s * 0.08, y: 1.62, z: 0.22, sx: 0.09, sy: 0.02, sz: 0.09, rx: Math.PI / 2 }, 0xffc040, 0, 1.7);
+    }
+    g.add('cyl12', { y: 1.45, z: 0.28, sx: 0.15, sy: 0.12, sz: 0.15, rx: Math.PI / 2 - 0.3 }, 0x3a3a3a); // filter
+    g.add('cyl12', { y: 1.43, z: 0.34, sx: 0.11, sy: 0.02, sz: 0.11, rx: Math.PI / 2 - 0.3 }, 0x8a8a6a);
   });
   body.add(torso);
   const arms = new THREE.Group(); arms.position.set(0, 1.25, 0.05); body.add(arms);
   arms.add(mk((g) => {
-    g.add('box', { x: -0.33, y: -0.18, z: 0.18, sx: 0.14, sy: 0.14, sz: 0.5, rx: 0.2 }, 0x5a5238);
-    g.add('box', { x: 0.33, y: -0.18, z: 0.18, sx: 0.14, sy: 0.14, sz: 0.5, rx: 0.2 }, 0x5a5238);
+    for (const s of [-1, 1]) {
+      g.add('sphere12', { x: s * 0.31, y: 0.06, s: 0.2 }, 0x5a5238);
+      seg(g, [s * 0.31, 0.04, 0], [s * 0.3, -0.2, 0.18], 0.075, 0x5a5238);
+      seg(g, [s * 0.3, -0.2, 0.18], [s * 0.12, -0.2, 0.42], 0.065, 0x5a5238);
+      g.add('sphere12', { x: s * 0.11, y: -0.2, z: 0.44, s: 0.13 }, 0x3a2e24); // gloves
+    }
   }));
   const weaponSlot = new THREE.Group(); weaponSlot.position.set(0.1, -0.2, 0.42); arms.add(weaponSlot);
   // x-ray silhouette so the player stays visible behind buildings
   const xray = new THREE.MeshBasicMaterial({ color: 0xffd080, transparent: true, opacity: 0.35, depthFunc: THREE.GreaterDepth, depthWrite: false });
-  const sil = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 1.7, 8), xray); sil.position.y = 0.85; sil.renderOrder = 10; root.add(sil);
+  const sil = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.1, 3, 8), xray); sil.position.y = 0.85; sil.renderOrder = 10; root.add(sil);
   return { root, body, legL, legR, arms, weaponSlot, mat };
 }
 
@@ -217,20 +397,36 @@ export function buildPlayer() {
 export function buildWeaponMesh(w, mat) {
   const g = new GeoBuilder(), m = w.model || {};
   const c = m.color ?? 0x2a2a2a, c2 = m.color2 ?? 0x5a4030, L = m.len ?? 0.6;
+  const barrel = (z, len, r = 0.035, col = 0x1a1a1a) => g.add('cyl8', { z, sx: r * 2, sy: len, sz: r * 2, rx: Math.PI / 2 }, col);
   switch (m.kind) {
-    case 'pistol': g.add('box', { z: 0.1, sx: 0.08, sy: 0.12, sz: L }, c); g.add('box', { y: -0.12, z: -0.05, sx: 0.07, sy: 0.18, sz: 0.1, rx: 0.3 }, c2); break;
-    case 'rifle': g.add('box', { z: L * 0.3, sx: 0.08, sy: 0.12, sz: L }, c); g.add('box', { z: -0.25, y: -0.04, sx: 0.08, sy: 0.16, sz: 0.4 }, c2); g.add('box', { z: 0.15, y: -0.14, sx: 0.06, sy: 0.18, sz: 0.1 }, c); if (m.scope) g.add('cyl8', { z: 0.2, y: 0.12, sx: 0.07, sy: 0.35, sz: 0.07, rx: Math.PI / 2 }, 0x1a1a1a); if (m.box) g.add('box', { y: -0.18, z: 0.15, sx: 0.18, sy: 0.18, sz: 0.2 }, 0x4a4a3a); break;
-    case 'shotgun': g.add('box', { z: L * 0.3, sx: 0.1, sy: 0.1, sz: L }, c); g.add('box', { z: L * 0.25, y: -0.09, sx: 0.09, sy: 0.08, sz: L * 0.7 }, c2); g.add('box', { z: -0.25, y: -0.05, sx: 0.08, sy: 0.16, sz: 0.35 }, c2); break;
-    case 'heavy': g.add('cyl8', { z: L * 0.5, sx: 0.2, sy: L, sz: 0.2, rx: Math.PI / 2 }, c); g.add('box', { y: -0.05, sx: 0.2, sy: 0.25, sz: 0.4 }, c2); break;
-    case 'launcher': g.add('cyl8', { z: -0.3, sx: 0.24, sy: L + 0.4, sz: 0.24, rx: Math.PI / 2 }, c); g.add('box', { y: -0.18, sx: 0.08, sy: 0.2, sz: 0.1 }, c2); break;
-    case 'flamer': g.add('cyl8', { z: 0.0, sx: 0.12, sy: L, sz: 0.12, rx: Math.PI / 2 }, c); g.add('cyl8', { z: -0.2, y: -0.12, sx: 0.22, sy: 0.4, sz: 0.22 }, 0xa03020); break;
-    case 'crossbow': g.add('box', { z: 0.15, sx: 0.08, sy: 0.08, sz: L }, c2); g.add('box', { z: 0.4, sx: 0.8, sy: 0.04, sz: 0.06, rx: 0 }, c); break;
-    case 'blade': g.add('box', { z: 0.08, sx: 0.06, sy: 0.06, sz: 0.25 }, c2); g.add('box', { z: 0.2 + L / 2, sx: 0.03, sy: 0.12, sz: L }, c); break;
-    case 'blunt': g.add('cyl6', { z: 0, sx: 0.07, sy: L, sz: 0.07, rx: Math.PI / 2 }, c2); g.add('box', { z: L, sx: m.head ?? 0.25, sy: m.head ?? 0.25, sz: (m.head ?? 0.25) * 1.4 }, c); break;
-    case 'chainsaw': g.add('box', { sx: 0.2, sy: 0.25, sz: 0.4 }, 0xb08020); g.add('box', { z: 0.2 + L / 2, sx: 0.05, sy: 0.14, sz: L }, c); break;
-    case 'fist': g.add('box', { z: 0.05, sx: 0.28, sy: 0.28, sz: 0.35 }, c); g.add('cyl6', { z: -0.1, y: 0.15, sx: 0.1, sy: 0.3, sz: 0.1, rx: Math.PI / 2 }, c2); break;
-    case 'spear': g.add('cyl6', { z: 0.2, sx: 0.05, sy: L, sz: 0.05, rx: Math.PI / 2 }, c2); g.add('cone4', { z: 0.2 + L, sx: 0.1, sy: 0.3, sz: 0.1, rx: Math.PI / 2 }, c); break;
-    case 'tesla': g.add('box', { z: 0.1, sx: 0.12, sy: 0.14, sz: L }, c); for (let i = 0; i < 3; i++) g.add('torus', { z: 0.1 + i * 0.15, s: 0.35, rx: 0 }, 0x60c0ff, 0, 1.4); break;
+    case 'pistol':
+      g.add('box', { z: 0.08, y: 0.02, sx: 0.08, sy: 0.1, sz: L * 0.7 }, c); barrel(0.08, L * 0.6);
+      g.add('box', { y: -0.1, z: -0.04, sx: 0.07, sy: 0.18, sz: 0.1, rx: 0.3 }, c2); g.add('cyl12', { z: 0.02, y: 0.0, sx: 0.12, sy: 0.12, sz: 0.12, rx: Math.PI / 2 }, 0x4a4a4a);
+      break;
+    case 'rifle':
+      g.add('box', { z: L * 0.2, sx: 0.08, sy: 0.12, sz: L * 0.75 }, c); barrel(L * 0.45, L * 0.55);
+      g.add('box', { z: -0.25, y: -0.03, sx: 0.07, sy: 0.15, sz: 0.4 }, c2); g.add('box', { z: 0.12, y: -0.15, sx: 0.06, sy: 0.2, sz: 0.1, rx: 0.2 }, c);
+      g.add('box', { z: L * 0.35, y: -0.06, sx: 0.09, sy: 0.07, sz: L * 0.3 }, c2); // handguard
+      if (m.scope) { g.add('cyl12', { z: 0.12, y: 0.12, sx: 0.08, sy: 0.38, sz: 0.08, rx: Math.PI / 2 }, 0x1a1a1a); g.add('cyl12', { z: 0.32, y: 0.12, sx: 0.07, sy: 0.01, sz: 0.07, rx: Math.PI / 2 }, 0x60a0ff, 0, 1.4); }
+      if (m.box) g.add('box', { y: -0.18, z: 0.15, sx: 0.2, sy: 0.2, sz: 0.22 }, 0x4a4a3a);
+      break;
+    case 'shotgun':
+      barrel(L * 0.3, L, 0.045, c); barrel(L * 0.3, L, 0.04, c); g.add('box', { z: L * 0.25, y: -0.08, sx: 0.1, sy: 0.07, sz: L * 0.55 }, c2);
+      g.add('box', { z: -0.25, y: -0.04, sx: 0.08, sy: 0.15, sz: 0.38, rx: 0.1 }, c2);
+      break;
+    case 'heavy':
+      for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; g.add('cyl8', { x: Math.sin(a) * 0.07, y: Math.cos(a) * 0.07, z: L * 0.5, sx: 0.04, sy: L, sz: 0.04, rx: Math.PI / 2 }, c); }
+      g.add('cyl12', { z: 0.05, sx: 0.24, sy: 0.3, sz: 0.24, rx: Math.PI / 2 }, 0x4a4a4a); g.add('box', { y: -0.12, z: -0.1, sx: 0.2, sy: 0.22, sz: 0.35 }, c2);
+      break;
+    case 'launcher': g.add('cyl12', { z: -0.3, sx: 0.24, sy: L + 0.4, sz: 0.24, rx: Math.PI / 2 }, c); g.add('cyl12', { z: L * 0.7, sx: 0.28, sy: 0.08, sz: 0.28, rx: Math.PI / 2 }, 0x2a2a2a); g.add('box', { y: -0.18, sx: 0.08, sy: 0.2, sz: 0.1 }, c2); g.add('box', { y: 0.16, z: 0.1, sx: 0.06, sy: 0.08, sz: 0.2 }, 0x1a1a1a); break;
+    case 'flamer': g.add('cyl12', { z: 0.0, sx: 0.12, sy: L, sz: 0.12, rx: Math.PI / 2 }, c); g.add('cyl12', { z: -0.2, y: -0.12, sx: 0.22, sy: 0.4, sz: 0.22 }, 0xa03020); g.add('cyl8', { z: L * 0.9, sx: 0.16, sy: 0.1, sz: 0.16, rx: Math.PI / 2 }, 0x3a3a3a); g.add('sphere', { z: L * 0.98, s: 0.06 }, 0x60a0ff, 0, 2); break;
+    case 'crossbow': g.add('box', { z: 0.15, sx: 0.08, sy: 0.08, sz: L }, c2); seg(g, [-0.42, 0, 0.32], [0, 0, 0.48], 0.02, c); seg(g, [0.42, 0, 0.32], [0, 0, 0.48], 0.02, c); g.add('box', { z: 0.3, y: 0.05, sx: 0.84, sy: 0.005, sz: 0.005 }, 0xd8d0c0); break;
+    case 'blade': g.add('cyl8', { z: 0.08, sx: 0.06, sy: 0.25, sz: 0.06, rx: Math.PI / 2 }, c2); g.add('box', { z: 0.21, sx: 0.16, sy: 0.04, sz: 0.04 }, 0x5a5a5a); g.add('box', { z: 0.24 + L / 2, y: 0.02, sx: 0.02, sy: 0.12, sz: L }, c); g.add('cone4', { z: 0.24 + L, y: 0.02, sx: 0.02, sy: 0.15, sz: 0.12, rx: Math.PI / 2 }, c); break;
+    case 'blunt': g.add('cyl8', { z: 0, sx: 0.07, sy: L, sz: 0.07, rx: Math.PI / 2 }, c2); g.add(m.head > 0.25 ? 'box' : 'cyl12', { z: L, sx: m.head ?? 0.25, sy: m.head ?? 0.25, sz: (m.head ?? 0.25) * 1.4, rx: m.head > 0.25 ? 0 : Math.PI / 2 }, c); break;
+    case 'chainsaw': g.add('box', { sx: 0.2, sy: 0.25, sz: 0.4 }, 0xb08020); g.add('box', { z: 0.2 + L / 2, sx: 0.05, sy: 0.16, sz: L }, c); for (let i = 0; i < 8; i++) g.add('box', { z: 0.25 + (i / 8) * L, y: 0.09, sx: 0.06, sy: 0.03, sz: 0.04 }, 0x5a5a5a); break;
+    case 'fist': g.add('ico2', { z: 0.05, sx: 0.3, sy: 0.3, sz: 0.38 }, c); g.add('cyl12', { z: -0.12, y: 0.15, sx: 0.12, sy: 0.35, sz: 0.12, rx: Math.PI / 2 }, c2); for (let i = 0; i < 4; i++) g.add('box', { x: (i - 1.5) * 0.07, z: 0.24, sx: 0.05, sy: 0.08, sz: 0.06 }, 0x8a8a8a); break;
+    case 'spear': g.add('cyl8', { z: 0.2, sx: 0.05, sy: L, sz: 0.05, rx: Math.PI / 2 }, c2); g.add('cone4', { z: 0.2 + L, sx: 0.1, sy: 0.32, sz: 0.1, rx: Math.PI / 2 }, c); g.add('box', { z: 0.15 + L, sx: 0.07, sy: 0.07, sz: 0.1 }, 0x8a3a2a); break;
+    case 'tesla': g.add('box', { z: 0.1, sx: 0.12, sy: 0.14, sz: L }, c); for (let i = 0; i < 3; i++) g.add('torus', { z: 0.1 + i * 0.15, s: 0.35 }, 0x60c0ff, 0, 1.4); g.add('sphere12', { z: 0.1 + L / 2 + 0.05, s: 0.1 }, 0xa0e0ff, 0, 2); break;
     default: g.add('box', { z: 0.1, sx: 0.08, sy: 0.12, sz: L }, c);
   }
   const mesh = new THREE.Mesh(g.build(), mat);
@@ -238,4 +434,4 @@ export function buildWeaponMesh(w, mat) {
   return mesh;
 }
 
-export function simpleGeo(fn) { const g = new GeoBuilder(); fn(g); return g.build(); }
+export function simpleGeo(fn, opts) { const g = new GeoBuilder(opts); fn(g); return g.build(); }

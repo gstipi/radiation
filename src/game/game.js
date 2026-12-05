@@ -256,6 +256,8 @@ export class Game {
     if (!(dt > 0)) dt = 0.016;
     dt = Math.min(dt, 0.05);
     this.clock += dt;
+    this.frameDt = this.state === 'play' || this.state === 'dying' ? dt : 0;
+    if (this.world?.liquidU) this.world.liquidU.uTime.value = this.clock;
     const R_ = this.renderer;
     if (this.simMode) return;
     if (this.state === 'play' || this.state === 'dying') this.update(dt);
@@ -357,7 +359,7 @@ export class Game {
     a.sky.setHex(A.ambientSky).lerp(c.setHex(B.ambientSky), t);
     a.ground.setHex(A.ambientGround).lerp(c.setHex(B.ambientGround), t);
     a.sun.setHex(A.sun).lerp(c.setHex(B.sun), t);
-    a.sunI = (A.sunI * (1 - t) + B.sunI * t) * 0.85; a.hemiI = 1.1; a.fogDensity = 1;
+    a.sunI = (A.sunI * (1 - t) + B.sunI * t) * 1.0; a.hemiI = 0.8; a.fogDensity = 1;
     for (const s of this.systems) s.atmosphere?.(a, dt);
     this.renderer.blendAtmosphere(a, this.state === 'title' ? dt : dt);
   }
