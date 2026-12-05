@@ -103,7 +103,7 @@ export class Enemies {
       const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz);
       // despawn when far away (not bosses / lair guards)
       if (d > 75 && !e.boss && !e.noDespawn) { e.alive = false; if (e.parent) e.parent.minions--; continue; }
-      if (e.lair && d > 70) { e.alive = false; e.lair.guardsDespawned = true; continue; }
+      if (e.lair && d > 70) { e.alive = false; continue; }
       e.spawnT += dt; e.flash -= dt; e.t -= dt; e.cd -= dt * (e.status.shock > 0 ? 0.6 : 1);
       // status
       const st = e.status;
@@ -112,7 +112,7 @@ export class Enemies {
       if (st.shock > 0) st.shock -= dt;
       if (!e.alive) continue;
       if (st.stun > 0) { st.stun -= dt; e.state = e.state === 'under' ? 'under' : 'move'; }
-      else if (e.boss && g.bosses) g.bosses.update(e, dt, d, dx, dz);
+      else if (e.boss && g.bosses) g.bosses.think(e, dt, d, dx, dz);
       else this.ai(e, dt, d, dx, dz);
       // knockback
       e.x += e.kx * dt; e.z += e.kz * dt;

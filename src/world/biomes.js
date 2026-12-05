@@ -29,7 +29,7 @@ export const BIOMES = {
   },
   swamp: {
     name: 'Toxic Swamp', minDist: 250, weight: 2.4, maxDist: 99999,
-    ground: [0x3e4a2c, 0x2f3a24], ground2: 0x56702c, road: 0x3a3a2a, pool: 0x7cff3a,
+    ground: [0x3e4a2c, 0x2f3a24], ground2: 0x56702c, road: 0x3a3a2a, pool: 0x6ab032,
     fog: 0x6b7a4a, ambientSky: 0x9ab070, ambientGround: 0x203018, sun: 0xd8f0a0, sunI: 1.7,
     rad: 1.6, heightAmp: 0.35, density: 32,
     props: { swampTree: 6, reed: 5, barrel: 2.5, rock: 1.5, log: 2, shack: 0.5, mushroom: 1.5 },
@@ -74,8 +74,8 @@ export const BIOMES = {
   },
   crater: {
     name: 'The Crater', minDist: 99999, weight: 0, maxDist: 99999,
-    ground: [0x3a3830, 0x2a2822], ground2: 0x4a5a2a, road: 0x202020, pool: 0x9cff4a,
-    fog: 0x4a5a30, ambientSky: 0xa0d070, ambientGround: 0x182010, sun: 0xd0ff90, sunI: 1.5,
+    ground: [0x3a3830, 0x2a2822], ground2: 0x4a5a2a, road: 0x202020, pool: 0x5a9a28,
+    fog: 0x3e4a2c, ambientSky: 0x90b070, ambientGround: 0x182010, sun: 0xc8e8a0, sunI: 1.4,
     rad: 3.5, heightAmp: 1.4, density: 26,
     props: { crystal: 5, rock: 4, rubble: 3, ruinWall: 2, tower: 0.8, bones: 2, deadTree: 1 },
     factions: { mutant: 3, raider: 1, machine: 2, ghoul: 6 },

@@ -40,11 +40,11 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .maplabel { font-size: 10px; text-align: right; margin-top: 3px; text-shadow: 0 1px 2px #000, 0 0 4px #000; line-height: 1.4; }
 #epiDist { color: var(--rad); }
 .btn.pause { position: absolute; top: calc(10px + var(--safe-t)); right: calc(116px + var(--safe-r)); width: 34px; height: 34px; padding: 0; font-size: 11px; }
-.bossbar { position: absolute; left: 50%; transform: translateX(-50%); top: calc(64px + var(--safe-t)); width: min(80vw, 420px); text-align: center; }
+.bossbar { position: absolute; left: 50%; transform: translateX(-50%); top: calc(122px + var(--safe-t)); width: min(80vw, 420px); text-align: center; }
 .bossname { font-size: 12px; font-weight: 800; letter-spacing: 0.12em; color: #ff8060; text-shadow: 0 1px 3px #000; margin-bottom: 3px; }
 .bosstrack { height: 10px; background: rgba(0,0,0,0.65); border: 1px solid #000; border-radius: 2px; overflow: hidden; }
 .bossfill { height: 100%; background: linear-gradient(180deg, #ff5030, #901a10); transition: width 0.15s; }
-.toasts { position: absolute; left: 50%; transform: translateX(-50%); top: calc(140px + var(--safe-t)); display: flex; flex-direction: column; align-items: center; gap: 4px; width: 92vw; }
+.toasts { position: absolute; left: 50%; transform: translateX(-50%); top: calc(166px + var(--safe-t)); display: flex; flex-direction: column; align-items: center; gap: 4px; width: 92vw; }
 .toast { font-size: 12px; font-weight: 700; background: rgba(10, 8, 6, 0.75); padding: 5px 10px; border-radius: 3px; border-left: 2px solid currentColor; text-shadow: 0 1px 2px #000; animation: tin 0.25s ease-out; transition: opacity 0.5s, transform 0.5s; max-width: 100%; text-align: center; }
 .toast.out { opacity: 0; transform: translateY(-8px); }
 @keyframes tin { from { opacity: 0; transform: translateY(8px); } }
@@ -145,8 +145,8 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .invhead h2 { margin: 0; font-size: 16px; }
 .btn.close { width: 40px; height: 40px; padding: 0; }
 .equip, .backpack { display: grid; gap: 6px; }
-.equip { grid-template-columns: repeat(6, 1fr); }
-.backpack { grid-template-columns: repeat(8, 1fr); }
+.equip { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.backpack { grid-template-columns: repeat(8, minmax(0, 1fr)); }
 .bphead { font-size: 12px; color: var(--dim); display: flex; justify-content: space-between; margin-top: 4px; }
 .bphead .res { color: var(--amber); }
 .tile { position: relative; aspect-ratio: 1; background: rgba(40, 35, 26, 0.9); border: 1px solid var(--line); border-radius: 4px; display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; }
@@ -172,5 +172,5 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 @media (orientation: landscape) and (max-height: 500px) {
   .actions { transform: scale(0.85); transform-origin: bottom right; }
   .cards.perks { flex-direction: row; width: 96vw; max-width: 900px; } .card.perk { flex: 1; }
-  .backpack { grid-template-columns: repeat(16, 1fr); } .screen h1 { font-size: 40px; }
+  .backpack { grid-template-columns: repeat(16, minmax(0, 1fr)); } .screen h1 { font-size: 40px; }
 }

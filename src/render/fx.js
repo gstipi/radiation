@@ -10,7 +10,7 @@ export class FX {
     this.partPool = new InstPool(scene, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), 256);
     this.glowPool = new InstPool(scene, new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(add), 256);
     const disc = new THREE.CircleGeometry(0.5, 12); disc.rotateX(-Math.PI / 2);
-    this.decalPool = new InstPool(scene, disc, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 128);
+    this.decalPool = new InstPool(scene, disc, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), 128);
     this.shadowPool = new InstPool(scene, disc, new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.32, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 128);
     const beamGeo = new THREE.BoxGeometry(1, 1, 1); beamGeo.translate(0, 0, 0.5);
     this.beamPool = new InstPool(scene, beamGeo, new THREE.MeshBasicMaterial(add), 64);
@@ -60,7 +60,7 @@ export class FX {
     this.ring(x, y + 0.1, z, radius, color, 0.35, { grow: true });
     this.burst(x, y + 0.5, z, 18, 0xffa040, { speed: radius * 3, up: 6, life: 0.5, size: 0.25, glow: true });
     this.burst(x, y + 0.3, z, 12, 0x3a3430, { speed: radius * 1.5, up: 4, life: 1.2, size: 0.45, g: -1, drag: 1.5 });
-    this.decal(x, y, z, radius * 1.4, 0x1a1612, 40);
+    this.decal(x, y, z, radius * 0.9, 0x2a241c, 14);
     this.light(1, x, y + 2, z, color, 6, 0.3);
   }
   shadow(x, y, z, r) { this.shadows.push(x, y, z, r); }

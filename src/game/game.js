@@ -18,9 +18,11 @@ import { Spawner } from './spawner.js';
 import { Inventory } from './inventory.js';
 import { DIFFICULTY } from './enemyTypes.js';
 import { rollPerks, PERK_BY_ID } from './perks.js';
-import { makeWeapon, setUid, nextUid } from './loot.js';
+import { makeWeapon, setUid, nextUid, randomItem } from './loot.js';
 import { WEAPONS, AMMO } from './weapons.js';
 import { HUD } from '../ui/hud.js';
+import { Bosses } from './bosses.js';
+import { POIs } from '../world/pois.js';
 import { Overlay } from '../ui/overlay.js';
 import { Screens } from '../ui/screens.js';
 
@@ -46,6 +48,9 @@ export class Game {
     this.time = 0; this.clock = 0;
     this.systems = []; // optional extra systems (POIs, bosses, weather...) with update(dt)/reset()/render()
     this.unlocks = { kits: () => { const l = Save.life(); return KITS.map((k) => ({ ...k, locked: !k.test(l) })); } };
+    this.debug = { makeWeapon, randomItem, RNG };
+    this.bosses = this.addSystem(new Bosses(this));
+    this.pois = this.addSystem(new POIs(this));
     this.fpsEl = document.createElement('div'); this.fpsEl.className = 'fps'; root.appendChild(this.fpsEl);
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.persist(); if (this.state === 'play') this.pause(); } });
     window.addEventListener('pagehide', () => this.persist());
@@ -184,7 +189,7 @@ export class Game {
   }
 
   onVictory() {
-    this.won = true; this.bossesKilled++;
+    this.won = true;
     const rec = this.makeRecord('', true);
     rec.unlocked = this.applyLifetime(rec, true);
     this.victoryRec = rec;
