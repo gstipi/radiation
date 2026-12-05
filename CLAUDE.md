@@ -1,0 +1,35 @@
+# CLAUDE.md
+
+## Git workflow
+- **Always commit and push directly to `main`. Never create or push to other branches.**
+- Every push to `main` deploys to GitHub Pages: https://gstipi.github.io/radiation/
+
+## Project
+RADIATION is a mobile-first isometric post-apocalyptic action RPG built with Three.js. All meshes and audio are procedural; there are no asset files.
+`npm run build` writes one self-contained `dist/index.html` (via `vite-plugin-singlefile`), plus the PWA files from `public/`.
+See `DESIGN.md` for the design decisions and the architecture, and `README.md` for controls and features.
+
+## Commands
+```bash
+npm install
+npm run dev       # dev server
+npm run build     # production build → dist/
+npm run preview   # serve dist/ on port 4173
+```
+
+## Code map
+- `src/game/game.js`: orchestrator (state machine, run lifecycle, update/render loop, persistence). Extra systems register with `addSystem()` and can implement `update`, `render`, `reset`, `save`/`load`, `markers`/`mapMarkers`, `atmosphere`, `attachWorld` and `onKill`.
+- `src/world/`: deterministic world gen (`worldgen.js`), chunk streaming and collision (`world.js`), props, POIs/lairs, camps, bunkers (`dungeon.js` swaps in a `DungeonWorld`).
+- `src/game/`: player, enemies plus `enemyTypes.js` (roster, scaling, difficulty), combat, bosses, weapons, loot, perks, pickups, spawner, vehicles, environment (day/night, weather).
+- `src/render/`: renderer and iso camera, `geo.js` (GeoBuilder for merged low-poly geometry), `instancer.js` (InstPool), models, fx.
+- `src/ui/`: HUD, canvas overlay, screens. `src/audio/`: SFX synth and generative music.
+
+## Conventions
+- Everything procedural derives from the run seed (`core/rng.js`). Cosmetic randomness uses the unseeded `fx` RNG.
+- Draw many similar objects with `InstPool` (one draw call per type). Static chunk geometry goes through `GeoBuilder`.
+- Keep mobile performance in mind: about 60 fps on a mid-range phone, few draw calls, no per-frame allocations in hot loops.
+
+## Testing
+- No unit tests. Verify with headless Playwright against `npm run preview`. Chromium is preinstalled; launch it with `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.
+- Debug handle `window.__game`: `godMode`, `simMode` (stops the rAF update so a script can step `g.update(dt)` itself), `debug.{makeWeapon, randomItem, RNG, rollPerks, itemPower}`.
+- Balance was tuned with an autopilot bot that steps the game loop at accelerated speed. Target: a full run (2.8 km to the Epicenter) takes 1–2 hours.
