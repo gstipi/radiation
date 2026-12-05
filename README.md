@@ -1,5 +1,7 @@
 # RADIATION
 
+**Play:** https://gstipi.github.io/radiation/
+
 A mobile-first, single-page, isometric post-apocalyptic action RPG. Auto-shooter combat, procedural open world, sandbox survival, permadeath. A full run, from your shelter to the Epicenter, takes about 1–2 hours.
 
 Everything is procedural: low-poly meshes, terrain, biomes, enemies, loot, sound effects and music. There are no asset files. The build outputs one self-contained `index.html`.
