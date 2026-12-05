@@ -1,0 +1,28 @@
+// localStorage persistence: settings, suspend-save for the current run, Hall of the Dead, lifetime stats.
+const K = { settings: 'rad.settings', run: 'rad.run', hall: 'rad.hall', life: 'rad.life' };
+const get = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
+const set = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } };
+
+export const DEFAULT_SETTINGS = { sfxVol: 0.8, musicVol: 0.6, zoom: 1, quality: 'auto', dmgNumbers: true, shake: true, fps: false, lastDiff: 'wastelander', lastKit: 'scav', seenIntro: false };
+
+export const Save = {
+  settings() { return { ...DEFAULT_SETTINGS, ...get(K.settings, {}) }; },
+  saveSettings(s) { set(K.settings, s); },
+  hasRun() { return !!get(K.run, null); },
+  run() { return get(K.run, null); },
+  saveRun(data) { set(K.run, data); },
+  clearRun() { try { localStorage.removeItem(K.run); } catch { /* ignore */ } },
+  hall() { return get(K.hall, []); },
+  addHall(rec) { const h = get(K.hall, []); h.unshift(rec); set(K.hall, h.slice(0, 30)); },
+  life() { return { totalKills: 0, bestDist: 0, bestLevel: 0, bosses: 0, wins: 0, runs: 0, ...get(K.life, {}) }; },
+  saveLife(l) { set(K.life, l); },
+};
+
+export const KITS = [
+  { id: 'scav', name: 'Scavenger', desc: 'Pipe Pistol + Lead Pipe', weapons: ['pipePistol', 'leadPipe'], test: () => true },
+  { id: 'hunter', name: 'Hunter', desc: 'Hunting Rifle + Machete', weapons: ['huntingRifle', 'machete'], unlock: 'Travel 500 m from home', test: (l) => l.bestDist >= 500 },
+  { id: 'bruiser', name: 'Bruiser', desc: 'Spiked Bat + Sawed-off, +20 health', weapons: ['spikedBat', 'sawedOff'], perks: { tough: 1 }, unlock: 'Kill 750 creatures (lifetime)', test: (l) => l.totalKills >= 750 },
+  { id: 'sapper', name: 'Sapper', desc: 'Sawed-off + Pipe Pistol, Auto-Turret perk', weapons: ['sawedOff', 'pipePistol'], perks: { turret: 1 }, unlock: 'Reach level 10', test: (l) => l.bestLevel >= 10 },
+  { id: 'gunslinger', name: 'Gunslinger', desc: 'Revolver + Rattler SMG', weapons: ['revolver', 'smg'], unlock: 'Defeat a boss', test: (l) => l.bosses >= 1 },
+  { id: 'veteran', name: 'Veteran', desc: 'Two random rare weapons', weapons: 'rare', unlock: 'Defeat the Radiant', test: (l) => l.wins >= 1 },
+];

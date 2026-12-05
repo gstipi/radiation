@@ -1,0 +1,335 @@
+// Game orchestrator: state machine, run lifecycle, main update/render, atmosphere, persistence.
+import * as THREE from 'three';
+import { Renderer } from '../render/renderer.js';
+import { FX } from '../render/fx.js';
+import { World } from '../world/world.js';
+import { WorldGen } from '../world/worldgen.js';
+import { BIOMES } from '../world/biomes.js';
+import { Input } from '../core/input.js';
+import { RNG, fx as R, hash2 } from '../core/rng.js';
+import { Save, KITS } from '../core/save.js';
+import { fmtDist, fmtTime } from '../core/math.js';
+import { Audio } from '../audio/sfx.js';
+import { Player, xpForLevel } from './player.js';
+import { Enemies } from './enemies.js';
+import { Combat } from './combat.js';
+import { Pickups } from './pickups.js';
+import { Spawner } from './spawner.js';
+import { Inventory } from './inventory.js';
+import { DIFFICULTY } from './enemyTypes.js';
+import { rollPerks, PERK_BY_ID } from './perks.js';
+import { makeWeapon, setUid, nextUid } from './loot.js';
+import { WEAPONS, AMMO } from './weapons.js';
+import { HUD } from '../ui/hud.js';
+import { Overlay } from '../ui/overlay.js';
+import { Screens } from '../ui/screens.js';
+
+const EPITAPHS = [
+  'The wasteland keeps what it takes.', 'Another name the wind will forget.', 'The Geiger counter clicks on, for no one.',
+  'Somewhere, a radio still calls for help.', 'Dust to dust. Glowing dust.', 'They will find your boots, eventually.',
+];
+
+export class Game {
+  constructor(root) {
+    this.root = root;
+    this.settings = Save.settings();
+    this.save = Save;
+    this.renderer = new Renderer(root, this.settings);
+    this.audio = new Audio(this.settings);
+    this.input = new Input(root);
+    this.fx = new FX(this.renderer.scene, this.renderer.q);
+    this.overlay = new Overlay(this, root);
+    this.hud = new HUD(this, root);
+    this.screens = new Screens(this, root);
+    this.diff = DIFFICULTY.wastelander;
+    this.state = 'title';
+    this.time = 0; this.clock = 0;
+    this.systems = []; // optional extra systems (POIs, bosses, weather...) with update(dt)/reset()/render()
+    this.unlocks = { kits: () => { const l = Save.life(); return KITS.map((k) => ({ ...k, locked: !k.test(l) })); } };
+    this.fpsEl = document.createElement('div'); this.fpsEl.className = 'fps'; root.appendChild(this.fpsEl);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.persist(); if (this.state === 'play') this.pause(); } });
+    window.addEventListener('pagehide', () => this.persist());
+    const unlockAudio = () => { this.audio.init(); };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio);
+    this.atm = { fog: new THREE.Color(), sky: new THREE.Color(), ground: new THREE.Color(), sun: new THREE.Color(), sunI: 2, hemiI: 1.4, fogDensity: 1 };
+    this._tmpC = new THREE.Color();
+  }
+
+  addSystem(s) { this.systems.push(s); return s; }
+  perkName(id) { return PERK_BY_ID[id]?.name || id; }
+
+  // ---------- run lifecycle ----------
+  buildWorld(seed) {
+    if (this.world) this.world.dispose();
+    this.gen = new WorldGen(seed);
+    this.world = new World(this.renderer.scene, this.gen, this.renderer.q);
+    this.lootRng = new RNG(hash2(seed, 77, 99));
+    this.rng = new RNG(hash2(seed, 1, 2));
+    for (const s of this.systems) s.attachWorld?.(this.world);
+  }
+
+  initRunSystems() {
+    if (!this.player) {
+      this.player = new Player(this);
+      this.enemies = new Enemies(this);
+      this.combat = new Combat(this);
+      this.pickups = new Pickups(this);
+      this.spawner = new Spawner(this);
+      this.inventory = new Inventory(this);
+    }
+    this.enemies.reset(); this.combat.reset(); this.pickups.reset(); this.spawner.reset(); this.fx.clear();
+    this.player.reset();
+    for (const s of this.systems) s.reset?.();
+    this.time = 0; this.maxDist = 0; this.won = false; this.activeBoss = null; this.bossesKilled = 0; this.pendingPerkShown = false;
+  }
+
+  newRun(diffId, kitId) {
+    const seed = (Math.random() * 2 ** 32) >>> 0;
+    this.seed = seed; this.diffId = diffId; this.diff = DIFFICULTY[diffId]; this.kitId = kitId;
+    this.buildWorld(seed);
+    this.initRunSystems();
+    const P = this.player, kit = KITS.find((k) => k.id === kitId) || KITS[0];
+    const rng = new RNG(seed ^ 0x5eed);
+    const ws = kit.weapons === 'rare' ? [0, 1].map(() => { const pool = Object.values(WEAPONS).filter((w) => w.minLvl <= 4 && !w.hidden); return rng.pick(pool).id; }) : kit.weapons;
+    ws.forEach((id, i) => P.setWeapon(i, makeWeapon(rng, id, 1, kit.weapons === 'rare' ? 2 : 0)));
+    if (kit.perks) Object.assign(P.perks, kit.perks);
+    for (const k in AMMO) P.ammo[k] = Math.round(AMMO[k].start * (P.wr.some((w) => w && w.ammo === k) ? 1 : 0.15));
+    P.recalc(true);
+    P.active = P.wr[0] && !P.wr[0].melee ? 0 : 1;
+    const life = Save.life(); life.runs++; Save.saveLife(life);
+    this.world.ensureAround(0, 0);
+    this.renderer.snap(0, 0, 0);
+    this.player.rig.root.visible = true;
+    const go = () => { this.screens.hide(); this.hud.show(true); this.state = 'play'; this.hud.toast('Find the Epicenter. Follow the ☢ arrow.', '#9aff40', 5); this.persist(); };
+    if (!this.settings.seenIntro) { this.settings.seenIntro = true; this.saveSettings(); this.state = 'intro'; this.screens.intro(go); }
+    else go();
+  }
+
+  continueRun() {
+    const d = Save.run();
+    if (!d) return this.screens.title();
+    this.seed = d.seed; this.diffId = d.diff; this.diff = DIFFICULTY[d.diff]; this.kitId = d.kit;
+    this.buildWorld(d.seed);
+    this.initRunSystems();
+    const P = this.player;
+    setUid(d.uid || 1);
+    Object.assign(P, { x: d.p.x, z: d.p.z, level: d.p.level, xp: d.p.xp, perks: d.p.perks, rad: d.p.rad, meds: d.p.meds, antirad: d.p.antirad, scrap: d.p.scrap, caps: d.p.caps, grenades: d.p.grenades, kills: d.p.kills, active: d.p.active });
+    P.ammo = { ...P.ammo, ...d.p.ammo };
+    P.weapons = d.p.weapons; P.equip = d.p.equip; P.backpack = d.p.backpack;
+    for (const w of P.weapons) if (w) w.reloadT = 0;
+    P.recalc(true);
+    P.hp = Math.min(P.maxHp, d.p.hp);
+    this.time = d.time; this.maxDist = d.maxDist; this.won = d.won; this.bossesKilled = d.bossesKilled || 0;
+    for (const s of this.systems) s.load?.(d.sys?.[s.name]);
+    this.world.ensureAround(P.x, P.z);
+    this.renderer.snap(P.x, P.y, P.z);
+    this.player.rig.root.visible = true;
+    this.screens.hide(); this.hud.show(true); this.state = 'play';
+    this.hud.toast('Welcome back, survivor.', '#e0c060');
+  }
+
+  persist() {
+    if (!this.player || this.player.dead || !['play', 'pause', 'inventory', 'levelup'].includes(this.state)) return;
+    const P = this.player;
+    const strip = (it) => (it ? { ...it, reloadT: 0 } : null);
+    Save.saveRun({
+      v: 1, seed: this.seed, diff: this.diffId, kit: this.kitId, time: this.time, maxDist: this.maxDist, won: this.won, bossesKilled: this.bossesKilled, uid: nextUid(),
+      p: { x: P.x, z: P.z, hp: P.hp, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, active: P.active, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
+      sys: Object.fromEntries(this.systems.filter((s) => s.save).map((s) => [s.name, s.save()])),
+    });
+  }
+
+  pause() { if (this.state !== 'play') return; this.state = 'pause'; this.screens.pause(); this.input.endJoy(); }
+  resume() { this.screens.hide(); this.state = 'play'; this.input.clearPressed(); this.lastT = performance.now(); }
+  openInventory() { if (!['play', 'pause'].includes(this.state)) return; this.state = 'inventory'; this.input.endJoy(); this.inventory.open(); }
+  closeInventory() { this.resume(); }
+  quitToTitle() { this.persist(); this.toTitle(); }
+  abandon() { this.player.die('their own hand'); }
+  toTitle() {
+    this.hud.show(false); this.state = 'title'; this.player && (this.player.rig.root.visible = false);
+    this.enemies?.reset(); this.pickups?.reset(); this.combat?.reset(); this.fx.clear();
+    for (const s of this.systems) s.reset?.();
+    this.titleWorld();
+    this.screens.title();
+  }
+  titleWorld() {
+    const seed = (Math.random() * 2 ** 32) >>> 0;
+    this.buildWorld(seed);
+    this.titleAng = Math.random() * 6; this.titleR = 40;
+    const x = Math.sin(this.titleAng) * this.titleR, z = Math.cos(this.titleAng) * this.titleR;
+    this.world.ensureAround(x, z);
+    this.renderer.snap(x, 0, z);
+  }
+
+  onKill(e, o) {
+    const P = this.player;
+    this.pickups.dropXp(e.x, e.z, e.xp * (o.selfDestruct ? 0.5 : 1));
+    if (!o.selfDestruct || e.elite) this.pickups.dropFromEnemy(e);
+    P.onKill(e);
+    if (e.elite && !e.boss) this.hud.toast(`${e.name} slain`, '#ffb030');
+    for (const s of this.systems) s.onKill?.(e, o);
+  }
+
+  onPlayerDeath(cause) {
+    const P = this.player;
+    this.audio.play('death');
+    this.input.endJoy();
+    Save.clearRun();
+    const rec = this.makeRecord(cause, false);
+    rec.unlocked = this.applyLifetime(rec);
+    Save.addHall(rec);
+    this.state = 'dying';
+    setTimeout(() => { this.state = 'dead'; this.hud.show(false); this.screens.death(rec); }, 2200);
+  }
+
+  onVictory() {
+    this.won = true; this.bossesKilled++;
+    const rec = this.makeRecord('', true);
+    rec.unlocked = this.applyLifetime(rec, true);
+    this.victoryRec = rec;
+    setTimeout(() => { if (this.player.dead) return; this.state = 'victory'; this.input.endJoy(); this.screens.victory(rec); }, 3500);
+  }
+  endVictorious() { Save.addHall(this.victoryRec); Save.clearRun(); this.toTitle(); }
+
+  makeRecord(cause, won) {
+    const P = this.player;
+    return { cause, won, level: P.level, kills: P.kills, maxDist: this.maxDist, time: this.time, diff: this.diffId, diffName: this.diff.name, date: Date.now(), epitaph: R.pick(EPITAPHS), bosses: this.bossesKilled };
+  }
+  applyLifetime(rec, win = false) {
+    const before = this.unlocks.kits().filter((k) => !k.locked).map((k) => k.id);
+    const l = Save.life();
+    l.totalKills += rec.kills - (this._countedKills || 0); this._countedKills = win ? rec.kills : 0;
+    l.bestDist = Math.max(l.bestDist, rec.maxDist); l.bestLevel = Math.max(l.bestLevel, rec.level);
+    l.bosses += this.bossesKilledLife || 0; this.bossesKilledLife = 0;
+    if (win) l.wins++;
+    Save.saveLife(l);
+    return this.unlocks.kits().filter((k) => !k.locked && !before.includes(k.id)).map((k) => k.name);
+  }
+  recordHtml(r) {
+    return `<div><b>Level</b> ${r.level}</div><div><b>Furthest</b> ${fmtDist(r.maxDist)}</div><div><b>Kills</b> ${r.kills}</div><div><b>Bosses</b> ${r.bosses || 0}</div><div><b>Time</b> ${fmtTime(r.time)}</div><div><b>Difficulty</b> ${r.diffName}</div>`;
+  }
+  runInfoHtml() { return this.recordHtml(this.makeRecord('', false)); }
+
+  // ---------- settings ----------
+  saveSettings() { Save.saveSettings(this.settings); }
+  applySettings(k) {
+    if (k === 'sfxVol' || k === 'musicVol') this.audio.applyVolumes();
+    if (k === 'zoom') this.renderer.setZoom(this.settings.zoom);
+    if (k === 'quality') { const q = this.settings.quality === 'auto' ? 'medium' : this.settings.quality; this.renderer.setQuality(q); }
+  }
+
+  // ---------- markers for overlay / minimap ----------
+  markers() { const out = []; for (const s of this.systems) if (s.markers) out.push(...s.markers()); return out; }
+  mapMarkers() { const out = []; for (const s of this.systems) if (s.mapMarkers) out.push(...s.mapMarkers()); return out; }
+
+  // ---------- main loop ----------
+  start() {
+    this.titleWorld();
+    this.screens.title();
+    this.lastT = performance.now();
+    const loop = (t) => { requestAnimationFrame(loop); this.frame(t); };
+    requestAnimationFrame(loop);
+  }
+
+  frame(t) {
+    let dt = (t - this.lastT) / 1000; this.lastT = t;
+    if (!(dt > 0)) dt = 0.016;
+    dt = Math.min(dt, 0.05);
+    this.clock += dt;
+    const R_ = this.renderer;
+    if (this.state === 'play' || this.state === 'dying') this.update(dt);
+    else if (this.state === 'title' || this.state === 'intro') {
+      this.titleAng += dt * 0.02;
+      const x = Math.sin(this.titleAng) * this.titleR, z = Math.cos(this.titleAng) * this.titleR;
+      this.world.update(x, z, 3);
+      R_.follow(x, 0, z, dt);
+      this.updateAtmosphere(x, z, dt);
+    }
+    if (this.player && this.state !== 'title' && this.state !== 'intro') {
+      this.enemies.render(this.clock); this.pickups.render(this.clock); this.combat.render();
+      if (!this.player.dead) this.fx.shadow(this.player.x, this.player.y, this.player.z, 0.45);
+      for (const s of this.systems) s.render?.(this.clock);
+    }
+    if (this.state === 'play' || this.state === 'dying' || this.state === 'title' || this.state === 'intro') this.fx.update(dt);
+    R_.render();
+    this.overlay.draw(this.state === 'play' || this.state === 'dying' ? dt : 0);
+    if (R_.trackFps(dt)) {
+      if (this.settings.fps) this.fpsEl.textContent = `${Math.round(R_.fps)} fps · ${R_.qName} · ${R_.r.info.render.calls} dc · ${this.enemies?.list.length ?? 0} en`;
+      this.fpsEl.style.display = this.settings.fps ? 'block' : 'none';
+      this.autoQuality();
+    }
+  }
+
+  autoQuality() {
+    if (this.settings.quality !== 'auto' || this.state !== 'play') return;
+    const R_ = this.renderer;
+    R_.autoT = (R_.autoT || 0) + 1;
+    if (R_.autoT < 4) return;
+    if (R_.fps < 42 && R_.qName !== 'low') { R_.setQuality(R_.qName === 'high' ? 'medium' : 'low'); R_.autoT = 0; }
+    else if (R_.fps > 58 && R_.qName === 'low' && R_.autoT > 30) { R_.setQuality('medium'); R_.autoT = 0; }
+  }
+
+  update(dt) {
+    const P = this.player, input = this.input;
+    this.time += dt;
+    input.update();
+    if (this.state === 'play') {
+      if (input.consume('pause')) { this.pause(); return; }
+      if (input.consume('inventory')) { this.openInventory(); return; }
+    }
+    P.update(dt, input);
+    this.world.update(P.x, P.z, 4);
+    this.world.setPlayerPos(P.x, P.y, P.z);
+    this.spawner.update(dt);
+    this.enemies.update(dt);
+    this.combat.update(dt);
+    this.pickups.update(dt);
+    this.interactable = null;
+    for (const s of this.systems) s.update?.(dt);
+    if (this.interactable && input.consume('interact')) this.interactable.action();
+    else input.consume('interact');
+    const d = Math.hypot(P.x, P.z);
+    if (d > this.maxDist) this.maxDist = d;
+    // level-ups
+    if (P.pendingLevels > 0 && this.state === 'play' && !P.dead) this.levelUp();
+    this.updateAtmosphere(P.x, P.z, dt);
+    this.renderer.follow(P.x, P.y, P.z, dt);
+    // geiger counter
+    const rr = P.radRate;
+    if (rr > 0.05 && R.next() < Math.min(0.9, rr * dt * 4)) this.audio.play('geiger', { vol: Math.min(0.4, 0.1 + rr * 0.04) });
+    this.hud.update(dt);
+    this.saveT = (this.saveT || 0) + dt;
+    if (this.saveT > 20) { this.saveT = 0; this.persist(); }
+  }
+
+  levelUp() {
+    const P = this.player;
+    const fam = {};
+    for (const w of P.wr) if (w) fam[w.family] = (fam[w.family] || 0) + (w === P.wr[P.active] ? 1.2 : 0.8);
+    const offers = rollPerks(this.rng, P.perks, P.level, fam);
+    if (!offers.length) { P.pendingLevels = 0; return; }
+    this.state = 'levelup'; this.input.endJoy();
+    this.audio.play('levelup');
+    this.fx.burst(P.x, P.y + 1, P.z, 24, 0xffe080, { glow: true, speed: 5, up: 6, life: 0.9 });
+    this.screens.levelUp(offers, (perk) => {
+      P.perks[perk.id] = (P.perks[perk.id] || 0) + 1;
+      P.pendingLevels--;
+      P.recalc();
+      P.heal(P.maxHp * 0.25, true);
+      this.resume();
+    });
+  }
+
+  updateAtmosphere(x, z, dt) {
+    const b = this.gen.biomeAt(x, z), A = BIOMES[b.a], B = BIOMES[b.b], t = b.t;
+    const a = this.atm, c = this._tmpC;
+    a.fog.setHex(A.fog).lerp(c.setHex(B.fog), t);
+    a.sky.setHex(A.ambientSky).lerp(c.setHex(B.ambientSky), t);
+    a.ground.setHex(A.ambientGround).lerp(c.setHex(B.ambientGround), t);
+    a.sun.setHex(A.sun).lerp(c.setHex(B.sun), t);
+    a.sunI = (A.sunI * (1 - t) + B.sunI * t) * 0.85; a.hemiI = 1.1; a.fogDensity = 1;
+    for (const s of this.systems) s.atmosphere?.(a, dt);
+    this.renderer.blendAtmosphere(a, this.state === 'title' ? dt : dt);
+  }
+}

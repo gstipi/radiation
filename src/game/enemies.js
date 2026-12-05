@@ -1,0 +1,336 @@
+// Enemy manager: spawning, AI behaviors, separation, instanced rendering, death.
+import * as THREE from 'three';
+import { InstPool } from '../render/instancer.js';
+import { buildEnemyGeometry } from '../render/models.js';
+import { SpatialHash } from '../core/spatial.js';
+import { fx as R } from '../core/rng.js';
+import { ENEMIES, BOSSES, BIOME_PALETTE, hpScale, dmgScale, xpScale } from './enemyTypes.js';
+
+const _q = [];
+const ELITE_AFFIX = [
+  { id: 'swift', name: 'Swift', speed: 1.35 }, { id: 'armored', name: 'Armored', armor: 0.6 }, { id: 'volatile', name: 'Volatile', volatile: true },
+  { id: 'vampiric', name: 'Leeching', leech: true }, { id: 'irradiated', name: 'Irradiated', aura: true }, { id: 'frenzied', name: 'Frenzied', atk: 0.6 },
+];
+
+export class Enemies {
+  constructor(game) {
+    this.g = game; this.list = []; this.hash = new SpatialHash(4);
+    this.pools = new Map();
+    this.mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.uid = 1;
+  }
+  reset() { this.list.length = 0; }
+
+  pool(model, palKey, pal) {
+    const k = model + '|' + palKey;
+    let p = this.pools.get(k);
+    if (!p) { p = new InstPool(this.g.renderer.scene, buildEnemyGeometry(model, pal), this.mat, 16, { shadow: false }); this.pools.set(k, p); }
+    return p;
+  }
+
+  spawn(typeId, x, z, level, opts = {}) {
+    const def = opts.boss ? BOSSES[typeId] : ENEMIES[typeId];
+    if (!def) return null;
+    const D = this.g.diff;
+    const biome = this.g.world.gen.biome(x, z);
+    const pal = BIOME_PALETTE[biome] && !opts.boss ? BIOME_PALETTE[biome] : {};
+    const elite = !!opts.elite;
+    const hpMul = hpScale(level) * D.hp * (elite ? 3.2 : 1) * (opts.hpMul || 1);
+    const e = {
+      id: this.uid++, type: typeId, def, x, z, y: this.g.world.gen.height(x, z), r: def.r * (elite ? 1.2 : 1), level,
+      hp: def.hp * hpMul, maxHp: def.hp * hpMul, dmg: def.dmg * dmgScale(level) * D.dmg * (elite ? 1.4 : 1),
+      speed: def.speed * R.float(0.92, 1.08), yaw: R.float(0, 6.28), kx: 0, kz: 0, vx: 0, vz: 0,
+      state: 'move', t: 0, cd: R.float(0.5, 1.5), flash: 0, alive: true, aggro: !!opts.aggro, spawnT: 0,
+      status: { burn: 0, burnDps: 0, bleed: 0, bleedDps: 0, shock: 0, stun: 0 },
+      scale: (def.scale || 1) * (elite ? 1.3 : 1) * (opts.scaleMul || 1), elite, boss: !!opts.boss, phase: R.float(0, 6),
+      homeX: x, homeZ: z, strafe: R.sign(), pool: this.pool(def.model, opts.boss ? 'boss' : biome in BIOME_PALETTE ? biome : 'x', pal),
+      xp: def.xp * xpScale(level) * (elite ? 4 : 1), lair: opts.lair || null, minions: 0, parent: opts.parent || null,
+      blood: def.metal ? 0x2a2a2a : def.faction === 'ghoul' ? 0x4a6a20 : def.model === 'bloater' ? 0x6a7a20 : 0x6a1a12,
+      noDespawn: !!opts.noDespawn,
+    };
+    if (elite) {
+      const a = opts.affix || ELITE_AFFIX[Math.floor(R.next() * ELITE_AFFIX.length)];
+      e.affix = a; e.name = a.name + ' ' + def.name;
+      if (a.speed) e.speed *= a.speed;
+      if (a.armor) e.armorMul = a.armor;
+      if (a.atk) e.atkMul = a.atk;
+    } else e.name = def.name;
+    if (def.behavior === 'burrow') { e.state = 'under'; e.hidden = true; }
+    this.list.push(e);
+    if (opts.boss && this.g.bosses) this.g.bosses.init(e);
+    return e;
+  }
+
+  nearest(x, z, range, visible) {
+    let best = null, bd = range * range;
+    for (const e of this.hash.query(x, z, range, _q)) {
+      if (!e.alive || e.hidden || e.spawnT < 0.3) continue;
+      const d = (e.x - x) ** 2 + (e.z - z) ** 2;
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  }
+
+  kill(e, o = {}) {
+    if (!e.alive) return;
+    e.alive = false;
+    const g = this.g, fx = g.fx;
+    const s = e.scale;
+    fx.burst(e.x, e.y + 0.8 * s, e.z, 8 + s * 4, e.blood, { speed: 4 * Math.sqrt(s), up: 5, life: 0.8, size: 0.18 * s, ground: e.y });
+    fx.burst(e.x, e.y + 0.6 * s, e.z, 4 + s * 2, e.def.metal ? 0x5a5a5a : 0x3a2a22, { speed: 3, up: 4, life: 1.2, size: 0.3 * s, ground: e.y });
+    if (e.def.metal) fx.burst(e.x, e.y + 0.8, e.z, 6, 0xffc060, { glow: true, speed: 5, life: 0.4, size: 0.1 });
+    fx.decal(e.x, e.y, e.z, 1.2 * s + 0.6, e.def.metal ? 0x1a1a1a : e.blood, 30);
+    g.audio.play('die', { kind: e.def.metal ? 'metal' : 'flesh' });
+    g.onKill(e, o);
+    // on-death effects
+    if (e.def.behavior === 'explode' || e.affix?.volatile) {
+      const blast = e.def.blast || 2.5;
+      g.combat.explosion(e.x, e.z, blast * 0.85, e.dmg * (o.selfDestruct ? 1 : e.def.behavior === 'explode' ? 0.6 : 0.5), 'e', { src: e, color: e.def.metal ? 0xffa040 : e.def.fire ? 0xff6020 : 0x9aff40, fire: e.def.fire });
+      if (e.def.rad) for (let i = 0; i < 1; i++) g.combat.puddles.push({ x: e.x, z: e.z, r: 2, life: 4, dps: e.dmg * 0.3, color: 0x9aff40, owner: 'e', rad: e.def.rad });
+    }
+    if (e.def.splits) for (let i = 0; i < 2; i++) { const c = this.spawn(e.def.splits, e.x + R.float(-1, 1), e.z + R.float(-1, 1), Math.max(1, e.level - 1), { aggro: true }); if (c) c.spawnT = 0.3; }
+    if (e.parent) e.parent.minions--;
+    if (e.boss && g.bosses) g.bosses.onDeath(e);
+  }
+
+  update(dt) {
+    const g = this.g, P = g.player, world = g.world;
+    this.hash.clear();
+    for (const e of this.list) if (e.alive) this.hash.insert(e);
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const e = this.list[i];
+      if (!e.alive) { this.list[i] = this.list[this.list.length - 1]; this.list.pop(); continue; }
+      const dx = P.x - e.x, dz = P.z - e.z, d = Math.hypot(dx, dz);
+      // despawn when far away (not bosses / lair guards)
+      if (d > 75 && !e.boss && !e.noDespawn) { e.alive = false; if (e.parent) e.parent.minions--; continue; }
+      if (e.lair && d > 70) { e.alive = false; e.lair.guardsDespawned = true; continue; }
+      e.spawnT += dt; e.flash -= dt; e.t -= dt; e.cd -= dt * (e.status.shock > 0 ? 0.6 : 1);
+      // status
+      const st = e.status;
+      if (st.burn > 0) { st.burn -= dt; st.bt = (st.bt || 0) - dt; if (st.bt <= 0) { st.bt = 0.5; g.combat.damage(e, st.burnDps * 0.5, { dot: true, kind: 'burn', noCrit: true }); g.fx.burst(e.x, e.y + 1, e.z, 2, 0xff8020, { glow: true, speed: 1, up: 3, life: 0.5, g: -2 }); } }
+      if (st.bleed > 0) { st.bleed -= dt; st.blt = (st.blt || 0) - dt; if (st.blt <= 0) { st.blt = 0.6; g.combat.damage(e, st.bleedDps * 0.6, { dot: true, kind: 'bleed', noCrit: true }); g.fx.burst(e.x, e.y + 0.8, e.z, 2, e.blood, { speed: 1, life: 0.5, ground: e.y }); } }
+      if (st.shock > 0) st.shock -= dt;
+      if (!e.alive) continue;
+      if (st.stun > 0) { st.stun -= dt; e.state = e.state === 'under' ? 'under' : 'move'; }
+      else if (e.boss && g.bosses) g.bosses.update(e, dt, d, dx, dz);
+      else this.ai(e, dt, d, dx, dz);
+      // knockback
+      e.x += e.kx * dt; e.z += e.kz * dt;
+      const kd = Math.exp(-dt * 8); e.kx *= kd; e.kz *= kd;
+      // separation
+      if (!e.hidden) for (const o of this.hash.query(e.x, e.z, e.r + 1.5, _q)) {
+        if (o === e || o.hidden || !o.alive) continue;
+        const ox = e.x - o.x, oz = e.z - o.z, rr = e.r + o.r, d2 = ox * ox + oz * oz;
+        if (d2 < rr * rr && d2 > 1e-6) {
+          const dd = Math.sqrt(d2), push = (rr - dd) * 0.5, m = (o.def.mass || 1) / ((e.def.mass || 1) + (o.def.mass || 1)) * 2;
+          e.x += (ox / dd) * push * m; e.z += (oz / dd) * push * m;
+        }
+      }
+      // player body block
+      if (!e.hidden && !P.dead) {
+        const rr = e.r + P.r, pd = Math.hypot(e.x - P.x, e.z - P.z);
+        if (pd < rr && pd > 1e-4) { e.x = P.x + ((e.x - P.x) / pd) * rr; e.z = P.z + ((e.z - P.z) / pd) * rr; }
+      }
+      if (!e.def.flying && e.state !== 'leap') {
+        const bx = e.x, bz = e.z;
+        if (world.resolve(e, e.r * 0.9)) {
+          e.blocked = (e.blocked || 0) + dt;
+          if (e.state === 'charge') { e.state = 'move'; e.status.stun = 1; g.fx.burst(e.x, e.y + 1, e.z, 6, 0xd0c0a0, { speed: 3, life: 0.5 }); g.renderer.addShake(0.2); }
+        } else e.blocked = Math.max(0, (e.blocked || 0) - dt * 2);
+      }
+      e.y = world.gen.height(e.x, e.z);
+    }
+  }
+
+  moveToward(e, tx, tz, speed, dt, faceTarget = true) {
+    let dx = tx - e.x, dz = tz - e.z; const d = Math.hypot(dx, dz) || 1;
+    dx /= d; dz /= d;
+    // simple obstacle steering: when blocked, slide perpendicular
+    if (e.blocked > 0.15) { const s = e.strafe; const nx = dx * 0.3 + -dz * s, nz = dz * 0.3 + dx * s; dx = nx; dz = nz; if (e.blocked > 1.5) { e.strafe *= -1; e.blocked = 0.2; } }
+    const sp = speed * (e.status.shock > 0 ? 0.6 : 1);
+    e.x += dx * sp * dt; e.z += dz * sp * dt;
+    if (faceTarget) e.yaw = turn(e.yaw, Math.atan2(dx, dz), dt * 10);
+    e.moving = true;
+  }
+
+  ai(e, dt, d, dx, dz) {
+    const g = this.g, P = g.player, def = e.def;
+    e.moving = false;
+    const aggroR = def.behavior === 'turret' || def.behavior === 'spawner' ? 18 : 24;
+    if (!e.aggro) {
+      if (d < aggroR || (P.noise > 0 && d < 34)) { e.aggro = true; if (R.next() < 0.3) g.audio.play('growl'); }
+      else { // idle wander
+        if (def.speed > 0) { if (e.t <= 0) { e.t = R.float(2, 5); e.wx = e.homeX + R.float(-6, 6); e.wz = e.homeZ + R.float(-6, 6); } if (e.wx !== undefined && Math.hypot(e.wx - e.x, e.wz - e.z) > 0.5) this.moveToward(e, e.wx, e.wz, e.speed * 0.3, dt); }
+        return;
+      }
+    }
+    if (P.dead) { if (def.speed > 0) this.moveToward(e, e.homeX, e.homeZ, e.speed * 0.4, dt); return; }
+    const face = Math.atan2(dx, dz);
+    const atkMul = e.atkMul || 1;
+    const reachD = e.r + P.r + (def.reach || 0.6);
+    // irradiated elites / glowing ones
+    if ((def.behavior === 'aura' || e.affix?.aura) && d < (def.auraR || 3.5)) P.addRad((def.auraRad || 12) * dt * (1 - d / (def.auraR || 3.5)));
+
+    switch (def.behavior) {
+      case 'chase': case 'blink': case 'aura': case 'charge': case 'leap': {
+        if (e.state === 'windup') {
+          e.yaw = turn(e.yaw, face, dt * 8);
+          if (e.t <= 0) { if (d < reachD + 0.5) this.hitPlayer(e, e.dmg); e.state = 'move'; e.cd = def.atkCd * atkMul; }
+          break;
+        }
+        if (e.state === 'charge') {
+          e.x += Math.sin(e.cyaw) * def.chargeSpeed * dt; e.z += Math.cos(e.cyaw) * def.chargeSpeed * dt; e.yaw = e.cyaw;
+          if (!e.chit && d < reachD + 0.3) { e.chit = true; this.hitPlayer(e, e.dmg * 1.3); P.knock(Math.sin(e.cyaw) * 14, Math.cos(e.cyaw) * 14); }
+          if (R.next() < 0.5) g.fx.particle(e.x, e.y + 0.1, e.z, R.float(-1, 1), 1, R.float(-1, 1), 0.6, 0.35, 0x8a7a60, { g: -0.5, drag: 2 });
+          if (e.t <= 0) { e.state = 'move'; e.cd = def.atkCd; }
+          break;
+        }
+        if (e.state === 'chargeWind') {
+          e.yaw = turn(e.yaw, face, dt * 3);
+          if (e.t <= 0) { e.state = 'charge'; e.cyaw = e.yaw; e.t = 0.75; e.chit = false; g.audio.play('growl'); }
+          break;
+        }
+        if (e.state === 'leapWind') { e.yaw = turn(e.yaw, face, dt * 8); if (e.t <= 0) { e.state = 'leap'; e.lt = 0; e.lx0 = e.x; e.lz0 = e.z; e.ltx = P.x; e.ltz = P.z; } break; }
+        if (e.state === 'leap') {
+          e.lt += dt / 0.5; const k = Math.min(1, e.lt);
+          e.x = e.lx0 + (e.ltx - e.lx0) * k; e.z = e.lz0 + (e.ltz - e.lz0) * k; e.jumpY = Math.sin(k * Math.PI) * 2.5;
+          if (k >= 1) { e.state = 'move'; e.jumpY = 0; e.cd = def.atkCd; g.fx.burst(e.x, e.y + 0.1, e.z, 8, 0x8a7a60, { speed: 4, life: 0.4 }); if (Math.hypot(P.x - e.x, P.z - e.z) < 1.8) this.hitPlayer(e, e.dmg); }
+          break;
+        }
+        // special openers
+        if (def.behavior === 'charge' && e.cd <= 0 && d > 4 && d < 12 && !g.world.lineBlocked(e.x, e.z, P.x, P.z)) {
+          e.state = 'chargeWind'; e.t = def.windup; g.fx.beam(e.x, e.y + 0.15, e.z, e.x + dx / d * 10, e.y + 0.15, e.z + dz / d * 10, 0xff3020, 0.5, def.windup); g.audio.play('windup'); break;
+        }
+        if (def.behavior === 'leap' && e.cd <= 0 && d > 3 && d < 9) { e.state = 'leapWind'; e.t = def.windup; g.fx.ring(P.x, P.y + 0.1, P.z, 1.8, 0xff3020, def.windup + 0.5, { fill: true }); g.audio.play('windup'); break; }
+        if (def.behavior === 'blink' && e.cd <= 0 && d > 5 && d < 18) {
+          const a = R.float(0, 6.28), nx = P.x + Math.sin(a) * 2.2, nz = P.z + Math.cos(a) * 2.2;
+          if (!g.world.pointBlocked(nx, nz, e.r)) {
+            g.fx.burst(e.x, e.y + 1, e.z, 10, 0x60ffff, { glow: true, speed: 3, life: 0.4 }); e.x = nx; e.z = nz;
+            g.fx.burst(e.x, e.y + 1, e.z, 10, 0x60ffff, { glow: true, speed: 3, life: 0.4 });
+            e.state = 'windup'; e.t = def.windup + 0.2; e.cd = def.blinkCd; break;
+          }
+        }
+        if (def.behavior === 'aura' && e.cd <= 0 && d < def.range && d > 3) {
+          e.cd = def.atkCd * atkMul; g.combat.enemyShot(e, face, def, e.dmg, { homing: 1.2 }); g.audio.play('spit'); g.fx.flash(e.x, e.y + 1.2, e.z, 2.5, 0x9aff40, 0.3);
+        }
+        if (d < reachD) {
+          if (e.cd <= 0) { e.state = 'windup'; e.t = def.windup; }
+          e.yaw = turn(e.yaw, face, dt * 8);
+        } else this.moveToward(e, P.x, P.z, e.speed, dt);
+        break;
+      }
+      case 'ranged': case 'turret': {
+        if (e.state === 'windup') {
+          e.yaw = turn(e.yaw, face, dt * 6);
+          if (def.laser) { const ex = e.x + Math.sin(e.yaw) * 0.6, ez = e.z + Math.cos(e.yaw) * 0.6; g.fx.beam(ex, e.y + 1.1, ez, ex + Math.sin(e.yaw) * def.range, e.y + 1.1, ez + Math.cos(e.yaw) * def.range, 0xff2020, 0.04, 0.03); }
+          if (e.t <= 0) { e.state = 'burst'; e.shots = def.burst || 1; e.t = 0; }
+          break;
+        }
+        if (e.state === 'burst') {
+          if (e.t <= 0) {
+            const aim = def.laser ? e.yaw : face + R.float(-0.06, 0.06);
+            if (def.pellets) for (let i = 0; i < def.pellets; i++) g.combat.enemyShot(e, aim + (i - (def.pellets - 1) / 2) * (def.spread / def.pellets), def, e.dmg);
+            else g.combat.enemyShot(e, aim, def, e.dmg);
+            g.fx.flash(e.x + Math.sin(aim) * 0.8, e.y + 1.1, e.z + Math.cos(aim) * 0.8, 0.5, def.proj.color, 0.06);
+            g.audio.play(def.proj.lob ? 'spit' : 'enemyShot');
+            e.shots--; e.t = def.burstGap || 0.1;
+            if (e.shots <= 0) { e.state = 'move'; e.cd = def.atkCd * atkMul * R.float(0.85, 1.2); }
+          }
+          break;
+        }
+        if (def.speed > 0) {
+          if (d > def.prefDist + 1.5) this.moveToward(e, P.x, P.z, e.speed, dt);
+          else if (d < def.prefDist - 2) this.moveToward(e, e.x - dx, e.z - dz, e.speed * 0.8, dt, false);
+          else { this.moveToward(e, e.x + (-dz / d) * e.strafe * 3, e.z + (dx / d) * e.strafe * 3, e.speed * 0.5, dt, false); if (R.next() < dt * 0.4) e.strafe *= -1; }
+          e.yaw = turn(e.yaw, face, dt * 6);
+        } else e.yaw = turn(e.yaw, face, dt * 3);
+        if (e.cd <= 0 && d < def.range) {
+          e.losT = (e.losT || 0) - dt;
+          if (e.losT <= 0) { e.losT = 0.3; e.los = def.flying || !g.world.lineBlocked(e.x, e.z, P.x, P.z); }
+          if (e.los) { e.state = 'windup'; e.t = def.windup; if (def.laser) g.audio.play('windup'); }
+        }
+        break;
+      }
+      case 'explode': {
+        if (e.state === 'windup') {
+          if (e.t <= 0) { e.hp = 0; this.kill(e, { selfDestruct: true }); }
+          break;
+        }
+        if (d < reachD + 1.2) { e.state = 'windup'; e.t = def.windup; g.fx.ring(e.x, e.y + 0.1, e.z, def.blast * 0.85, 0xff3020, def.windup, { fill: true, follow: e }); g.audio.play('windup'); }
+        else this.moveToward(e, P.x, P.z, e.speed, dt);
+        break;
+      }
+      case 'burrow': {
+        if (e.state === 'under') {
+          e.hidden = true;
+          if (R.next() < dt * 10) g.fx.particle(e.x + R.float(-0.5, 0.5), e.y + 0.1, e.z + R.float(-0.5, 0.5), R.float(-1, 1), 2, R.float(-1, 1), 0.5, 0.25, 0x8a7a60, { drag: 1 });
+          if (d < 1.6) { e.state = 'emerge'; e.t = 0.55; g.fx.ring(e.x, e.y + 0.1, e.z, 2, 0xff3020, 0.55, { fill: true }); g.audio.play('growl'); }
+          else this.moveToward(e, P.x, P.z, e.speed * 1.2, dt);
+        } else if (e.state === 'emerge') {
+          if (e.t <= 0) { e.hidden = false; e.state = 'up'; e.ut = 3.5; g.fx.burst(e.x, e.y + 0.5, e.z, 14, 0x8a7a60, { speed: 5, up: 6, life: 0.7, size: 0.3 }); g.renderer.addShake(0.3); if (Math.hypot(P.x - e.x, P.z - e.z) < 2 + P.r) this.hitPlayer(e, e.dmg * 1.2); }
+        } else if (e.state === 'windup') {
+          e.yaw = turn(e.yaw, face, dt * 8);
+          if (e.t <= 0) { if (d < reachD + 0.5) this.hitPlayer(e, e.dmg); e.state = 'up'; e.cd = def.atkCd; }
+        } else {
+          e.ut -= dt;
+          if (e.ut <= 0 && d > 4) { e.state = 'under'; e.hidden = true; g.fx.burst(e.x, e.y + 0.3, e.z, 10, 0x8a7a60, { speed: 3, life: 0.5 }); break; }
+          if (d < reachD) { if (e.cd <= 0) { e.state = 'windup'; e.t = def.windup; } }
+          else this.moveToward(e, P.x, P.z, e.speed * 0.7, dt);
+        }
+        break;
+      }
+      case 'spawner': {
+        e.yaw += dt * 0.3;
+        if (e.cd <= 0 && d < 26 && e.minions < def.spawnMax) {
+          e.cd = def.spawnCd;
+          const t = def.spawn[Math.floor(R.next() * def.spawn.length)];
+          const a = R.float(0, 6.28), m = this.spawn(t, e.x + Math.sin(a) * 2, e.z + Math.cos(a) * 2, e.level, { aggro: true, parent: e });
+          if (m) { e.minions++; g.fx.burst(m.x, m.y + 0.5, m.z, 8, 0xffa040, { glow: true, speed: 3, life: 0.4 }); }
+        }
+        break;
+      }
+    }
+  }
+
+  hitPlayer(e, dmg) {
+    const P = this.g.player;
+    const got = P.hurt(dmg, e.x, e.z, { src: e });
+    if (got > 0 && e.affix?.leech) e.hp = Math.min(e.maxHp, e.hp + got * 3);
+    if (got > 0 && P.S.thorns) this.g.combat.damage(e, P.S.thorns * (1 + P.level * 0.08), { noCrit: true, noProc: true, quiet: true });
+  }
+
+  render(time) {
+    const g = this.g;
+    for (const p of this.pools.values()) p.begin();
+    const pulse = (Math.sin(time * 14) + 1) * 0.5;
+    for (const e of this.list) {
+      if (!e.alive) continue;
+      const s = e.scale * Math.min(1, e.spawnT * 4 + 0.2);
+      let y = e.y + (e.def.flying || 0) + (e.jumpY || 0);
+      let sy = s, rx = 0, rz = 0;
+      if (e.hidden) { // burrowed: only a dust mound
+        g.fx.shadow(e.x, e.y, e.z, e.r * 1.2);
+        continue;
+      }
+      e.phase += 0.016 * (e.moving ? e.speed * 2.2 : 2);
+      if (e.def.flying) y += Math.sin(e.phase) * 0.15;
+      else if (e.moving) { y += Math.abs(Math.sin(e.phase)) * 0.12 * s; rx = 0.08; rz = Math.sin(e.phase) * 0.06; }
+      let r = 1, gg = 1, b = 1;
+      const wind = e.state === 'windup' || e.state === 'chargeWind' || e.state === 'leapWind' || e.state === 'emerge';
+      if (wind) { sy *= 1 + pulse * 0.08; rx = -0.15; const k = 1 + pulse * 1.4; r = k; gg = 1 + pulse * 0.3; b = 1 + pulse * 0.3; }
+      if (e.elite) { r *= 1.25; gg *= 1.1; b *= 0.8; }
+      if (e.status.burn > 0) { r *= 1.3; gg *= 0.9; b *= 0.7; }
+      if (e.status.shock > 0) { r *= 0.8; gg *= 1.1; b *= 1.5; }
+      if (e.flash > 0) { r = gg = b = 4; }
+      if (e.state === 'charge') rx = 0.35;
+      e.pool.push(e.x, y, e.z, e.yaw, s, sy, s, r, gg, b, rx, rz);
+      g.fx.shadow(e.x, e.y, e.z, e.r * (e.def.flying ? 0.7 : 1));
+    }
+    for (const p of this.pools.values()) p.end();
+  }
+}
+
+function turn(a, b, step) {
+  let d = b - a; d = Math.atan2(Math.sin(d), Math.cos(d));
+  return Math.abs(d) <= step ? b : a + Math.sign(d) * step;
+}

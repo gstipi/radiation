@@ -1,0 +1,139 @@
+// Pickups: XP orbs, ammo, consumables, scrap, caps and item drops.
+import * as THREE from 'three';
+import { InstPool } from '../render/instancer.js';
+import { simpleGeo } from '../render/models.js';
+import { fx as R, RNG } from '../core/rng.js';
+import { AMMO } from './weapons.js';
+import { RARITY, randomItem } from './loot.js';
+
+const KIND_COLOR = { ammo: 0xc8a040, med: 0xe04040, antirad: 0xe08a20, scrap: 0x8a8a8a, caps: 0xd0b040, grenade: 0x4a6a3a };
+
+export class Pickups {
+  constructor(game) {
+    this.g = game; this.list = [];
+    const scene = game.renderer.scene;
+    const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
+    this.orbPool = new InstPool(scene, new THREE.OctahedronGeometry(0.18, 0), new THREE.MeshBasicMaterial(), 256);
+    this.orbGlow = new InstPool(scene, new THREE.OctahedronGeometry(0.35, 0), new THREE.MeshBasicMaterial(add), 256);
+    const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.boxPool = new InstPool(scene, simpleGeo((g) => { g.add('boxb', { sx: 0.5, sy: 0.32, sz: 0.36 }, 0xffffff); g.add('box', { y: 0.33, sx: 0.52, sy: 0.04, sz: 0.2 }, 0x8a8a8a); }), mat, 32);
+    this.bagPool = new InstPool(scene, simpleGeo((g) => { g.add('ico', { y: 0.3, sx: 0.65, sy: 0.55, sz: 0.55 }, 0x6a5a40); g.add('box', { y: 0.6, sx: 0.15, sy: 0.15, sz: 0.15 }, 0x4a3a2a); }), mat, 32);
+    const beamGeo = new THREE.CylinderGeometry(0.12, 0.25, 4, 6, 1, true); beamGeo.translate(0, 2, 0);
+    this.beamPool = new InstPool(scene, beamGeo, new THREE.MeshBasicMaterial({ ...add, side: THREE.DoubleSide }), 32);
+  }
+  reset() { this.list.length = 0; }
+
+  add(kind, x, z, value = 1, extra = {}) {
+    const y = this.g.world.gen.height(x, z);
+    const p = { kind, x, z, y, h: 0.6, vy: 3 + R.float(0, 2), vx: R.float(-1.5, 1.5), vz: R.float(-1.5, 1.5), value, t: 0, ...extra };
+    if (kind === 'xp' && this.list.length > 350) { // merge into an existing orb
+      const o = this.list.find((q) => q.kind === 'xp'); if (o) { o.value += value; return o; }
+    }
+    this.list.push(p);
+    return p;
+  }
+
+  dropXp(x, z, total) {
+    let n = Math.min(6, Math.max(1, Math.round(Math.log2(total + 1))));
+    for (let i = 0; i < n; i++) this.add('xp', x, z, total / n);
+  }
+
+  dropFromEnemy(e) {
+    const g = this.g, P = g.player, S = P.S, D = g.diff;
+    const luck = S.lootPct + (D.loot - 1);
+    const rng = g.lootRng;
+    const lvl = e.level;
+    const dm = e.def.drops || 1;
+    let items = 0;
+    if (e.boss) items = rng.int(3, 5);
+    else if (e.elite) items = rng.chance(0.5) ? 2 : 1;
+    else if (rng.chance(0.032 * dm * (1 + luck))) items = 1;
+    for (let i = 0; i < items; i++) {
+      const it = randomItem(rng, lvl, luck + (e.elite ? 0.6 : 0) + (e.boss ? 1.5 : 0), { minRarity: e.boss ? 2 : e.elite ? 1 : 0 });
+      this.add('item', e.x + R.float(-0.6, 0.6), e.z + R.float(-0.6, 0.6), 1, { item: it });
+    }
+    if (rng.chance(0.2 * dm + (e.elite ? 0.5 : 0))) this.dropAmmo(e.x, e.z, rng);
+    if (rng.chance(0.022 + (e.elite ? 0.25 : 0) + (e.boss ? 1 : 0))) this.add('med', e.x, e.z, 1);
+    if (rng.chance(0.012 + (P.radRate > 1 ? 0.03 : 0) + (e.boss ? 1 : 0))) this.add('antirad', e.x, e.z, 1);
+    if (rng.chance(e.def.metal ? 0.35 : 0.1)) this.add('scrap', e.x, e.z, rng.int(1, 3) + Math.floor(lvl / 6));
+    if (rng.chance(e.def.faction === 'raider' ? 0.35 : 0.08)) this.add('caps', e.x, e.z, rng.int(2, 6) + lvl);
+  }
+
+  dropAmmo(x, z, rng) {
+    const P = this.g.player;
+    // weighted toward ammo used by equipped weapons, and toward what's running low
+    const types = Object.keys(AMMO);
+    const used = new Set(P.wr.filter((w) => w && w.ammo).map((w) => w.ammo));
+    const t = rng.weighted(types, (k) => (used.has(k) ? 6 * (1.5 - P.ammo[k] / AMMO[k].max) : 0.5));
+    const [a, b] = AMMO[t].drop;
+    this.add('ammo', x, z, Math.round(rng.int(a, b) * (1 + P.level * 0.02)), { ammo: t });
+  }
+
+  update(dt) {
+    const g = this.g, P = g.player;
+    const pr = P.S.pickupR;
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const p = this.list[i];
+      p.t += dt;
+      if (p.vy !== 0 || p.h > 0) { // pop physics
+        p.vy -= 18 * dt; p.h += p.vy * dt; p.x += p.vx * dt; p.z += p.vz * dt;
+        if (p.h <= 0) { p.h = 0; p.vy = p.vy < -2 ? -p.vy * 0.3 : 0; p.vx *= 0.5; p.vz *= 0.5; if (p.vy === 0) { p.vx = 0; p.vz = 0; } }
+        p.y = g.world.gen.height(p.x, p.z);
+      }
+      if (P.dead) continue;
+      const dx = P.x - p.x, dz = P.z - p.z, d = Math.hypot(dx, dz);
+      const auto = p.kind !== 'item';
+      if (auto && (d < pr || p.magnet) && p.t > 0.3) {
+        p.magnet = true;
+        const sp = 6 + p.t * 4;
+        p.x += (dx / d) * sp * dt * Math.min(1, d * 2 + 0.5); p.z += (dz / d) * sp * dt * Math.min(1, d * 2 + 0.5);
+      }
+      if (d < (auto ? 0.6 : 1.1) && p.t > 0.25) {
+        if (this.collect(p)) { this.list[i] = this.list[this.list.length - 1]; this.list.pop(); }
+      }
+      if (p.t > 240 && p.kind !== 'item') { this.list[i] = this.list[this.list.length - 1]; this.list.pop(); }
+    }
+  }
+
+  collect(p) {
+    const g = this.g, P = g.player;
+    switch (p.kind) {
+      case 'xp': P.addXp(p.value); g.audio.play('pickup'); return true;
+      case 'ammo': { const got = P.addAmmo(p.ammo, p.value); if (got <= 0) return false; g.overlay.text(P.x, P.y + 2, P.z, `+${got} ${AMMO[p.ammo].name}`, '#e0c060'); g.audio.play('reload'); return true; }
+      case 'med': P.meds++; g.overlay.text(P.x, P.y + 2, P.z, '+1 Medkit', '#ff7070'); g.audio.play('item'); return true;
+      case 'antirad': P.antirad++; g.overlay.text(P.x, P.y + 2, P.z, '+1 Rad-X', '#ffa040'); g.audio.play('item'); return true;
+      case 'scrap': P.scrap += p.value; g.overlay.text(P.x, P.y + 2, P.z, `+${p.value} scrap`, '#b0b0b0'); g.audio.play('pickup'); return true;
+      case 'caps': P.caps += p.value; g.overlay.text(P.x, P.y + 2, P.z, `+${p.value} caps`, '#e0c040'); g.audio.play('pickup'); return true;
+      case 'grenade': if (P.grenades >= P.grenadeMax) return false; P.grenades++; g.audio.play('item'); return true;
+      case 'item': return g.inventory.pickup(p.item);
+    }
+    return true;
+  }
+
+  render(time) {
+    const g = this.g;
+    this.orbPool.begin(); this.orbGlow.begin(); this.boxPool.begin(); this.bagPool.begin(); this.beamPool.begin();
+    const c = new THREE.Color();
+    for (const p of this.list) {
+      const bob = Math.sin(time * 3 + p.x) * 0.1;
+      const y = p.y + p.h;
+      if (p.kind === 'xp') {
+        const v = p.value, col = v > 60 ? [0.9, 0.5, 1.0] : v > 15 ? [0.4, 0.7, 1.0] : [0.5, 1.0, 0.4];
+        const s = Math.min(2, 0.8 + Math.log10(v + 1) * 0.5);
+        this.orbPool.push(p.x, y + 0.4 + bob, p.z, time * 2, s, s, s, col[0], col[1], col[2]);
+        this.orbGlow.push(p.x, y + 0.4 + bob, p.z, time * 2, s, s, s, col[0] * 0.4, col[1] * 0.4, col[2] * 0.4);
+      } else if (p.kind === 'item') {
+        c.set(RARITY[p.item.rarity].color);
+        this.bagPool.push(p.x, y, p.z, p.t, 1, 1, 1, c.r * 0.6 + 0.4, c.g * 0.6 + 0.4, c.b * 0.6 + 0.4);
+        const k = 0.35 + 0.15 * Math.sin(time * 4);
+        if (p.item.rarity > 0) this.beamPool.push(p.x, y, p.z, 0, 1, 0.6 + p.item.rarity * 0.35, 1, c.r * k, c.g * k, c.b * k);
+        g.fx.shadow(p.x, p.y, p.z, 0.4);
+      } else {
+        c.setHex(KIND_COLOR[p.kind] ?? 0xffffff);
+        this.boxPool.push(p.x, y + 0.05 + Math.max(0, bob), p.z, time + p.x, 1, 1, 1, c.r, c.g, c.b);
+        this.orbGlow.push(p.x, y + 0.25, p.z, 0, 1.2, 0.6, 1.2, c.r * 0.25, c.g * 0.25, c.b * 0.25);
+      }
+    }
+    this.orbPool.end(); this.orbGlow.end(); this.boxPool.end(); this.bagPool.end(); this.beamPool.end();
+  }
+}
