@@ -73,3 +73,8 @@ src/
   entities use a per-frame spatial hash.
 - Everything is deterministic from the run seed. Chunks regenerate identically,
   so a save stores only the seed and the player's state.
+
+## Status
+All three milestones are implemented. The balance was tuned with a headless autopilot bot that runs the
+real game loop at accelerated speed. Typical bot runs reach the Crater (about 2.5 km) after 60–75 minutes.
+Debug handle: `window.__game` (`godMode`, `simMode`, `debug.*`).

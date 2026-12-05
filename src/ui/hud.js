@@ -71,7 +71,7 @@ export class HUD {
     $('.hpfill', el).style.width = (P.hp / base * 100).toFixed(1) + '%';
     $('.radfill', el).style.width = ((base - max) / base * 100).toFixed(1) + '%';
     this.set('hpt', $('.hptext', el), `${Math.ceil(P.hp)} / ${max}`);
-    const rr = P.radRate;
+    const rr = Math.max(0, P.radRate - 0.35);
     this.set('rad', $('#radTxt', el), P.rad > 1 || rr > 0.05 ? `☢ ${Math.round(P.rad)}${rr > 0.05 ? ' ▲' + rr.toFixed(1) + '/s' : ''}` : '');
     const st = []; if (g.vehicle) st.push(`⛟ ${Math.round(g.vehicle.hp / g.vehicle.def.hp * 100)}% · ⛽ ${Math.round(g.vehicle.fuel)}`); if (P.frenzyStacks) st.push(`FRENZY x${P.frenzyStacks}`); if (P.healHot > 0) st.push('HEALING');
     this.set('st', $('#statusTxt', el), st.join(' · '));

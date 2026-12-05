@@ -8,6 +8,7 @@ import { randomItem, itemValue, RARITY } from '../game/loot.js';
 import { AMMO } from '../game/weapons.js';
 import { fmtDist } from '../core/math.js';
 import { RADIO } from '../game/lore.js';
+import { MAX_MEDS, MAX_ANTIRAD } from '../game/player.js';
 
 const REG = 330, SAFE_R = 19;
 const NAMES = ['Last Light', 'Rustwater', 'Hope\'s End', 'Cinder Post', 'Dustbowl', 'Ironhold', 'Greenglass', 'The Hollow', 'Saint Jude\'s', 'Black Creek', 'Signal Hill', 'Mercy'];
@@ -190,7 +191,7 @@ export class Camps {
         ['bag', `Bigger backpack (+4 slots)`, 120 * (this.backpackBuys + 1)],
         ...Object.keys(AMMO).map((k) => ['ammo:' + k, `${AMMO[k].icon} ${AMMO[k].name} ×${AMMO[k].drop[1] * 2}`, Math.round(AMMO[k].drop[1] * 2 * ({ light: 0.4, heavy: 1.5, shell: 1, explosive: 5, fuel: 0.3, cell: 0.8 }[k]))]),
       ];
-      h += `<div class="services">${S.map(([id, name, base]) => { const c = id === 'bag' ? base : this.price(C, base); const dis = P.caps < c || (id === 'bag' && P.backpackMax >= 32); return `<button class="btn svc" data-act="svc" data-id="${id}" data-cost="${c}" ${dis ? 'disabled' : ''}><span>${name}</span><b>${c}¢</b></button>`; }).join('')}</div>`;
+      h += `<div class="services">${S.map(([id, name, base]) => { const c = id === 'bag' ? base : this.price(C, base); const dis = P.caps < c || (id === 'bag' && P.backpackMax >= 32) || (id === 'med' && P.meds >= MAX_MEDS) || (id === 'antirad' && P.antirad >= MAX_ANTIRAD); return `<button class="btn svc" data-act="svc" data-id="${id}" data-cost="${c}" ${dis ? 'disabled' : ''}><span>${name}</span><b>${c}¢</b></button>`; }).join('')}</div>`;
     } else {
       const B = this.bounty, O = C.offer;
       if (B) h += `<div class="detail"><div class="card"><div class="iname">Active bounty</div><div>Kill ${B.need} ${FACTIONS[B.faction]} — ${B.count}/${B.need}</div><div class="isub">Reward: ${B.caps} caps + a rare item</div></div><div class="acts"><button class="btn ghost" data-act="dropbounty">Abandon bounty</button></div></div>`;

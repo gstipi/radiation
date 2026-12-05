@@ -9,7 +9,7 @@ export class Spawner {
 
   targetPop(level) {
     const g = this.g;
-    let n = 9 + level * 0.9 + Math.min(10, this.elapsed / 60);
+    let n = 6 + level * 0.8 + Math.min(8, this.elapsed / 90);
     n *= g.env?.dangerMul ?? 1;
     if (this.elapsed < 25) n *= 0.4;
     return Math.min(48, n);
@@ -53,7 +53,7 @@ export class Spawner {
     const biome = g.world.gen.biome(x, z);
     const id = opts.type || this.pickType(biome, lvl);
     const def = ENEMIES[id];
-    let n = R.int(def.pack[0], def.pack[1]);
+    let n = Math.max(1, Math.round(R.int(def.pack[0], def.pack[1]) * Math.min(1, 0.55 + lvl * 0.07)));
     if (lvl > 8) n = Math.round(n * (1 + Math.min(0.8, (lvl - 8) * 0.03)));
     const eliteChance = (0.035 + lvl * 0.003) * g.diff.elite;
     const eliteIdx = R.next() < eliteChance ? R.int(0, n - 1) : -1;

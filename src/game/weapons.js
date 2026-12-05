@@ -9,7 +9,7 @@ export const FAMILIES = {
   demo: { name: 'Demolitionist', color: '#e08a30' },
 };
 export const AMMO = {
-  light: { name: 'Light rounds', icon: '•', start: 160, max: 600, drop: [12, 30] },
+  light: { name: 'Light rounds', icon: '•', start: 240, max: 600, drop: [12, 30] },
   heavy: { name: 'Heavy rounds', icon: '▮', start: 30, max: 150, drop: [4, 9] },
   shell: { name: 'Shells', icon: '◘', start: 30, max: 160, drop: [6, 12] },
   explosive: { name: 'Explosives', icon: '✹', start: 8, max: 40, drop: [2, 4] },
@@ -19,7 +19,7 @@ export const AMMO = {
 
 export const WEAPONS = {
   // --- Gunslinger ---
-  pipePistol: { name: 'Pipe Pistol', family: 'gun', dmg: 9, rate: 2.6, range: 11, speed: 30, spread: 0.06, mag: 8, reload: 1.2, ammo: 'light', proj: 'bullet', minLvl: 1, model: { kind: 'pistol', len: 0.45, color: 0x5a4a3a }, sfx: 'pistol' },
+  pipePistol: { name: 'Pipe Pistol', family: 'gun', dmg: 11, rate: 2.6, range: 11, speed: 30, spread: 0.06, mag: 10, reload: 1.2, ammo: 'light', proj: 'bullet', minLvl: 1, model: { kind: 'pistol', len: 0.45, color: 0x5a4a3a }, sfx: 'pistol' },
   revolver: { name: 'Revolver', family: 'gun', dmg: 22, rate: 1.4, range: 13, speed: 34, spread: 0.03, mag: 6, reload: 1.8, ammo: 'light', proj: 'bullet', crit: 0.08, knock: 1.5, minLvl: 2, model: { kind: 'pistol', len: 0.55, color: 0x8a8a8a, color2: 0x6a4a2a }, sfx: 'revolver' },
   smg: { name: 'Rattler SMG', family: 'gun', dmg: 6, rate: 9, range: 10, speed: 30, spread: 0.12, mag: 30, reload: 1.6, ammo: 'light', proj: 'bullet', minLvl: 3, model: { kind: 'rifle', len: 0.55, color: 0x2a2a2a }, sfx: 'smg' },
   ar: { name: 'Assault Rifle', family: 'gun', dmg: 11, rate: 6, range: 14, speed: 36, spread: 0.06, mag: 30, reload: 1.8, ammo: 'light', proj: 'bullet', minLvl: 6, model: { kind: 'rifle', len: 0.85, color: 0x3a3a32 }, sfx: 'rifle' },

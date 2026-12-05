@@ -18,7 +18,7 @@ import { Spawner } from './spawner.js';
 import { Inventory } from './inventory.js';
 import { DIFFICULTY } from './enemyTypes.js';
 import { rollPerks, PERK_BY_ID } from './perks.js';
-import { makeWeapon, setUid, nextUid, randomItem } from './loot.js';
+import { makeWeapon, setUid, nextUid, randomItem, itemPower } from './loot.js';
 import { WEAPONS, AMMO } from './weapons.js';
 import { HUD } from '../ui/hud.js';
 import { Bosses } from './bosses.js';
@@ -54,7 +54,7 @@ export class Game {
     this.systems = []; // optional extra systems (POIs, bosses, weather...) with update(dt)/reset()/render()
     this.dayNight = null;
     this.unlocks = { kits: () => { const l = Save.life(); return KITS.map((k) => ({ ...k, locked: !k.test(l) })); } };
-    this.debug = { makeWeapon, randomItem, RNG };
+    this.debug = { makeWeapon, randomItem, RNG, rollPerks, itemPower };
     this.bosses = this.addSystem(new Bosses(this));
     this.pois = this.addSystem(new POIs(this));
     this.env = this.addSystem(new Environment(this));
@@ -257,6 +257,7 @@ export class Game {
     dt = Math.min(dt, 0.05);
     this.clock += dt;
     const R_ = this.renderer;
+    if (this.simMode) return;
     if (this.state === 'play' || this.state === 'dying') this.update(dt);
     else if (this.state === 'title' || this.state === 'intro') {
       this.titleAng += dt * 0.02;

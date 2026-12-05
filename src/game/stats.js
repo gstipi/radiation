@@ -1,6 +1,6 @@
 // Player stat model. All sources (base, perks, gear, buffs) add into one flat object.
 export const BASE_STATS = {
-  maxHp: 100, maxHpPct: 0, armor: 0, regen: 0.4, speedPct: 0,
+  maxHp: 100, maxHpPct: 0, armor: 0, regen: 0.8, speedPct: 0,
   dmgPct: 0, gunPct: 0, sniperPct: 0, meleePct: 0, demoPct: 0,
   fireRatePct: 0, reloadPct: 0, magPct: 0, rangePct: 0,
   critChance: 0.05, critDmg: 0.6, projectiles: 0, pierce: 0, blastPct: 0, knockPct: 0,

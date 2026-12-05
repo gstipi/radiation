@@ -7,7 +7,8 @@ import { itemMods, weaponRuntime, nextUid } from './loot.js';
 import { AMMO, WEAPONS } from './weapons.js';
 import { fx as R } from '../core/rng.js';
 
-export const xpForLevel = (L) => Math.round(12 * Math.pow(L, 1.55) + 8);
+export const xpForLevel = (L) => Math.round(12 * Math.pow(L, 1.8) + 10);
+export const MAX_MEDS = 8, MAX_ANTIRAD = 6;
 const FISTS = { uid: -1, kind: 'weapon', base: 'fists', ilvl: 1, rarity: 0, affixes: [], name: 'Bare Fists' };
 
 export class Player {
@@ -25,7 +26,7 @@ export class Player {
     this.equip = { armor: null, helmet: null, trinket1: null, trinket2: null };
     this.backpack = []; this.backpackMax = 16;
     this.ammo = {}; for (const k in AMMO) this.ammo[k] = 0;
-    this.meds = 2; this.antirad = 1; this.scrap = 0; this.caps = 0;
+    this.meds = 3; this.antirad = 1; this.scrap = 0; this.caps = 0;
     this.grenades = 2; this.grenadeT = 0;
     this.rad = 0; this.radRate = 0; this.dead = false;
     this.dashCharges = 1; this.dashT = 0; this.dashCd = 0; this.invuln = 0; this.dashDir = { x: 0, z: 1 };
@@ -39,7 +40,7 @@ export class Player {
 
   recalc(fill = false) {
     const prevMax = this.S ? this.maxHp : 0;
-    const sources = [perkMods(this.perks)];
+    const sources = [perkMods(this.perks), { maxHp: (this.level - 1) * 3 }];
     for (const k in this.equip) if (this.equip[k]) sources.push(itemMods(this.equip[k]));
     for (const w of this.weapons) if (w) sources.push(itemMods(w));
     for (const b of this.buffs) sources.push(b.mods);
@@ -91,7 +92,7 @@ export class Player {
   addAmmo(type, n) { const m = AMMO[type].max; const before = this.ammo[type]; this.ammo[type] = Math.min(m, this.ammo[type] + n); return this.ammo[type] - before; }
   addXp(n) {
     this.xp += n * (1 + this.S.xpPct) * this.g.diff.xp;
-    while (this.xp >= xpForLevel(this.level)) { this.xp -= xpForLevel(this.level); this.level++; this.pendingLevels++; }
+    while (this.xp >= xpForLevel(this.level)) { this.xp -= xpForLevel(this.level); this.level++; this.pendingLevels++; this.recalc(); }
   }
   heal(n, silent) {
     if (this.dead) return;
@@ -116,7 +117,7 @@ export class Player {
       this.lastHitBy = o.src?.name || (o.blast ? 'an explosion' : 'the wasteland');
     }
     this.g.overlay.number(this.x, this.y + 2, this.z, dmg, false, 'player');
-    if (this.hp <= 0) { this.hp = 0; this.die(o.src?.name || this.lastHitBy || 'the wasteland'); }
+    if (this.hp <= 0) { this.hp = 0; this.die(o.src?.name || (o.blast ? 'an explosion' : this.lastHitBy) || 'the wasteland'); }
     return dmg;
   }
   die(cause) {
@@ -218,8 +219,8 @@ export class Player {
     if (this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + S.regen * dt);
     const env = world.gen.radAt(this.x, this.z) + world.hazardRad(this.x, this.z) + (g.env?.radBonus || 0);
     this.radRate = env * (1 - Math.min(0.9, S.radResist));
-    if (this.radRate > 0.05) this.rad = Math.min(1000, this.rad + this.radRate * dt);
-    else this.rad = Math.max(0, this.rad - dt * 0.6);
+    // the body slowly clears low-level exposure; only real hot spots accumulate
+    this.rad = Math.max(0, Math.min(1000, this.rad + (this.radRate - 0.35) * dt));
     if (this.hp > this.maxHp) this.hp = this.maxHp;
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 1.5);
     // buffs

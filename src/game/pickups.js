@@ -5,6 +5,7 @@ import { simpleGeo } from '../render/models.js';
 import { fx as R, RNG } from '../core/rng.js';
 import { AMMO } from './weapons.js';
 import { RARITY, randomItem } from './loot.js';
+import { MAX_MEDS, MAX_ANTIRAD } from './player.js';
 
 const KIND_COLOR = { ammo: 0xc8a040, med: 0xe04040, antirad: 0xe08a20, scrap: 0x8a8a8a, caps: 0xd0b040, grenade: 0x4a6a3a };
 
@@ -52,8 +53,8 @@ export class Pickups {
       const it = randomItem(rng, lvl, luck + (e.elite ? 0.6 : 0) + (e.boss ? 1.5 : 0), { minRarity: e.boss ? 2 : e.elite ? 1 : 0 });
       this.add('item', e.x + R.float(-0.6, 0.6), e.z + R.float(-0.6, 0.6), 1, { item: it });
     }
-    if (rng.chance(0.2 * dm + (e.elite ? 0.5 : 0))) this.dropAmmo(e.x, e.z, rng);
-    if (rng.chance(0.022 + (e.elite ? 0.25 : 0) + (e.boss ? 1 : 0))) this.add('med', e.x, e.z, 1);
+    if (rng.chance(0.27 * dm + (e.elite ? 0.5 : 0))) this.dropAmmo(e.x, e.z, rng);
+    if (rng.chance(0.015 + (e.elite ? 0.2 : 0) + (e.boss ? 1 : 0))) this.add('med', e.x, e.z, 1);
     if (rng.chance(0.012 + (P.radRate > 1 ? 0.03 : 0) + (e.boss ? 1 : 0))) this.add('antirad', e.x, e.z, 1);
     if (rng.chance(e.def.metal ? 0.35 : 0.1)) this.add('scrap', e.x, e.z, rng.int(1, 3) + Math.floor(lvl / 6));
     if (rng.chance(e.def.faction === 'raider' ? 0.35 : 0.08)) this.add('caps', e.x, e.z, rng.int(2, 6) + lvl);
@@ -83,7 +84,7 @@ export class Pickups {
       if (P.dead) continue;
       const dx = P.x - p.x, dz = P.z - p.z, d = Math.hypot(dx, dz);
       const auto = p.kind !== 'item';
-      if (auto && (d < pr || p.magnet) && p.t > 0.3) {
+      if (auto && (d < (p.kind === 'xp' ? pr : pr * 1.6) || p.magnet || (p.kind === 'xp' && p.t > 3 && d < 25)) && p.t > 0.3) {
         p.magnet = true;
         const sp = 6 + p.t * 4;
         p.x += (dx / d) * sp * dt * Math.min(1, d * 2 + 0.5); p.z += (dz / d) * sp * dt * Math.min(1, d * 2 + 0.5);
@@ -100,8 +101,8 @@ export class Pickups {
     switch (p.kind) {
       case 'xp': P.addXp(p.value); g.audio.play('pickup'); return true;
       case 'ammo': { const got = P.addAmmo(p.ammo, p.value); if (got <= 0) return false; g.overlay.text(P.x, P.y + 2, P.z, `+${got} ${AMMO[p.ammo].name}`, '#e0c060'); g.audio.play('reload'); return true; }
-      case 'med': P.meds++; g.overlay.text(P.x, P.y + 2, P.z, '+1 Medkit', '#ff7070'); g.audio.play('item'); return true;
-      case 'antirad': P.antirad++; g.overlay.text(P.x, P.y + 2, P.z, '+1 Rad-X', '#ffa040'); g.audio.play('item'); return true;
+      case 'med': if (P.meds >= MAX_MEDS) return false; P.meds++; g.overlay.text(P.x, P.y + 2, P.z, '+1 Medkit', '#ff7070'); g.audio.play('item'); return true;
+      case 'antirad': if (P.antirad >= MAX_ANTIRAD) return false; P.antirad++; g.overlay.text(P.x, P.y + 2, P.z, '+1 Rad-X', '#ffa040'); g.audio.play('item'); return true;
       case 'scrap': P.scrap += p.value; g.overlay.text(P.x, P.y + 2, P.z, `+${p.value} scrap`, '#b0b0b0'); g.audio.play('pickup'); return true;
       case 'caps': P.caps += p.value; g.overlay.text(P.x, P.y + 2, P.z, `+${p.value} caps`, '#e0c040'); g.audio.play('pickup'); return true;
       case 'grenade': if (P.grenades >= P.grenadeMax) return false; P.grenades++; g.audio.play('item'); return true;

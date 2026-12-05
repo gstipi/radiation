@@ -2,13 +2,14 @@
 import { RARITY, LEGENDARY, itemPower, scrapValue, weaponRuntime, itemMods } from './loot.js';
 import { WEAPONS, FAMILIES, AMMO } from './weapons.js';
 import { fmtStat, STAT_LABELS } from './stats.js';
+import { MAX_MEDS, MAX_ANTIRAD } from './player.js';
 
 const SLOT_NAMES = { w0: 'Weapon I', w1: 'Weapon II', armor: 'Armor', helmet: 'Helmet', trinket1: 'Trinket', trinket2: 'Trinket' };
 const KIND_ICON = { weapon: '⌐', armor: '▣', helmet: '◓', trinket: '✦' };
 
 export const RECIPES = [
-  { id: 'med', name: 'Medkit', cost: 14, give: (P) => P.meds++ },
-  { id: 'antirad', name: 'Rad-X', cost: 12, give: (P) => P.antirad++ },
+  { id: 'med', name: 'Medkit', cost: 14, give: (P) => P.meds++, ok: (P) => P.meds < MAX_MEDS },
+  { id: 'antirad', name: 'Rad-X', cost: 12, give: (P) => P.antirad++, ok: (P) => P.antirad < MAX_ANTIRAD },
   { id: 'ammo', name: 'Ammo for equipped weapons', cost: 8, give: (P) => { for (const w of P.wr) if (w && w.ammo) P.addAmmo(w.ammo, Math.round(AMMO[w.ammo].drop[1] * 1.5)); } },
   { id: 'grenade', name: 'Grenade', cost: 10, give: (P) => P.grenades < P.grenadeMax + 2 && P.grenades++ },
 ];
@@ -81,7 +82,7 @@ export class Inventory {
     let h = `<div class="stats">${lines.map(([a, b]) => `<div><b>${a}</b> ${b}</div>`).join('')}</div>`;
     h += `<div class="ammo">${ammo}</div>`;
     h += `<div class="consum"><button class="btn small" data-act="antirad">Use Rad-X (${P.antirad})</button><button class="btn small" data-act="medkit">Use Medkit (${P.meds})</button></div>`;
-    h += `<div class="craft"><div class="ttl">Workbench (scrap)</div>${RECIPES.map((r) => `<button class="btn small" data-act="craft" data-r="${r.id}" ${P.scrap < r.cost ? 'disabled' : ''}>${r.name} · ${r.cost}⚙</button>`).join('')}</div>`;
+    h += `<div class="craft"><div class="ttl">Workbench (scrap)</div>${RECIPES.map((r) => `<button class="btn small" data-act="craft" data-r="${r.id}" ${P.scrap < r.cost || (r.ok && !r.ok(P)) ? 'disabled' : ''}>${r.name} · ${r.cost}⚙</button>`).join('')}</div>`;
     const perks = Object.entries(P.perks).map(([id, r]) => `${this.g.perkName(id)}${r > 1 ? ' ' + r : ''}`).join(' · ');
     if (perks) h += `<div class="perklist"><b>Perks:</b> ${perks}</div>`;
     return h;
@@ -145,7 +146,7 @@ export class Inventory {
         case 'drop': { P.backpack.splice(idx, 1); g.pickups.add('item', P.x + 1.2, P.z + 1.2, 1, { item: it, t: -2 }); this.sel = null; break; }
         case 'antirad': P.useAntirad(); break;
         case 'medkit': P.useMedkit(); break;
-        case 'craft': { const r = RECIPES.find((x) => x.id === b.dataset.r); if (P.scrap >= r.cost) { P.scrap -= r.cost; r.give(P); g.audio.play('item'); } break; }
+        case 'craft': { const r = RECIPES.find((x) => x.id === b.dataset.r); if (P.scrap >= r.cost && (!r.ok || r.ok(P))) { P.scrap -= r.cost; r.give(P); g.audio.play('item'); } break; }
       }
       this.refresh();
     }));

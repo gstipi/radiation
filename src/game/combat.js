@@ -283,7 +283,7 @@ export class Combat {
             if ((P.x - p.x) ** 2 + (P.z - p.z) ** 2 < rr * rr && Math.abs(p.y - (P.y + 1)) < 1.6) {
               dead = true;
               if (p.blast) this.explosion(p.x, p.z, p.blast, p.dmg, 'e', { src: p.src });
-              else P.hurt(p.dmg, p.x - p.vx, p.z - p.vz);
+              else P.hurt(p.dmg, p.x - p.vx, p.z - p.vz, { src: p.src });
               g.fx.burst(p.x, p.y, p.z, 4, p.color ?? 0xff8040, { glow: true, speed: 3, life: 0.25, size: 0.1 });
             }
           }
@@ -305,7 +305,7 @@ export class Combat {
       if (R.next() < dt * 6) g.fx.particle(u.x + R.float(-u.r, u.r) * 0.7, g.world.gen.height(u.x, u.z) + 0.1, u.z + R.float(-u.r, u.r) * 0.7, 0, R.float(0.5, 1.5), 0, 0.6, 0.15, u.color, { g: -1, glow: true });
       if (u.tick <= 0) {
         u.tick = 0.4;
-        if (u.owner === 'e') { if (Math.hypot(P.x - u.x, P.z - u.z) < u.r + P.r * 0.5) { P.hurt(u.dps * 0.4, u.x, u.z, { dot: true }); if (u.rad) P.addRad(u.rad * 0.4); } }
+        if (u.owner === 'e') { if (Math.hypot(P.x - u.x, P.z - u.z) < u.r + P.r * 0.5) { P.hurt(u.dps * 0.4, u.x, u.z, { dot: true, src: { name: 'toxic sludge' } }); if (u.rad) P.addRad(u.rad * 0.4); } }
         else for (const e of g.enemies.hash.query(u.x, u.z, u.r + 1, _q)) if (e.alive && Math.hypot(e.x - u.x, e.z - u.z) < u.r) this.damage(e, u.dps * 0.4, { dot: true, kind: 'burn', noCrit: true });
       }
     }
