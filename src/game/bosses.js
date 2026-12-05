@@ -261,7 +261,7 @@ export class Bosses {
       if (h.r >= h.maxR) { if (h.obj) h.obj.dead = true; this.hazards.splice(i, 1); }
     }
     // roaming Alphas
-    if (!P.dead && !g.activeBoss && g.state === 'play') {
+    if (!P.dead && !g.activeBoss && g.state === 'play' && !g.inDungeon && !g.safeZone) {
       this.alphaT -= dt;
       if (this.alphaT <= 0) { this.alphaT = R.float(480, 660); this.spawnAlpha(); }
     }

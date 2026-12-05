@@ -81,6 +81,14 @@ export const BIOMES = {
     factions: { mutant: 3, raider: 1, machine: 2, ghoul: 6 },
     ambience: 'crater', tint: 0x80c040, pools: true,
   },
+  bunker: {
+    name: 'Bunker', minDist: 99999, weight: 0, maxDist: 99999,
+    ground: [0x3a3a38, 0x323230], ground2: 0x44443e, road: 0x2a2a2a,
+    fog: 0x07080a, ambientSky: 0x606878, ambientGround: 0x101014, sun: 0xa0b0c0, sunI: 0.5,
+    rad: 0.3, heightAmp: 0, density: 0, props: {},
+    factions: { mutant: 2, raider: 3, machine: 4, ghoul: 3 },
+    ambience: 'bunker', tint: 0x606060,
+  },
 };
 export const BIOME_IDS = Object.keys(BIOMES);
 for (const id of BIOME_IDS) BIOMES[id].id = id;

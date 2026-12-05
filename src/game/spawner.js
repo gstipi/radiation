@@ -10,7 +10,7 @@ export class Spawner {
   targetPop(level) {
     const g = this.g;
     let n = 9 + level * 0.9 + Math.min(10, this.elapsed / 60);
-    n *= g.dayNight?.dangerMul ?? 1;
+    n *= g.env?.dangerMul ?? 1;
     if (this.elapsed < 25) n *= 0.4;
     return Math.min(48, n);
   }
@@ -19,7 +19,7 @@ export class Spawner {
     const g = this.g, P = g.player;
     this.elapsed += dt;
     this.t -= dt;
-    if (this.t > 0 || P.dead || g.safeZone) return;
+    if (this.t > 0 || P.dead || g.safeZone || g.inDungeon) return;
     const lvl = g.world.gen.areaLevel(P.x, P.z);
     const pop = g.enemies.list.filter((e) => !e.lair && !e.boss).length;
     const target = this.targetPop(lvl);

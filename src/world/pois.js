@@ -5,6 +5,7 @@ import { InstPool } from '../render/instancer.js';
 import { simpleGeo } from '../render/models.js';
 import { BOSSES } from '../game/enemyTypes.js';
 import { randomItem } from '../game/loot.js';
+import { NOTES } from '../game/lore.js';
 import { CHUNK } from './world.js';
 import { fmtDist } from '../core/math.js';
 
@@ -123,7 +124,7 @@ export class POIs {
 
   update(dt) {
     const g = this.g, P = g.player, gen = g.gen;
-    if (P.dead) return;
+    if (P.dead || g.inDungeon) return;
     // lairs
     for (const L of this.lairsNear(P.x, P.z, 160)) {
       const d = Math.hypot(P.x - L.x, P.z - L.z);
@@ -180,12 +181,14 @@ export class POIs {
     if (rng.chance(0.5)) g.pickups.add('med', p.x, p.z, 1);
     if (rng.chance(0.35)) g.pickups.add('antirad', p.x, p.z, 1);
     g.pickups.add('scrap', p.x, p.z, rng.int(3, 8));
+    if (rng.chance(0.4)) g.hud.toast('📜 ' + NOTES[Math.floor(R.next() * NOTES.length)], '#d8c8a0', 8);
   }
 
   render(time) {
     const g = this.g, P = g.player;
     this.beamPool.begin(); this.cratePool.begin(); this.openPool.begin();
     const c = new THREE.Color();
+    if (g.inDungeon) { this.beamPool.end(); this.cratePool.end(); this.openPool.end(); return; }
     for (const L of this.lairsNear(P.x, P.z, 120)) {
       if (this.cleared.has(L.id)) continue;
       c.setHex(FACTION_COLOR[L.faction]); const k = 0.28 + 0.1 * Math.sin(time * 2);
@@ -202,6 +205,7 @@ export class POIs {
 
   markers() {
     const g = this.g, P = g.player, out = [];
+    if (g.inDungeon) return out;
     for (const L of this.lairsNear(P.x, P.z, 200)) {
       if (!this.known.has(L.id) || this.cleared.has(L.id)) continue;
       const d = Math.hypot(L.x - P.x, L.z - P.z);
@@ -213,6 +217,7 @@ export class POIs {
   }
   mapMarkers() {
     const g = this.g, P = g.player, out = [];
+    if (g.inDungeon) return out;
     for (const L of this.lairsNear(P.x, P.z, 120)) if (this.known.has(L.id)) out.push({ x: L.x, z: L.z, icon: this.cleared.has(L.id) ? '✝' : '☠', color: this.cleared.has(L.id) ? '#8a8070' : '#ff6040' });
     for (const ch of g.world.chunks.values()) for (const p of ch.pois) if (p.type === 'cache' && !this.opened.has(p.id)) out.push({ x: p.x, z: p.z, icon: '▪', color: '#e0c060' });
     return out;

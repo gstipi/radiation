@@ -73,7 +73,7 @@ export class HUD {
     this.set('hpt', $('.hptext', el), `${Math.ceil(P.hp)} / ${max}`);
     const rr = P.radRate;
     this.set('rad', $('#radTxt', el), P.rad > 1 || rr > 0.05 ? `☢ ${Math.round(P.rad)}${rr > 0.05 ? ' ▲' + rr.toFixed(1) + '/s' : ''}` : '');
-    const st = []; if (P.frenzyStacks) st.push(`FRENZY x${P.frenzyStacks}`); if (P.healHot > 0) st.push('HEALING');
+    const st = []; if (g.vehicle) st.push(`⛟ ${Math.round(g.vehicle.hp / g.vehicle.def.hp * 100)}% · ⛽ ${Math.round(g.vehicle.fuel)}`); if (P.frenzyStacks) st.push(`FRENZY x${P.frenzyStacks}`); if (P.healHot > 0) st.push('HEALING');
     this.set('st', $('#statusTxt', el), st.join(' · '));
     // XP
     $('.xpfill', el).style.width = (P.xp / xpForLevel(P.level) * 100).toFixed(1) + '%';
@@ -103,7 +103,7 @@ export class HUD {
     $('.radfx', el).style.opacity = Math.min(0.6, P.radRate / 8 + P.rad / 2500).toFixed(2);
     // location
     const gen = g.world.gen, b = gen.biome(P.x, P.z);
-    this.set('bn', $('#biomeName', el), `${BIOMES[b].name} · Lv ${gen.areaLevel(P.x, P.z)}`);
+    this.set('bn', $('#biomeName', el), `${g.inDungeon ? g.dungeon.name : BIOMES[b].name} · Lv ${gen.areaLevel(P.x, P.z)} · ${g.env.clockStr()}`);
     const de = gen.distToEpicenter(P.x, P.z);
     this.set('ed', $('#epiDist', el), g.won ? `☢ ${fmtDist(Math.hypot(P.x, P.z))} from home` : `☢ Epicenter ${fmtDist(de)}`);
     // boss bar

@@ -106,6 +106,8 @@ export class Player {
     if (!o.dot && R.next() < Math.min(0.6, this.S.dodge)) { this.g.overlay.text(this.x, this.y + 2, this.z, 'DODGE', '#c0e0ff'); return 0; }
     const red = Math.min(0.75, this.S.armor / (this.S.armor + 50 + this.level * 5));
     dmg *= 1 - red;
+    const V = this.g.vehicle;
+    if (V && V.driving) { this.g.vehicles.damageVehicle(V, dmg * 0.5); dmg *= 0.55; }
     this.hp -= dmg; this.dmgTaken += dmg;
     this.hurtFlash = Math.min(1, this.hurtFlash + 0.25 + dmg / this.maxHp * 2);
     if (!o.dot) {
@@ -139,7 +141,7 @@ export class Player {
     // dash
     this.dashCd -= dt * (1 + S.dashCdPct);
     if (this.dashCharges < this.dashMax && this.dashCd <= 0) { this.dashCharges++; this.dashCd = this.dashCharges < this.dashMax ? 2.4 : 0; }
-    if (input.consume('dash') && this.dashCharges > 0) {
+    if (!g.vehicle && input.consume('dash') && this.dashCharges > 0) {
       this.dashCharges--; if (this.dashCd <= 0) this.dashCd = 2.4;
       const l = Math.hypot(md.x, md.z);
       this.dashDir = l > 0.1 ? { x: md.x / l, z: md.z / l } : { x: Math.sin(this.yaw), z: Math.cos(this.yaw) };
@@ -214,7 +216,7 @@ export class Player {
     if (this.healHot > 0) { const h = Math.min(this.healHot, this.maxHp * 0.25 * dt); this.healHot -= h; this.heal(h, true); }
     // --- regen & radiation ---
     if (this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + S.regen * dt);
-    const env = world.gen.radAt(this.x, this.z) + world.hazardRad(this.x, this.z) + (g.weather?.radBonus || 0);
+    const env = world.gen.radAt(this.x, this.z) + world.hazardRad(this.x, this.z) + (g.env?.radBonus || 0);
     this.radRate = env * (1 - Math.min(0.9, S.radResist));
     if (this.radRate > 0.05) this.rad = Math.min(1000, this.rad + this.radRate * dt);
     else this.rad = Math.max(0, this.rad - dt * 0.6);

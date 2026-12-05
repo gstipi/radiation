@@ -23,6 +23,11 @@ import { WEAPONS, AMMO } from './weapons.js';
 import { HUD } from '../ui/hud.js';
 import { Bosses } from './bosses.js';
 import { POIs } from '../world/pois.js';
+import { Environment } from './environment.js';
+import { Camps } from '../world/camps.js';
+import { Bunkers } from '../world/dungeon.js';
+import { Vehicles } from './vehicles.js';
+import { Music } from '../audio/music.js';
 import { Overlay } from '../ui/overlay.js';
 import { Screens } from '../ui/screens.js';
 
@@ -47,10 +52,18 @@ export class Game {
     this.state = 'title';
     this.time = 0; this.clock = 0;
     this.systems = []; // optional extra systems (POIs, bosses, weather...) with update(dt)/reset()/render()
+    this.dayNight = null;
     this.unlocks = { kits: () => { const l = Save.life(); return KITS.map((k) => ({ ...k, locked: !k.test(l) })); } };
     this.debug = { makeWeapon, randomItem, RNG };
     this.bosses = this.addSystem(new Bosses(this));
     this.pois = this.addSystem(new POIs(this));
+    this.env = this.addSystem(new Environment(this));
+    this.camps = this.addSystem(new Camps(this));
+    this.bunkers = this.addSystem(new Bunkers(this));
+    this.vehicles = this.addSystem(new Vehicles(this));
+    this.isSafeAt = (x, z) => this.camps.isSafeAt(x, z);
+    this.music = new Music(this.audio);
+    this.audio.onReady = () => this.music.start();
     this.fpsEl = document.createElement('div'); this.fpsEl.className = 'fps'; root.appendChild(this.fpsEl);
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.persist(); if (this.state === 'play') this.pause(); } });
     window.addEventListener('pagehide', () => this.persist());
@@ -66,6 +79,7 @@ export class Game {
 
   // ---------- run lifecycle ----------
   buildWorld(seed) {
+    if (this.inDungeon) this.bunkers.exit(true);
     if (this.world) this.world.dispose();
     this.gen = new WorldGen(seed);
     this.world = new World(this.renderer.scene, this.gen, this.renderer.q);
@@ -135,12 +149,12 @@ export class Game {
   }
 
   persist() {
-    if (!this.player || this.player.dead || !['play', 'pause', 'inventory', 'levelup'].includes(this.state)) return;
+    if (!this.player || this.player.dead || !['play', 'pause', 'inventory', 'levelup', 'trade'].includes(this.state)) return;
     const P = this.player;
     const strip = (it) => (it ? { ...it, reloadT: 0 } : null);
     Save.saveRun({
       v: 1, seed: this.seed, diff: this.diffId, kit: this.kitId, time: this.time, maxDist: this.maxDist, won: this.won, bossesKilled: this.bossesKilled, uid: nextUid(),
-      p: { x: P.x, z: P.z, hp: P.hp, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, active: P.active, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
+      p: { x: this.inDungeon ? this.dungeon.E.x : P.x, z: this.inDungeon ? this.dungeon.E.z + 2.5 : P.z, hp: P.hp, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, active: P.active, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
       sys: Object.fromEntries(this.systems.filter((s) => s.save).map((s) => [s.name, s.save()])),
     });
   }
@@ -300,12 +314,21 @@ export class Game {
     if (P.pendingLevels > 0 && this.state === 'play' && !P.dead) this.levelUp();
     this.updateAtmosphere(P.x, P.z, dt);
     this.renderer.follow(P.x, P.y, P.z, dt);
+    this.updateMusic();
     // geiger counter
     const rr = P.radRate;
     if (rr > 0.05 && R.next() < Math.min(0.9, rr * dt * 4)) this.audio.play('geiger', { vol: Math.min(0.4, 0.1 + rr * 0.04) });
     this.hud.update(dt);
     this.saveT = (this.saveT || 0) + dt;
     if (this.saveT > 20) { this.saveT = 0; this.persist(); }
+  }
+
+  updateMusic() {
+    const P = this.player;
+    let n = 0;
+    for (const e of this.enemies.hash.query(P.x, P.z, 18, [])) if (e.alive && e.aggro) n += e.elite ? 3 : 1;
+    this.music.setBiome(this.inDungeon ? 'bunker' : this.gen.biome(P.x, P.z));
+    this.music.setState({ intensity: P.dead ? 0 : Math.min(1.2, n / 7), boss: !!this.activeBoss && !P.dead, night: this.env.nightAmt, weather: this.env.wAmt });
   }
 
   levelUp() {

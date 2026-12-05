@@ -11,3 +11,7 @@ const game = new Game(root);
 window.__game = game; // debug handle
 game.start();
 document.getElementById('boot')?.remove();
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http') && !location.hostname.match(/^(localhost|127\.)/)) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}

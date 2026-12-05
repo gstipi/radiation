@@ -174,3 +174,12 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
   .cards.perks { flex-direction: row; width: 96vw; max-width: 900px; } .card.perk { flex: 1; }
   .backpack { grid-template-columns: repeat(16, minmax(0, 1fr)); } .screen h1 { font-size: 40px; }
 }
+
+.flash { position: absolute; inset: 0; background: #e8ffd0; opacity: 0; pointer-events: none; z-index: 4; mix-blend-mode: screen; }
+.tabs { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; } .tabs .btn { text-transform: capitalize; } .tabs .btn.on { border-color: var(--amber); color: var(--amber); }
+.tabs .res { margin-left: auto; color: var(--amber); font-size: 12px; }
+.backpack.trade { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.hint { color: var(--dim); font-style: italic; padding: 8px 0; }
+.services { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.btn.svc { display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; padding: 10px; text-align: left; } .btn.svc b { color: var(--amber); }
+#scr-trade { background: rgba(8, 7, 5, 0.92); padding: calc(10px + var(--safe-t)) 10px calc(10px + var(--safe-b)); align-items: center; }
