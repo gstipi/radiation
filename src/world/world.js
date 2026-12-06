@@ -378,22 +378,32 @@ vec3 L(vec3 c) { return pow(c, vec3(2.2)); }`)
   asphalt *= 0.86 + 0.14 * smoothstep(0.4, 0.62, g1);                                          // grit
   // crack network: thin contour lines of the smooth noise, denser where the road is in worse shape
   float decay = smoothstep(0.35, 0.65, b3);
-  float crack = (1.0 - smoothstep(0.0, 0.012, abs(b2 - 0.5))) * decay + (1.0 - smoothstep(0.0, 0.008, abs(texture2D(uBlot, P * 0.13 + 0.5).r - 0.5))) * decay * 0.7;
-  asphalt *= 1.0 - 0.55 * clamp(crack, 0.0, 1.0);
-  // potholes with a slightly raised, lighter rim
+  float crack = (1.0 - smoothstep(0.0, 0.006, abs(b2 - 0.5))) * decay * 0.45 + (1.0 - smoothstep(0.0, 0.007, abs(texture2D(uBlot, P * 0.21 + 0.5).r - 0.5))) * decay;
+  asphalt *= 1.0 - 0.38 * clamp(crack, 0.0, 1.0);
+  // potholes
   float ph = texture2D(uBlot, P * 0.09 + 0.13).r * 0.6 + b3 * 0.4;
-  asphalt = mix(asphalt, asphalt * 1.25, smoothstep(0.7, 0.72, ph) * (1.0 - smoothstep(0.73, 0.75, ph)));
   asphalt = mix(asphalt, L(vec3(0.12, 0.11, 0.1)), smoothstep(0.735, 0.76, ph) * step(d, 0.85));
   vec3 col = asphalt;
-  float worn = smoothstep(0.45, 0.8, b2) * 0.6, paint = 0.0; vec3 pc = L(vec3(0.9, 0.88, 0.8));
+  // decades-old markings: dull grimy paint, missing/faded dashes, flaking, cracked and scuffed away
+  float paint = 0.0, seg = 0.0;
+  vec3 pc = L(vec3(0.6, 0.58, 0.5));                                        // grimy off-white
   if (!crossing) {
-    if (kind < 0.5) paint = (1.0 - smoothstep(0.025, 0.045, d)) * step(0.55, fract(along / 6.0));
+    if (kind < 0.5) { seg = floor(along / 6.0); paint = (1.0 - smoothstep(0.025, 0.045, d)) * step(0.55, fract(along / 6.0)); }
     else if (kind < 1.5) {
-      paint = 1.0 - smoothstep(0.015, 0.028, abs(d - 0.05)); pc = L(vec3(0.9, 0.68, 0.22));
-      float e = 1.0 - smoothstep(0.016, 0.03, abs(d - 0.86)); if (e > paint) { paint = e; pc = L(vec3(0.9, 0.9, 0.86)); }
-    } else paint = (1.0 - smoothstep(0.03, 0.055, d)) * step(0.5, fract(along / 4.0));
+      seg = floor(along / 9.0);
+      paint = 1.0 - smoothstep(0.015, 0.028, abs(d - 0.05)); pc = L(vec3(0.62, 0.5, 0.26));     // faded ochre
+      float e = 1.0 - smoothstep(0.016, 0.03, abs(d - 0.86)); if (e > paint) { paint = e; pc = L(vec3(0.56, 0.55, 0.5)); }
+      paint *= step(0.42, texture2D(uBlot, vec2(along * 0.021, d * 0.3 + 0.6)).r);              // long gaps in solid lines
+    } else { seg = floor(along / 4.0); paint = (1.0 - smoothstep(0.03, 0.055, d)) * step(0.5, fract(along / 4.0)); }
   }
-  col = mix(col, pc * (0.82 + 0.22 * g1), paint * (1.0 - worn));
+  float h = fract(sin(seg * 12.9898 + kind * 78.233) * 43758.5453);         // per-dash condition
+  float cond = h < 0.3 ? 0.0 : 0.35 + 0.45 * h;                              // ~30% of dashes are gone
+  float chips = smoothstep(0.42, 0.6, texture2D(map, P * 0.9).r * 0.6 + texture2D(uBlot, P * 0.35).r * 0.6); // flaking
+  paint *= cond * chips;
+  paint *= 1.0 - smoothstep(0.35, 0.65, b2) * 0.6;                            // sun-bleached patches
+  paint *= 1.0 - clamp(crack, 0.0, 1.0);                                       // broken by cracks
+  paint *= 1.0 - 0.6 * (1.0 - smoothstep(0.0, 0.18, abs(d - 0.5)));            // scuffed off in tyre tracks
+  col = mix(col, pc * (0.78 + 0.25 * g1), paint * 0.72);
   float alpha;
   if (kind > 1.5) {
     vec3 conc = L(vec3(0.58, 0.57, 0.54)) * (0.8 + 0.26 * g1);
