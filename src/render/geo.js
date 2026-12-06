@@ -3,7 +3,7 @@
 // Optional extras: limb tags for vertex-shader animation, baked ambient occlusion,
 // organic vertex displacement and UVs.
 import * as THREE from 'three';
-import { TEX_SCALE } from './textures.js';
+import { TEX, TEX_SCALE, patchSurface } from './textures.js';
 
 const templates = {};
 function makeTemplate(geo, smooth = false) {
@@ -127,7 +127,7 @@ export class GeoBuilder {
       if (this.withUv) this.uvs.push(UV[j], UV[j + 1]);
       if (this.anim) { this.lim.push(limb); this.piv.push(_pv.x, _pv.y, _pv.z); }
     }
-    if (this.withTex) this._tex(e, p0, t.tex ?? this.layerFor(color));
+    if (this.withTex) this._tex(e, p0, t.tex ?? (emissive ? TEX.flat : this.layerFor(color)));
     this.count++;
     return this;
   }
@@ -189,8 +189,9 @@ export class GeoBuilder {
 // Per-instance attribute iAnim = (walk phase, move amount 0..1, attack 0..1).
 // Limb tags: 1/2 legs (opposite phase), 3/4 arms (counter-swing + attack raise),
 // 5 tail/body sway (around Y), 6 head nod, 7 rotor spin, 8 wing flap (around Z).
-export function applyLimbAnimation(material) {
+export function applyLimbAnimation(material, surface = false) {
   material.onBeforeCompile = (sh) => {
+    if (surface) patchSurface(sh); // before the limb patch rewrites <begin_vertex>
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 attribute float aLimb; attribute vec3 aPivot; attribute vec3 iAnim;

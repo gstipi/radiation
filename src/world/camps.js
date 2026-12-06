@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RNG, hash2, fx as R } from '../core/rng.js';
 import { InstPool } from '../render/instancer.js';
 import { buildEnemyGeometry } from '../render/models.js';
+import { patchSurface } from '../render/textures.js';
 import { CHUNK } from './world.js';
 import { randomItem, itemValue, RARITY } from '../game/loot.js';
 import { AMMO } from '../game/weapons.js';
@@ -19,7 +20,8 @@ export class Camps {
     this.g = game; this.name = 'camps';
     this.cache = new Map();
     const geo = buildEnemyGeometry('scav', { a: 0x4a5a6a });
-    this.npcPool = new InstPool(game.renderer.scene, geo, new THREE.MeshLambertMaterial({ vertexColors: true }), 8, { shadow: true });
+    const npcMat = new THREE.MeshLambertMaterial({ vertexColors: true }); npcMat.onBeforeCompile = patchSurface;
+    this.npcPool = new InstPool(game.renderer.scene, geo, npcMat, 8, { shadow: true });
     this.fireLight = new THREE.PointLight(0xff9040, 0, 16, 1.5); game.renderer.scene.add(this.fireLight);
     this.reset();
   }

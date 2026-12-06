@@ -21,7 +21,7 @@ export class Enemies {
   constructor(game) {
     this.g = game; this.list = []; this.hash = new SpatialHash(4);
     this.pools = new Map();
-    this.mat = applyLimbAnimation(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    this.mat = applyLimbAnimation(new THREE.MeshLambertMaterial({ vertexColors: true }), true);
     this.uid = 1; this.corpses = [];
   }
   reset() { this.list.length = 0; this.corpses.length = 0; }

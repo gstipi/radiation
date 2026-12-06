@@ -7,10 +7,12 @@ import * as THREE from 'three';
 export const TEX = {
   grime: 0, brick: 1, wood: 2, concrete: 3, metal: 4, bark: 5, rock: 6, leaf: 7,
   gDirt: 8, gForest: 9, gSand: 10, gMud: 11, gSnow: 12, gAsh: 13, gSlab: 14, gJungle: 15,
+  // creatures, player and weapons (finer scale)
+  flat: 16, skin: 17, fur: 18, cloth: 19, leather: 20, chitin: 21, gear: 22, flesh: 23,
 };
 // texture repeats per metre (32 * scale must be an integer so chunk-local UVs stay continuous)
-export const TEX_SCALE = [0.25, 1, 1, 0.5, 0.5, 1, 0.5, 1, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25];
-const LAYERS = 16, S = 256, N = S * S;
+export const TEX_SCALE = [0.25, 1, 1, 0.5, 0.5, 1, 0.5, 1, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 1, 1.5, 2, 1.5, 2, 1.5, 1.5, 1.5];
+const LAYERS = 24, S = 256, N = S * S;
 
 function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
@@ -176,6 +178,58 @@ const GEN = [
   },
   // 15 ground: jungle floor, moss and wet leaves
   (L, R) => { groundBase(L, R, 0.42); const m = fbm(R, 4, 3); for (let i = 0; i < N; i++) if (m[i] > 0.55) L.tint(i, Math.min(1, (m[i] - 0.55) * 4), 0.9, 1.18, 0.85); for (let i = 0; i < 260; i++) L.blob(R() * S, R() * S, 3 + R() * 4, 2 + R() * 2, (i2, d) => L.mul(i2, 0.75 + d * 0.3)); straw(L, R, 400, [0.9, 1.1, 0.85], 4); },
+  // 16 flat: no pattern (glowing eyes, lenses)
+  () => {},
+  // 17 skin: mottling, veins, pores, sores and grime
+  (L, R) => {
+    const f = fbm(R, 3, 4); L.each((i) => 0.86 + f[i] * 0.28); L.grain(R, 0.1);
+    for (let i = 0; i < 18; i++) { let x = R() * S, y = R() * S, a = R() * 6.28; for (let k = 0; k < 70; k++) { a += (R() - 0.5) * 0.5; x += Math.cos(a); y += Math.sin(a); L.tint(L.px(Math.round(x), Math.round(y)), 0.5, 0.75, 0.7, 0.95); } }
+    for (let i = 0; i < 16; i++) { const x = R() * S, y = R() * S, r = 3 + R() * 6; L.blob(x, y, r * 1.5, r * 1.5, (i2, d) => L.tint(i2, 0.25, 1.1, 0.9, 0.85)); L.blob(x, y, r, r * 0.8, (i2, d) => L.tint(i2, 0.8 - d * 0.4, 0.6, 0.32, 0.28)); }
+    patches(L, R, 6, 16, (i) => L.mul(i, 0.9, 0.88, 0.84));
+  },
+  // 18 fur: short downward strands in clumps, darker roots between clumps
+  (L, R) => {
+    const f = fbm(R, 4, 3); L.each((i) => 0.8 + f[i] * 0.3);
+    for (let i = 0; i < 2600; i++) { const x = R() * S, y = R() * S, l = 4 + R() * 9, a = Math.PI / 2 + (R() - 0.5) * 0.7, k = R() < 0.5 ? 0.72 : 1.28; L.line(x, y, x + Math.cos(a) * l, y + Math.sin(a) * l, (i2) => L.mul(i2, k)); }
+    patches(L, R, 8, 14, (i) => L.mul(i, 0.86));
+  },
+  // 19 cloth: weave, seams, stitched patches, stains, tears
+  (L, R) => {
+    L.each((i) => { const x = i % S, y = (i / S) | 0; return 1 + ((x >> 1) % 2 ? 0.04 : -0.04) * ((y >> 1) % 2 ? 1 : -1); });
+    const f = fbm(R, 3, 4); L.each((i) => 0.86 + f[i] * 0.28);
+    for (const y of [64, 192]) { L.rect(0, y, S, 2, (i) => L.mul(i, 0.7)); for (let x = 0; x < S; x += 6) L.rect(x, y + 3, 3, 1, (i) => L.mul(i, 1.2)); }
+    for (let i = 0; i < 4; i++) { const x0 = Math.floor(R() * S), y0 = Math.floor(R() * S), w = 24 + Math.floor(R() * 40), h = 20 + Math.floor(R() * 36), t = 0.78 + R() * 0.4; L.rect(x0, y0, w, h, (k, x, y) => L.mul(k, x < 2 || y < 2 || x > w - 3 || y > h - 3 ? (((x + y) >> 2) % 2 ? 0.6 : 1.25) : t)); }
+    patches(L, R, 7, 14, (i, d) => L.mul(i, 0.78 + d * 0.15));
+    for (let i = 0; i < 5; i++) { const x = R() * S, y = R() * S; L.blob(x, y, 6 + R() * 8, 1.5, (i2) => L.mul(i2, 0.35)); }
+  },
+  // 20 leather: creases, scuffs, worn edges
+  (L, R) => {
+    const f = fbm(R, 4, 4); L.each((i) => 0.84 + f[i] * 0.32); L.grain(R, 0.14);
+    for (let i = 0; i < 40; i++) { const x = R() * S, y = R() * S, l = 10 + R() * 30; let px = x, py = y, a = R() * 6.28; for (let k = 0; k < l; k++) { a += (R() - 0.5) * 0.3; px += Math.cos(a); py += Math.sin(a); L.mul(L.px(Math.round(px), Math.round(py)), 0.7); L.mul(L.px(Math.round(px), Math.round(py) + 1), 1.15); } }
+    patches(L, R, 8, 12, (i) => L.mul(i, 1.22, 1.18, 1.12));
+  },
+  // 21 chitin: overlapping plates with dark joints, glossy highlight and speckles
+  (L, R) => {
+    const f = fbm(R, 3, 3), bands = 6, bh = S / bands;
+    L.each((i) => { const y = (i / S) | 0, t = (y % bh) / bh; return (t < 0.08 ? 0.45 : 0.8 + t * 0.35 + (t > 0.75 && t < 0.85 ? 0.25 : 0)) * (0.9 + f[i] * 0.2); });
+    for (let i = 0; i < 500; i++) L.blob(R() * S, R() * S, 1 + R() * 1.5, 1 + R() * 1.5, (i2) => L.mul(i2, R() < 0.5 ? 0.7 : 1.25));
+  },
+  // 22 gear: scratched, dented metal with rivets and rust at the edges (finer than props' metal)
+  (L, R) => {
+    const f = fbm(R, 4, 4), rust = fbm(R, 4, 3); L.each((i) => 0.88 + f[i] * 0.22);
+    for (let i = 0; i < N; i++) { const t = Math.max(0, rust[i] - 0.56) * 3.5; if (t > 0) L.tint(i, Math.min(1, t), 1.2, 0.72, 0.45); }
+    for (let i = 0; i < 70; i++) { const x = R() * S, y = R() * S, a = R() * 6.28, l = 5 + R() * 22; L.line(x, y, x + Math.cos(a) * l, y + Math.sin(a) * l, (i2) => L.mul(i2, 1.35)); }
+    for (let i = 0; i < 14; i++) L.blob(R() * S, R() * S, 4 + R() * 7, 3 + R() * 5, (i2, d) => L.mul(i2, 0.8 + d * 0.25));
+    for (let k = 8; k < S; k += 24) { L.blob(k, 10, 2, 2, (i) => L.mul(i, 1.4)); L.blob(k, 138, 2, 2, (i) => L.mul(i, 1.4)); }
+    L.grain(R, 0.08);
+  },
+  // 23 flesh: raw mutated tissue, ropey striations, swollen veins, wet glints
+  (L, R) => {
+    const st = noiseField(R, 6, 40), f = fbm(R, 4, 4);
+    L.each((i) => 0.75 + st[i] * 0.3 + f[i] * 0.2);
+    for (let i = 0; i < 22; i++) { let x = R() * S, y = R() * S, a = R() * 6.28; for (let k = 0; k < 90; k++) { a += (R() - 0.5) * 0.45; x += Math.cos(a); y += Math.sin(a); L.blob(x, y, 1.6, 1.6, (i2) => L.tint(i2, 0.4, 0.55, 0.45, 0.75)); } }
+    for (let i = 0; i < 260; i++) L.blob(R() * S, R() * S, 1, 1, (i2) => L.mul(i2, 1.6));
+  }
 ];
 
 function groundBase(L, R, amt) { const f = fbm(R, 2, 3), f2 = fbm(R, 12, 3); L.each((i) => (1 - amt / 2 + f[i] * amt) * (0.88 + f2[i] * 0.24)); L.grain(R, 0.18); }
@@ -193,11 +247,9 @@ export function surfaceTextures() {
     GEN[l](L, R);
     // renormalise so the layer's mean multiplier is 1 (keeps the palette brightness)
     let m = 0; for (let i = 0; i < N; i++) m += L.r[i] + L.g[i] + L.b[i]; m /= N * 3;
-    const o = l * N * 4;
-    for (let i = 0; i < N; i++) {
-      data[o + i * 4] = Math.min(255, (L.r[i] / m) * 127.5); data[o + i * 4 + 1] = Math.min(255, (L.g[i] / m) * 127.5);
-      data[o + i * 4 + 2] = Math.min(255, (L.b[i] / m) * 127.5); data[o + i * 4 + 3] = 255;
-    }
+    const o = l * N * 4, k = l >= TEX.skin ? 1.5 : 1; // creature layers get extra contrast (small on screen)
+    const q = (v) => Math.max(0, Math.min(255, (1 + (v / m - 1) * k) * 127.5));
+    for (let i = 0; i < N; i++) { data[o + i * 4] = q(L.r[i]); data[o + i * 4 + 1] = q(L.g[i]); data[o + i * 4 + 2] = q(L.b[i]); data[o + i * 4 + 3] = 255; }
   }
   const t = new THREE.DataArrayTexture(data, S, S, LAYERS);
   t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
@@ -206,6 +258,14 @@ export function surfaceTextures() {
   t.anisotropy = 4; t.colorSpace = THREE.NoColorSpace;
   t.needsUpdate = true;
   return (_arr = t);
+}
+
+// Patch a Lambert/Phong shader to multiply its colour by the surface layer in attribute aTx.
+// Apply it before other patches that replace <begin_vertex> (e.g. limb animation).
+export function patchSurface(sh) {
+  sh.uniforms.uTexArr = { value: surfaceTextures() };
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aTx; varying vec3 vTx;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTx = aTx;');
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTx;\n' + TEX_GLSL).replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= surf(vTx);');
 }
 
 // GLSL snippet: sample the array as a multiplier

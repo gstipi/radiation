@@ -3,6 +3,29 @@
 // so instanced enemies animate in the vertex shader.
 import * as THREE from 'three';
 import { GeoBuilder } from './geo.js';
+import { TEX, patchSurface } from './textures.js';
+
+// Surface layer for a creature / gear colour that has no explicit tex: greys are metal gear,
+// pale bone/teeth stay flat, saturated reds are raw flesh, dark browns are leather, else skin.
+function hsl(hex) {
+  const r = ((hex >> 16) & 255) / 255, g = ((hex >> 8) & 255) / 255, b = (hex & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0; if (d) h = mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [h * 60, sat, l];
+}
+function creatureTex(hex) {
+  const [h, sat, l] = hsl(hex);
+  if (l > 0.68) return TEX.flat;
+  if (sat < 0.12) return TEX.gear;
+  if ((h < 14 || h > 340) && sat > 0.3) return TEX.flesh;
+  if (h >= 14 && h <= 45 && l < 0.22) return TEX.leather;
+  return -1;
+}
+function weaponTex(hex) {
+  const [h, sat, l] = hsl(hex);
+  if (h >= 15 && h <= 45 && sat > 0.2 && l < 0.45) return TEX.wood;
+  return sat > 0.45 && l > 0.3 ? TEX.grime : TEX.gear; // painted parts get grime
+}
 
 const LEG_L = 1, LEG_R = 2, ARM_L = 3, ARM_R = 4, SWAY = 5, HEAD = 6, SPIN = 7, WING = 8;
 const eye = 0xffe060, eyeRed = 0xff3020, eyeGreen = 0x9aff40, eyeCyan = 0x60ffff;
@@ -13,7 +36,7 @@ function seg(g, a, b, r, color, o = {}) {
   _d.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
   const L = _d.length(); _d.normalize();
   _q.setFromUnitVectors(_up, _d); _eu.setFromQuaternion(_q, 'XYZ');
-  g.add(o.tpl || 'capsule', { x: a[0], y: a[1], z: a[2], sx: r * 2, sy: (o.tpl ? L : L / 2), sz: r * 2 * (o.flat || 1), rx: _eu.x, ry: _eu.y, rz: _eu.z, parent: o.parent, limb: o.limb, px: o.pv?.[0], py: o.pv?.[1], pz: o.pv?.[2] }, color, o.jitter || 0, o.emissive || 0);
+  g.add(o.tpl || 'capsule', { x: a[0], y: a[1], z: a[2], sx: r * 2, sy: (o.tpl ? L : L / 2), sz: r * 2 * (o.flat || 1), rx: _eu.x, ry: _eu.y, rz: _eu.z, parent: o.parent, limb: o.limb, px: o.pv?.[0], py: o.pv?.[1], pz: o.pv?.[2], tex: o.tex }, color, o.jitter || 0, o.emissive || 0);
 }
 function hunchMatrix(hipY, angle) {
   return new THREE.Matrix4().makeTranslation(0, hipY, 0).multiply(new THREE.Matrix4().makeRotationX(angle)).multiply(new THREE.Matrix4().makeTranslation(0, -hipY, 0));
@@ -26,34 +49,35 @@ function eyes(g, y, z, sep, size, color, parent, limb, pv) {
 function humanoid(g, o) {
   const { skin = 0x8a7a6a, cloth = 0x4a4038, pants = 0x3a3430, boots = 0x2a221c, h = 1, w = 1, hunch = 0, head = skin, eyeCol = null, armLen = 1, headScale = 1, belly = 0 } = o;
   const hipY = 0.86 * h, shY = 1.42 * h;
+  const CL = TEX.cloth, SK = TEX.skin, HD = head === skin ? SK : undefined;
   // legs (tagged: swing from the hip)
   for (const s of [-1, 1]) {
     const limb = s < 0 ? LEG_L : LEG_R, pv = [s * 0.13 * w, hipY, 0];
     const hip = [s * 0.13 * w, hipY, 0], knee = [s * 0.14 * w, 0.46 * h, 0.04], ankle = [s * 0.14 * w, 0.1 * h, 0];
-    seg(g, hip, knee, 0.105 * w, pants, { limb, pv });
-    seg(g, knee, ankle, 0.085 * w, pants, { limb, pv });
-    g.add('boxb', { x: s * 0.14 * w, y: 0, z: 0.05, sx: 0.18 * w, sy: 0.14 * h, sz: 0.3, limb, px: pv[0], py: pv[1], pz: pv[2] }, boots);
+    seg(g, hip, knee, 0.105 * w, pants, { limb, pv, tex: CL });
+    seg(g, knee, ankle, 0.085 * w, pants, { limb, pv, tex: CL });
+    g.add('boxb', { x: s * 0.14 * w, y: 0, z: 0.05, sx: 0.18 * w, sy: 0.14 * h, sz: 0.3, limb, px: pv[0], py: pv[1], pz: pv[2], tex: TEX.leather }, boots);
   }
   const P = hunch ? hunchMatrix(hipY, hunch * 0.55) : undefined;
   // pelvis + torso
-  g.add('taperUp', { y: hipY - 0.12 * h, sx: 0.38 * w, sy: 0.22 * h, sz: 0.26 * w, parent: P }, pants);
-  g.add('taper', { y: hipY + 0.05 * h, sx: (0.5 + belly) * w, sy: (shY - hipY) * 1.02, sz: (0.3 + belly) * w, parent: P }, cloth, 0.05);
-  g.add('box', { y: hipY + 0.06 * h, sx: 0.4 * w, sy: 0.06, sz: 0.3 * w, parent: P }, 0x2a2218); // belt
+  g.add('taperUp', { y: hipY - 0.12 * h, sx: 0.38 * w, sy: 0.22 * h, sz: 0.26 * w, parent: P, tex: CL }, pants);
+  g.add('taper', { y: hipY + 0.05 * h, sx: (0.5 + belly) * w, sy: (shY - hipY) * 1.02, sz: (0.3 + belly) * w, parent: P, tex: CL }, cloth, 0.05);
+  g.add('box', { y: hipY + 0.06 * h, sx: 0.4 * w, sy: 0.06, sz: 0.3 * w, parent: P, tex: TEX.leather }, 0x2a2218); // belt
   // neck & head (nods)
   const hy = shY + 0.2 * h * headScale, hp = [0, shY, 0];
-  g.add('cyl8', { y: shY - 0.04, sx: 0.13, sy: 0.12, sz: 0.13, parent: P, limb: HEAD, px: 0, py: shY, pz: 0 }, skin);
-  g.add('sphere12', { y: hy, z: 0.02, sx: 0.29 * headScale, sy: 0.33 * headScale, sz: 0.31 * headScale, parent: P, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2] }, head);
-  g.add('box', { y: hy - 0.12 * headScale, z: 0.08 * headScale, sx: 0.18 * headScale, sy: 0.08, sz: 0.16 * headScale, parent: P, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2] }, head); // jaw
+  g.add('cyl8', { y: shY - 0.04, sx: 0.13, sy: 0.12, sz: 0.13, parent: P, limb: HEAD, px: 0, py: shY, pz: 0, tex: SK }, skin);
+  g.add('sphere12', { y: hy, z: 0.02, sx: 0.29 * headScale, sy: 0.33 * headScale, sz: 0.31 * headScale, parent: P, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2], tex: HD }, head);
+  g.add('box', { y: hy - 0.12 * headScale, z: 0.08 * headScale, sx: 0.18 * headScale, sy: 0.08, sz: 0.16 * headScale, parent: P, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2], tex: HD }, head); // jaw
   if (eyeCol) eyes(g, hy + 0.03 * headScale, 0.15 * headScale, 0.07 * headScale, 0.06 * headScale, eyeCol, P, HEAD, hp);
   // arms (tagged: swing from the shoulder, raise on attack)
   const arm = {};
   for (const s of [-1, 1]) {
     const limb = s < 0 ? ARM_L : ARM_R, sh = [s * 0.31 * w, shY - 0.05 * h, 0], pv = sh;
     const el = [s * 0.36 * w, shY - 0.33 * h * armLen, 0.06], wr = [s * 0.33 * w, shY - 0.6 * h * armLen, 0.14];
-    g.add('sphere', { x: sh[0], y: sh[1], z: 0, s: 0.2 * w, parent: P, limb, px: pv[0], py: pv[1], pz: pv[2] }, cloth); // shoulder
-    seg(g, sh, el, 0.075 * w, cloth, { limb, pv, parent: P });
-    seg(g, el, wr, 0.065 * w, skin, { limb, pv, parent: P });
-    g.add('sphere', { x: wr[0], y: wr[1] - 0.04, z: wr[2] + 0.02, s: 0.13 * w, parent: P, limb, px: pv[0], py: pv[1], pz: pv[2] }, skin);
+    g.add('sphere', { x: sh[0], y: sh[1], z: 0, s: 0.2 * w, parent: P, limb, px: pv[0], py: pv[1], pz: pv[2], tex: CL }, cloth); // shoulder
+    seg(g, sh, el, 0.075 * w, cloth, { limb, pv, parent: P, tex: CL });
+    seg(g, el, wr, 0.065 * w, skin, { limb, pv, parent: P, tex: SK });
+    g.add('sphere', { x: wr[0], y: wr[1] - 0.04, z: wr[2] + 0.02, s: 0.13 * w, parent: P, limb, px: pv[0], py: pv[1], pz: pv[2], tex: SK }, skin);
     arm[s] = { wr, limb, pv, P };
   }
   return { hipY, shY, hy, P, arm, hp };
@@ -72,28 +96,28 @@ function gunInHand(g, H, len, color = 0x2a2a2a) {
 // Quadruped body
 function quad(g, o) {
   const { L = 1, H = 0.6, R = 0.25, col = 0x7a5a4a, belly = col, legCol = 0x4a3a30, legR = 0.06, headR = 0.18, neck = 0.25, snout = 0.2, ears = true, tail = 0.5, tailCol = col, eyeCol = eyeRed, spine = 0 } = o;
-  const by = H + R * 0.2;
-  seg(g, [0, by, -L / 2], [0, by + 0.04, L / 2], R, col, { jitter: 0.04 }); // body (horizontal capsule)
-  g.add('blob', { y: by - R * 0.35, sx: R * 1.6, sy: R * 1.1, sz: L * 0.8 }, belly);
+  const by = H + R * 0.2, FU = TEX.fur;
+  seg(g, [0, by, -L / 2], [0, by + 0.04, L / 2], R, col, { jitter: 0.04, tex: FU }); // body (horizontal capsule)
+  g.add('blob', { y: by - R * 0.35, sx: R * 1.6, sy: R * 1.1, sz: L * 0.8, tex: FU }, belly);
   // head & neck (nods)
   const hz = L / 2 + neck * 0.7, hy = by + neck * 0.6, hp = [0, by, L / 2];
-  seg(g, [0, by + 0.05, L / 2 - 0.05], [0, hy, hz], R * 0.55, col, { limb: HEAD, pv: hp });
-  g.add('blob', { y: hy, z: hz, sx: headR * 2, sy: headR * 1.7, sz: headR * 2.2, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2] }, col);
-  g.add('cone8', { y: hy - 0.02, z: hz + headR * 0.6, sx: headR * 1.1, sy: snout + headR, sz: headR * 0.9, rx: Math.PI / 2, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2] }, belly);
-  if (ears) for (const s of [-1, 1]) g.add('cone4', { x: s * headR * 0.6, y: hy + headR * 0.6, z: hz - headR * 0.2, sx: headR * 0.5, sy: headR * 1.1, sz: headR * 0.3, rz: -s * 0.3, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2] }, col);
+  seg(g, [0, by + 0.05, L / 2 - 0.05], [0, hy, hz], R * 0.55, col, { limb: HEAD, pv: hp, tex: FU });
+  g.add('blob', { y: hy, z: hz, sx: headR * 2, sy: headR * 1.7, sz: headR * 2.2, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2], tex: FU }, col);
+  g.add('cone8', { y: hy - 0.02, z: hz + headR * 0.6, sx: headR * 1.1, sy: snout + headR, sz: headR * 0.9, rx: Math.PI / 2, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2], tex: TEX.skin }, belly);
+  if (ears) for (const s of [-1, 1]) g.add('cone4', { x: s * headR * 0.6, y: hy + headR * 0.6, z: hz - headR * 0.2, sx: headR * 0.5, sy: headR * 1.1, sz: headR * 0.3, rz: -s * 0.3, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2], tex: TEX.skin }, col);
   eyes(g, hy + headR * 0.25, hz + headR * 0.75, headR * 0.45, headR * 0.35, eyeCol, undefined, HEAD, hp);
   // spine ridge
   for (let i = 0; i < spine; i++) g.add('cone4', { y: by + R * 0.8, z: -L / 2 + (i + 0.5) * (L / spine), sx: 0.08, sy: 0.22, sz: 0.08, rx: -0.4 }, 0xd8d0b8);
   // legs: front-left & back-right share a phase
   for (const [sx, sz, limb] of [[-1, 1, LEG_L], [1, 1, LEG_R], [-1, -1, LEG_R], [1, -1, LEG_L]]) {
     const top = [sx * R * 0.7, by - R * 0.3, sz * L * 0.38], knee = [sx * R * 0.75, H * 0.45, sz * L * 0.38 + (sz > 0 ? 0.04 : -0.08)], foot = [sx * R * 0.72, 0.04, sz * L * 0.38];
-    seg(g, top, knee, legR * 1.3, col, { limb, pv: top });
-    seg(g, knee, foot, legR, legCol, { limb, pv: top });
+    seg(g, top, knee, legR * 1.3, col, { limb, pv: top, tex: FU });
+    seg(g, knee, foot, legR, legCol, { limb, pv: top, tex: FU });
   }
   // tail sways
   if (tail) {
     const t0 = [0, by + 0.05, -L / 2 - R * 0.6];
-    seg(g, t0, [0, by + 0.15, -L / 2 - R * 0.6 - tail], R * 0.2, tailCol, { limb: SWAY, pv: t0 });
+    seg(g, t0, [0, by + 0.15, -L / 2 - R * 0.6 - tail], R * 0.2, tailCol, { limb: SWAY, pv: t0, tex: tailCol === col ? FU : TEX.skin });
   }
   return { by, hy, hz, hp };
 }
@@ -101,15 +125,16 @@ function quad(g, o) {
 // Insect with 6 legs
 function insect(g, o) {
   const { L = 1, H = 0.35, col = 0x4a2a1a, legCol = 0x2a1a10, head = 0x3a2010, eyeCol = eyeRed } = o;
-  g.add('ico2', { y: H, z: -L * 0.15, sx: L * 0.7, sy: H * 0.9, sz: L * 1.0 }, col);
-  g.add('ico1', { y: H, z: L * 0.38, sx: L * 0.42, sy: H * 0.7, sz: L * 0.35 }, head);
+  const CH = TEX.chitin;
+  g.add('ico2', { y: H, z: -L * 0.15, sx: L * 0.7, sy: H * 0.9, sz: L * 1.0, tex: CH }, col);
+  g.add('ico1', { y: H, z: L * 0.38, sx: L * 0.42, sy: H * 0.7, sz: L * 0.35, tex: CH }, head);
   eyes(g, H + 0.05, L * 0.52, L * 0.12, 0.07, eyeCol);
   for (const s of [-1, 1]) {
     seg(g, [s * 0.06, H + 0.05, L * 0.5], [s * 0.3, H + 0.3, L * 1.05], 0.015, legCol, { limb: HEAD, pv: [0, H, L * 0.4] }); // antennae
     [-1, 0, 1].forEach((i, k) => {
       const limb = (k + (s > 0 ? 1 : 0)) % 2 ? LEG_L : LEG_R, top = [s * L * 0.25, H, i * L * 0.28];
       const knee = [s * L * 0.62, H + 0.15, i * L * 0.32], foot = [s * L * 0.82, 0.02, i * L * 0.4];
-      seg(g, top, knee, 0.035, legCol, { limb, pv: top }); seg(g, knee, foot, 0.028, legCol, { limb, pv: top });
+      seg(g, top, knee, 0.035, legCol, { limb, pv: top, tex: CH }); seg(g, knee, foot, 0.028, legCol, { limb, pv: top, tex: CH });
     });
   }
 }
@@ -327,7 +352,7 @@ export const ENEMY_MODELS = {
 };
 
 export function buildEnemyGeometry(model, pal = {}) {
-  const g = new GeoBuilder({ anim: true, aoBase: 0, aoH: 1.0, aoMin: 0.6 });
+  const g = new GeoBuilder({ anim: true, aoBase: 0, aoH: 1.0, aoMin: 0.6, tex: true, texOf: creatureTex, texDefault: TEX.skin });
   ENEMY_MODELS[model](g, pal);
   return g.build();
 }
@@ -336,7 +361,13 @@ export function buildEnemyGeometry(model, pal = {}) {
 export function buildPlayer() {
   const root = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const mk = (fn) => { const g = new GeoBuilder({ aoBase: 0, aoH: 1.1, aoMin: 0.65 }); fn(g); const m = new THREE.Mesh(g.build(), mat); m.castShadow = true; return m; };
+  mat.onBeforeCompile = patchSurface;
+  // surface layers of the outfit by colour: fabric (pants, duster, pack, hood), leather (boots,
+  // belt, straps, gloves, mask), metal (buckle, shells, canteen, lens rims, filter)
+  const LEATHER = new Set([0x2a221c, 0x221a14, 0x141010, 0x2a2218, 0x3a2a20, 0x3a2e24, 0x2a2a2a, 0x3a3226]);
+  const GEAR = new Set([0x9a8a5a, 0xb08a30, 0x5a6a4a, 0x6a6a6a, 0x3a3a3a, 0x8a8a6a]);
+  const playerTex = (hex) => (LEATHER.has(hex) ? TEX.leather : GEAR.has(hex) ? TEX.gear : TEX.cloth);
+  const mk = (fn) => { const g = new GeoBuilder({ aoBase: 0, aoH: 1.1, aoMin: 0.65, tex: true, texOf: playerTex }); fn(g); const m = new THREE.Mesh(g.build(), mat); m.castShadow = true; return m; };
   const body = new THREE.Group(); root.add(body);
   const legL = new THREE.Group(), legR = new THREE.Group();
   legL.position.set(-0.14, 0.82, 0); legR.position.set(0.14, 0.82, 0);
@@ -396,7 +427,7 @@ export function buildPlayer() {
 
 // --- Weapon models ---
 export function buildWeaponMesh(w, mat) {
-  const g = new GeoBuilder(), m = w.model || {};
+  const g = new GeoBuilder({ tex: true, texOf: weaponTex, texDefault: TEX.gear }), m = w.model || {};
   const c = m.color ?? 0x2a2a2a, c2 = m.color2 ?? 0x5a4030, L = m.len ?? 0.6;
   const barrel = (z, len, r = 0.035, col = 0x1a1a1a) => g.add('cyl8', { z, sx: r * 2, sy: len, sz: r * 2, rx: Math.PI / 2 }, col);
   switch (m.kind) {
