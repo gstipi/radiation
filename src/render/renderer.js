@@ -32,7 +32,7 @@ export class Renderer {
     this.scene.background = this.bg;
     this.scene.fog = new THREE.Fog(this.bg.getHex(), CAM_DIST - 8, CAM_DIST + 40);
 
-    this.zoom = settings.zoom || 1;
+    this.zoom = this.zoomTarget = settings.zoom || 1;
     this.camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 1, 220);
     this.target = new THREE.Vector3();
     this.shake = 0;
@@ -61,7 +61,14 @@ export class Renderer {
     const w = window.innerWidth, h = window.innerHeight;
     this.r.setSize(w, h);
     this.w = w; this.h = h;
-    const aspect = w / h;
+    this.updateFrustum();
+    const far = Math.max(this.camera.top, this.camera.right);
+    this.scene.fog.near = CAM_DIST - 4; this.scene.fog.far = CAM_DIST + far * 2.4;
+  }
+
+  // camera frustum for the current zoom (cheap; safe to call every frame during zoom transitions)
+  updateFrustum() {
+    const aspect = this.w / this.h;
     // world units visible along the shorter screen axis
     const half = 10 / this.zoom * (aspect < 1 ? 1 : 1.05);
     if (aspect < 1) { this.camera.left = -half; this.camera.right = half; this.camera.top = half / aspect; this.camera.bottom = -half / aspect; }
@@ -71,11 +78,11 @@ export class Renderer {
     if (this.camera.top > maxLong) { this.camera.top = maxLong; this.camera.bottom = -maxLong; }
     if (this.camera.right > maxLong * 1.2) { this.camera.right = maxLong * 1.2; this.camera.left = -maxLong * 1.2; }
     this.camera.updateProjectionMatrix();
-    const far = Math.max(this.camera.top, this.camera.right);
-    this.scene.fog.near = CAM_DIST - 4; this.scene.fog.far = CAM_DIST + far * 2.4;
   }
 
-  setZoom(z) { this.zoom = z; this.resize(); }
+  // instant zoom (settings, run start) vs. eased zoom (entering/leaving vehicles)
+  setZoom(z) { this.zoom = this.zoomTarget = z; this.resize(); }
+  easeZoom(z) { this.zoomTarget = z; }
 
   setAtmosphere(fogHex, skyHex, groundHex, sunHex, sunI, hemiI = 1.4, fogMul = 1) {
     this.bg.setHex(fogHex); this.scene.fog.color.setHex(fogHex);
@@ -96,6 +103,7 @@ export class Renderer {
   }
 
   follow(x, y, z, dt) {
+    if (Math.abs(this.zoomTarget - this.zoom) > 0.0005) { this.zoom += (this.zoomTarget - this.zoom) * (1 - Math.exp(-dt * 5)); this.updateFrustum(); }
     const k = 1 - Math.exp(-dt * 8);
     this.target.x += (x - this.target.x) * k; this.target.y += (y - this.target.y) * k; this.target.z += (z - this.target.z) * k;
     let sx = 0, sz = 0;

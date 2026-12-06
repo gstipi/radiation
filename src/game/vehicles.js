@@ -41,7 +41,7 @@ export class Vehicles {
     this.pools = { buggy: new InstPool(game.renderer.scene, buggyGeo(), mat, 4, { shadow: true }), bike: new InstPool(game.renderer.scene, bikeGeo(), mat, 4, { shadow: true }) };
     this.cache = new Map(); this.state = {};
   }
-  reset() { this.cache.clear(); this.state = {}; if (this.g.vehicle) this.g.vehicle = null; }
+  reset() { this.cache.clear(); this.state = {}; if (this.g.vehicle) this.g.vehicle = null; this.g.renderer.setZoom(this.g.settings.zoom || 1); }
   save() { if (this.g.vehicle) { this.state[this.g.vehicle.id] = this.snap(this.g.vehicle); } return { state: this.state }; }
   load(d) { if (d) this.state = d.state || {}; }
   snap(v) { return { x: v.x, z: v.z, yaw: v.yaw, hp: v.hp, fuel: v.fuel, dead: v.dead }; }
@@ -82,7 +82,7 @@ export class Vehicles {
     const g = this.g;
     g.vehicle = V; V.driving = true; V.speed = 0;
     g.player.rig.root.visible = false;
-    g.renderer.setZoom((g.settings.zoom || 1) * 0.82);
+    g.renderer.easeZoom((g.settings.zoom || 1) * 0.82);
     g.audio.play('heavy');
     g.hud.toast(`Driving ${V.def.name}. Dash = boost. Ramming hurts. Refuels from your fuel ammo.`, '#e0c060', 4);
   }
@@ -92,7 +92,7 @@ export class Vehicles {
     V.driving = false; g.vehicle = null; this.state[V.id] = this.snap(V);
     const a = V.yaw + Math.PI / 2, sp = g.world.findFree(V.x + Math.sin(a) * 2, V.z + Math.cos(a) * 2, 0.5, 12, 2) || { x: V.x + Math.sin(a) * 2, z: V.z + Math.cos(a) * 2 };
     P.x = sp.x; P.z = sp.z; P.rig.root.visible = true;
-    g.renderer.setZoom(g.settings.zoom || 1);
+    g.renderer.easeZoom(g.settings.zoom || 1);
   }
 
   damageVehicle(V, d) {
