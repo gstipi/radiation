@@ -64,6 +64,7 @@ export class HUD {
     $('.toasts', this.el).appendChild(t);
     setTimeout(() => t.classList.add('out'), dur * 1000); setTimeout(() => t.remove(), dur * 1000 + 600);
     const all = $('.toasts', this.el).children; if (all.length > 4) all[0].remove();
+    return t;
   }
 
   update(dt) {

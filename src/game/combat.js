@@ -181,7 +181,7 @@ export class Combat {
       if (kb > 0) { const dx = e.x - o.sx, dz = e.z - o.sz, l = Math.hypot(dx, dz) || 1; e.kx += (dx / l) * kb * 4; e.kz += (dz / l) * kb * 4; }
     }
     g.overlay.number(e.x, e.y + 1.6 * (e.scale || 1) + (e.def.flying || 0), e.z, dmg, crit, o.kind);
-    if (!o.dot && !o.quiet) g.audio.play(crit ? 'crit' : 'hit', { metal: e.def.metal });
+    if (!o.dot && !o.quiet) g.audio.play(crit ? 'crit' : 'hit', { metal: e.def.metal, at: e });
     // lifesteal
     const ls = (w?.lifesteal || 0) + (w ? 0 : 0) + (w ? 0 : S.lifesteal * 0);
     const lsTot = ls + (o.melee ? S.lifesteal : S.lifesteal * 0.5);
@@ -209,7 +209,7 @@ export class Combat {
     const g = this.g, y = g.world.gen.height(x, z);
     if (!opts.small) { g.fx.explosion(x, y, z, radius, opts.color ?? 0xff8030); g.renderer.addShake(Math.min(0.8, radius * 0.15)); }
     else g.fx.flash(x, y + 0.6, z, radius * 1.6, opts.color ?? 0xff9040, 0.18);
-    if (!opts.quiet) g.audio.play('boom', { size: Math.min(1.4, radius / 3) });
+    if (!opts.quiet) g.audio.play('boom', { size: Math.min(1.4, radius / 3), at: { x, z } });
     if (owner === 'p') {
       for (const e of g.enemies.hash.query(x, z, radius + 2, [])) {
         if (!e.alive || e.hidden) continue;

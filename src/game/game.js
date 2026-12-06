@@ -28,6 +28,7 @@ import { Camps } from '../world/camps.js';
 import { Bunkers } from '../world/dungeon.js';
 import { Vehicles } from './vehicles.js';
 import { Music } from '../audio/music.js';
+import { Ambience } from '../audio/ambience.js';
 import { Overlay } from '../ui/overlay.js';
 import { Screens } from '../ui/screens.js';
 
@@ -63,7 +64,8 @@ export class Game {
     this.vehicles = this.addSystem(new Vehicles(this));
     this.isSafeAt = (x, z) => this.camps.isSafeAt(x, z);
     this.music = new Music(this.audio);
-    this.audio.onReady = () => this.music.start();
+    this.ambience = new Ambience(this.audio);
+    this.audio.onReady = () => { this.music.start(); this.ambience.start(); };
     this.fpsEl = document.createElement('div'); this.fpsEl.className = 'fps'; root.appendChild(this.fpsEl);
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.persist(); if (this.state === 'play') this.pause(); } });
     window.addEventListener('pagehide', () => this.persist());
@@ -343,8 +345,12 @@ export class Game {
     const P = this.player;
     let n = 0;
     for (const e of this.enemies.hash.query(P.x, P.z, 18, [])) if (e.alive && e.aggro) n += e.elite ? 3 : 1;
-    this.music.setBiome(this.inDungeon ? 'bunker' : this.gen.biome(P.x, P.z));
-    this.music.setState({ intensity: P.dead ? 0 : Math.min(1.2, n / 7), boss: !!this.activeBoss && !P.dead, night: this.env.nightAmt, weather: this.env.wAmt });
+    const biome = this.inDungeon ? 'bunker' : this.gen.biome(P.x, P.z), intensity = P.dead ? 0 : Math.min(1.2, n / 7), boss = !!this.activeBoss && !P.dead;
+    this.music.setBiome(biome);
+    this.music.setState({ intensity, boss, night: this.env.nightAmt, weather: this.env.wAmt });
+    this.ambience.setBiome(biome);
+    this.ambience.setState({ intensity, boss, night: this.env.nightAmt, weather: this.env.wAmt, hp: P.hp / Math.max(1, P.maxHp), dead: P.dead });
+    this.audio.listener.x = P.x; this.audio.listener.z = P.z;
   }
 
   levelUp() {

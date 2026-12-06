@@ -94,25 +94,25 @@ export class Bosses {
   startAttack(e, a, face, d) {
     const g = this.g, P = g.player, p = a.p;
     switch (a.type) {
-      case 'slam': a.dur = p.windup; g.fx.ring(e.x, e.y + 0.1, e.z, p.r + e.r, 0xff3020, p.windup, { fill: true, follow: e }); g.audio.play('windup'); break;
-      case 'charge': a.dur = p.windup; a.yaw = face; g.fx.beam(e.x, e.y + 0.2, e.z, e.x + Math.sin(face) * 14, e.y + 0.2, e.z + Math.cos(face) * 14, 0xff3020, e.r * 1.4, p.windup); g.audio.play('windup'); a.left = p.chain || 1; break;
+      case 'slam': a.dur = p.windup; g.fx.ring(e.x, e.y + 0.1, e.z, p.r + e.r, 0xff3020, p.windup, { fill: true, follow: e }); g.audio.play('windup', { at: e }); break;
+      case 'charge': a.dur = p.windup; a.yaw = face; g.fx.beam(e.x, e.y + 0.2, e.z, e.x + Math.sin(face) * 14, e.y + 0.2, e.z + Math.cos(face) * 14, 0xff3020, e.r * 1.4, p.windup); g.audio.play('windup', { at: e }); a.left = p.chain || 1; break;
       case 'mortar': case 'boulder': case 'acid': {
         a.dur = p.windup; a.spots = [];
         for (let i = 0; i < p.n; i++) {
           const sx = i === 0 ? P.x + P.vx * 0.5 : P.x + R.float(-6, 6), sz = i === 0 ? P.z + P.vz * 0.5 : P.z + R.float(-6, 6);
           a.spots.push([sx, sz]); g.fx.ring(sx, g.world.gen.height(sx, sz) + 0.1, sz, p.r, a.type === 'acid' ? 0x9aff40 : 0xff3020, p.windup, { fill: true });
         }
-        if (a.type === 'boulder') g.audio.play('growl');
+        if (a.type === 'boulder') g.audio.play('growl', { at: e });
         break;
       }
       case 'radial': a.dur = (p.waves || 1) * (p.gap || 0.4); a.next = 0; a.off = R.float(0, 6.28); break;
-      case 'volley': a.dur = (p.burst || 1) * (p.gap || 0.15) + 0.4; a.next = 0.4; g.audio.play('windup'); break;
-      case 'spray': a.dur = p.dur; a.next = 0.5; a.base = face; g.audio.play('windup'); break;
+      case 'volley': a.dur = (p.burst || 1) * (p.gap || 0.15) + 0.4; a.next = 0.4; g.audio.play('windup', { at: e }); break;
+      case 'spray': a.dur = p.dur; a.next = 0.5; a.base = face; g.audio.play('windup', { at: e }); break;
       case 'spiral': a.dur = p.dur; a.next = 0; a.ang = R.float(0, 6.28); break;
       case 'summon': a.dur = 0.8; g.fx.ring(e.x, e.y + 0.1, e.z, e.r + 3, 0xffa040, 0.8, { grow: true }); break;
-      case 'sweep': a.dur = 0.9 + p.dur; a.ang = face - p.arc / 2; a.spin = p.arc / p.dur * (R.next() < 0.5 ? 1 : -1); if (a.spin < 0) a.ang = face + p.arc / 2; a.hitT = 0; g.audio.play('windup'); break;
-      case 'pulse': a.dur = p.maxR / p.speed + (p.double ? 0.8 : 0) + 0.6; a.rings = []; g.audio.play('windup'); g.fx.flash(e.x, e.y + 2, e.z, 6, 0x9aff40, 0.6); break;
-      case 'leap': a.dur = p.windup + 0.6; a.tx = P.x; a.tz = P.z; g.fx.ring(P.x, P.y + 0.1, P.z, p.r, 0xff3020, p.windup + 0.6, { fill: true }); a.x0 = e.x; a.z0 = e.z; g.audio.play('windup'); break;
+      case 'sweep': a.dur = 0.9 + p.dur; a.ang = face - p.arc / 2; a.spin = p.arc / p.dur * (R.next() < 0.5 ? 1 : -1); if (a.spin < 0) a.ang = face + p.arc / 2; a.hitT = 0; g.audio.play('windup', { at: e }); break;
+      case 'pulse': a.dur = p.maxR / p.speed + (p.double ? 0.8 : 0) + 0.6; a.rings = []; g.audio.play('windup', { at: e }); g.fx.flash(e.x, e.y + 2, e.z, 6, 0x9aff40, 0.6); break;
+      case 'leap': a.dur = p.windup + 0.6; a.tx = P.x; a.tz = P.z; g.fx.ring(P.x, P.y + 0.1, P.z, p.r, 0xff3020, p.windup + 0.6, { fill: true }); a.x0 = e.x; a.z0 = e.z; g.audio.play('windup', { at: e }); break;
       case 'burrow': a.dur = 1.2 + p.windup + 0.4; a.phase = 0; e.hidden = true; g.fx.burst(e.x, e.y + 0.5, e.z, 20, 0x8a8a8a, { speed: 6, life: 0.8, size: 0.4 }); break;
     }
   }
@@ -125,7 +125,7 @@ export class Bosses {
       case 'slam':
         if (a.t >= a.dur) {
           const r = p.r + e.r;
-          g.fx.explosion(e.x, e.y, e.z, r * 0.7, 0xc0a070); g.audio.play('boom', { size: 1.2 }); g.renderer.addShake(0.7);
+          g.fx.explosion(e.x, e.y, e.z, r * 0.7, 0xc0a070); g.audio.play('boom', { size: 1.2, at: e }); g.renderer.addShake(0.7);
           if (d < r + P.r) { P.hurt(e.dmg * 1.4, e.x, e.z); P.knock((P.x - e.x) / d * 12, (P.z - e.z) / d * 12); }
           if (p.pulse) this.hazards.push({ kind: 'ring', x: e.x, z: e.z, r: r, speed: 8, maxR: r + 10, dmg: e.dmg * 0.8, hit: false, color: 0xc0a070, obj: g.fx.ring(e.x, e.y + 0.15, e.z, r, 0xffa060, 99) });
           done();
@@ -133,7 +133,7 @@ export class Bosses {
         break;
       case 'charge':
         if (a.t < a.dur) { e.yaw = turn(e.yaw, face, dt * 2); a.yaw = e.yaw; break; }
-        if (!a.charging) { a.charging = true; a.ct = 0; a.hit = false; g.audio.play('growl'); }
+        if (!a.charging) { a.charging = true; a.ct = 0; a.hit = false; g.audio.play('growl', { at: e }); }
         a.ct += dt;
         e.x += Math.sin(a.yaw) * p.speed * dt; e.z += Math.cos(a.yaw) * p.speed * dt;
         if (R.next() < 0.6) g.fx.particle(e.x, e.y + 0.2, e.z, R.float(-2, 2), 2, R.float(-2, 2), 0.7, 0.5, 0x8a7a60, { g: -0.5, drag: 2, smoke: true });
@@ -158,7 +158,7 @@ export class Bosses {
         if (a.next <= 0 && a.n < (p.waves || 1)) {
           a.next = p.gap || 0.4; a.n++;
           for (let i = 0; i < p.n; i++) this.shoot(e, a.off + (i / p.n) * 6.283 + a.n * 0.2, p.speed, p.size, p.color, e.dmg * 0.7);
-          g.audio.play('enemyShot');
+          g.audio.play('enemyShot', { at: e });
         }
         if (a.t >= a.dur + 0.2) done();
         break;
@@ -167,7 +167,7 @@ export class Bosses {
         if (a.next <= 0 && a.n < (p.burst || 1)) {
           a.next = p.gap || 0.15; a.n++;
           for (let i = 0; i < p.n; i++) this.shoot(e, face + (p.n > 1 ? (i / (p.n - 1) - 0.5) * p.spread : 0), p.speed, p.size, p.color, e.dmg * 0.6);
-          g.audio.play('enemyShot');
+          g.audio.play('enemyShot', { at: e });
         }
         if (a.t >= a.dur) done();
         break;
@@ -179,7 +179,7 @@ export class Bosses {
       case 'spiral':
         a.next -= dt; a.ang += p.spin * dt;
         while (a.next <= 0) { a.next += 1 / p.rate; for (let i = 0; i < p.arms; i++) this.shoot(e, a.ang + (i / p.arms) * 6.283, p.speed, 0.32, p.color, e.dmg * 0.55); }
-        if (R.next() < dt * 6) g.audio.play('enemyShot');
+        if (R.next() < dt * 6) g.audio.play('enemyShot', { at: e });
         if (a.t >= a.dur) done();
         break;
       case 'summon':
@@ -206,7 +206,7 @@ export class Bosses {
         if (a.rings.length === 0 || (p.double && a.rings.length === 1 && a.t > 0.8)) {
           a.rings.push(1);
           this.hazards.push({ kind: 'ring', x: e.x, z: e.z, r: e.r, speed: p.speed, maxR: p.maxR, dmg: e.dmg * 0.9, hit: false, color: 0x9aff40, rad: 30, obj: g.fx.ring(e.x, e.y + 0.15, e.z, e.r, 0x9aff40, 99) });
-          g.audio.play('boom', { size: 0.6 });
+          g.audio.play('boom', { size: 0.6, at: e });
         }
         if (a.t >= a.dur) done();
         break;
@@ -214,7 +214,7 @@ export class Bosses {
         if (a.t < p.windup) { e.yaw = turn(e.yaw, Math.atan2(a.tx - e.x, a.tz - e.z), dt * 6); break; }
         const k = Math.min(1, (a.t - p.windup) / 0.6);
         e.x = a.x0 + (a.tx - a.x0) * k; e.z = a.z0 + (a.tz - a.z0) * k; e.jumpY = Math.sin(k * Math.PI) * 4;
-        if (k >= 1) { e.jumpY = 0; g.fx.explosion(e.x, e.y, e.z, p.r * 0.6, 0xa09070); g.audio.play('boom'); if (Math.hypot(P.x - e.x, P.z - e.z) < p.r + P.r) P.hurt(e.dmg * 1.3, e.x, e.z); done(); }
+        if (k >= 1) { e.jumpY = 0; g.fx.explosion(e.x, e.y, e.z, p.r * 0.6, 0xa09070); g.audio.play('boom', { at: e }); if (Math.hypot(P.x - e.x, P.z - e.z) < p.r + P.r) P.hurt(e.dmg * 1.3, e.x, e.z); done(); }
         break;
       }
       case 'burrow':
@@ -224,7 +224,7 @@ export class Bosses {
         } else if (!a.marked) { a.marked = true; a.ex = P.x; a.ez = P.z; g.fx.ring(a.ex, P.y + 0.1, a.ez, p.r, 0xff3020, p.windup, { fill: true }); }
         if (a.marked && a.t >= 1.2 + p.windup) {
           e.x = a.ex; e.z = a.ez; e.hidden = false;
-          g.fx.explosion(e.x, e.y, e.z, p.r * 0.6, 0xc0d8f0); g.audio.play('boom', { size: 1.2 }); g.renderer.addShake(0.7);
+          g.fx.explosion(e.x, e.y, e.z, p.r * 0.6, 0xc0d8f0); g.audio.play('boom', { size: 1.2, at: e }); g.renderer.addShake(0.7);
           if (Math.hypot(P.x - e.x, P.z - e.z) < p.r + P.r) P.hurt(e.dmg * 1.4, e.x, e.z);
           if (p.shards) for (let i = 0; i < p.shards; i++) this.shoot(e, (i / p.shards) * 6.283, 10, 0.35, 0xa8e0ff, e.dmg * 0.5, 0.8);
           done();

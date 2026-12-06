@@ -12,6 +12,9 @@ const isMeleeItem = (it) => WEAPONS[it.base].family === 'melee';
 const handsOf = (it) => WEAPONS[it.base].hands;
 const KIND_ICON = { weapon: '⌐', armor: '▣', helmet: '◓', trinket: '✦' };
 
+// auto-scrap levels: highest rarity index that may be scrapped automatically (epic/legendary never)
+export const AUTO_SCRAP = [['off', 'Off', -1], ['common', 'Commons', 0], ['uncommon', '≤ Uncommon', 1], ['rare', '≤ Rare', 2]];
+
 export const RECIPES = [
   { id: 'med', name: 'Medkit', cost: 14, give: (P) => P.meds++, ok: (P) => P.meds < MAX_MEDS },
   { id: 'antirad', name: 'Rad-X', cost: 12, give: (P) => P.antirad++, ok: (P) => P.antirad < MAX_ANTIRAD },
@@ -58,10 +61,27 @@ export class Inventory {
     return true;
   }
 
+  // would this item improve on anything it can be equipped in?
+  isUpgrade(it) {
+    return this.slotsFor(it).some((s) => { if (this.lockedBy(s)) return false; const cur = this.slotItem(s); return !cur || itemPower(it) > itemPower(cur); });
+  }
+  scrapLimit() { const lv = AUTO_SCRAP.find((a) => a[0] === this.g.settings.autoScrap); return lv ? lv[2] : -1; }
+  isJunk(it, limit = this.scrapLimit()) { return it.rarity <= limit && it.rarity <= 2 && !it.legendary && !this.isUpgrade(it); }
+  scrapItem(it) {
+    const g = this.g, v = scrapValue(it);
+    g.player.scrap += v;
+    // one updating toast for a burst of scrapping
+    const now = performance.now(), A = this._agg;
+    if (A && now - A.t < 2500 && A.el.isConnected) { A.n++; A.v += v; A.t = now; A.el.textContent = `Auto-scrapped ${A.n} items (+${A.v}⚙)`; }
+    else this._agg = { n: 1, v, t: now, el: g.hud.toast(`Auto-scrapped ${it.name} (+${v}⚙)`, '#a09880', 2.5) };
+    g.audio.play('pickup');
+  }
+
   pickup(it) {
     const g = this.g, P = g.player;
     // auto-equip into an empty slot
     for (const s of this.slotsFor(it)) if (!this.slotItem(s) && !this.lockedBy(s)) { this.setSlot(s, it); this.announce(it, 'Equipped'); return true; }
+    if (this.isJunk(it)) { this.scrapItem(it); return true; }
     if (P.backpack.length >= P.backpackMax) {
       if (!this._fullWarn || performance.now() - this._fullWarn > 3000) { g.hud.toast('Backpack full — scrap something', '#ff8060'); this._fullWarn = performance.now(); }
       return false;
@@ -103,7 +123,10 @@ export class Inventory {
     let h = `<div class="inv"><div class="invhead"><div class="ttl">Inventory <span>Lv ${P.level}</span></div><div class="res">⚙ ${P.scrap} <em>scrap</em> · ¢ ${P.caps} <em>caps</em></div><button class="btn close" data-act="close" aria-label="Close">✕</button></div>`;
     h += `<div class="invbody"><div class="invleft">`;
     h += `<div class="sect">Equipped</div><div class="grid equip">${slots.map((s) => this.itemTile(this.slotItem(s), s, this.slotItem(s) ? null : SLOT_NAMES[s])).join('')}</div>`;
+    const lim = this.scrapLimit(), junk = lim >= 0 ? P.backpack.filter((b) => this.isJunk(b, lim)).length : 0;
+    const lvl = AUTO_SCRAP.find((a) => a[0] === this.g.settings.autoScrap) || AUTO_SCRAP[0];
     h += `<div class="sect">Backpack <span>${P.backpack.length} / ${P.backpackMax}</span></div>`;
+    h += `<div class="scraprow"><button class="btn small" data-act="autoscrap">Auto-scrap: <b>${lvl[1]}</b></button><button class="btn small" data-act="scrapjunk" ${junk ? '' : 'disabled'}>Scrap junk${junk ? ` (${junk})` : ''}</button></div>`;
     h += `<div class="grid">${Array.from({ length: P.backpackMax }, (_, i) => this.itemTile(P.backpack[i], 'b' + i)).join('')}</div>`;
     h += `</div><div class="detail">${this.sel ? this.detail(this.sel) : this.summary()}</div></div></div>`;
     return h;
@@ -181,6 +204,8 @@ export class Inventory {
         case 'equip': { if (this.equip(b.dataset.slot, it, idx)) this.sel = null; break; }
         case 'unequip': { if (P.backpack.length >= P.backpackMax) { g.hud.toast('Backpack full', '#ff8060'); break; } if (isWeaponSlot(id) && P.weapons.filter(Boolean).length <= 1) { g.hud.toast('Keep at least one weapon', '#ff8060'); break; } P.backpack.push(it); this.setSlot(id, null); this.sel = null; break; }
         case 'scrap': { if (!fromBp && isWeaponSlot(id) && P.weapons.filter(Boolean).length <= 1) { g.hud.toast('Keep at least one weapon', '#ff8060'); break; } P.scrap += scrapValue(it); if (fromBp) P.backpack.splice(idx, 1); else this.setSlot(id, null); this.sel = null; break; }
+        case 'autoscrap': { const i = AUTO_SCRAP.findIndex((a) => a[0] === g.settings.autoScrap); g.settings.autoScrap = AUTO_SCRAP[(i + 1) % AUTO_SCRAP.length][0]; g.saveSettings(); break; }
+        case 'scrapjunk': { const lim = this.scrapLimit(); let n = 0, v = 0; for (let k = P.backpack.length - 1; k >= 0; k--) if (this.isJunk(P.backpack[k], lim)) { v += scrapValue(P.backpack[k]); P.backpack.splice(k, 1); n++; } P.scrap += v; if (n) g.hud.toast(`Scrapped ${n} items (+${v}⚙)`, '#a09880'); this.sel = null; break; }
         case 'drop': { P.backpack.splice(idx, 1); g.pickups.add('item', P.x + 1.2, P.z + 1.2, 1, { item: it, t: -2 }); this.sel = null; break; }
         case 'antirad': P.useAntirad(); break;
         case 'medkit': P.useMedkit(); break;

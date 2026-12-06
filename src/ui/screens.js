@@ -94,6 +94,7 @@ export class Screens {
         <label>Sound effects <input type="range" min="0" max="1" step="0.05" data-s="sfxVol" value="${s.sfxVol}"></label>
         <label>Music <input type="range" min="0" max="1" step="0.05" data-s="musicVol" value="${s.musicVol}"></label>
         <label>Zoom <input type="range" min="0.7" max="1.4" step="0.05" data-s="zoom" value="${s.zoom}"></label>
+        <label>Auto-scrap junk <select data-s="autoScrap">${[['off', 'Off'], ['common', 'Commons'], ['uncommon', 'Up to uncommon'], ['rare', 'Up to rare']].map(([v, n]) => `<option value="${v}" ${s.autoScrap === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
         <label>Graphics <select data-s="quality">${['auto', 'low', 'medium', 'high'].map((q) => `<option ${s.quality === q ? 'selected' : ''}>${q}</option>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" data-s="dmgNumbers" ${s.dmgNumbers ? 'checked' : ''}> Damage numbers</label>
         <label class="chk"><input type="checkbox" data-s="shake" ${s.shake ? 'checked' : ''}> Screen shake</label>

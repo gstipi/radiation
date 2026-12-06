@@ -22,7 +22,7 @@ npm run preview   # serve dist/ on port 4173
 - `src/world/`: deterministic world gen (`worldgen.js`), chunk streaming and collision (`world.js`), props, POIs/lairs, camps, bunkers (`dungeon.js` swaps in a `DungeonWorld`).
 - `src/game/`: player, enemies plus `enemyTypes.js` (roster, scaling, difficulty), combat, bosses, weapons, loot, perks, pickups, spawner, vehicles, environment (day/night, weather).
 - `src/render/`: renderer and iso camera, `geo.js` (GeoBuilder for merged low-poly geometry), `instancer.js` (InstPool), models, fx.
-- `src/ui/`: HUD, canvas overlay, screens. `src/audio/`: SFX synth and generative music.
+- `src/ui/`: HUD, canvas overlay, screens. `src/audio/`: `sfx.js` (layered procedural SFX, positional via `play(name, { at: {x, z} })`), `ambience.js` (wind/gust beds, distant events, combat tension drone, heartbeat), `music.js` (generative score).
 
 ## Conventions
 - Everything procedural derives from the run seed (`core/rng.js`). Cosmetic randomness uses the unseeded `fx` RNG.
@@ -30,6 +30,7 @@ npm run preview   # serve dist/ on port 4173
 - Creature models tag parts with limb codes (`limb`, pivot `px/py/pz`); `applyLimbAnimation` animates them in the vertex shader from the per-instance `iAnim` (walk phase, move amount, attack). `GeoBuilder` also bakes ground AO (`aoBase`) and organic displacement (`warp`).
 - Effects go through `FX`: `burst/particle` (`glow`, `smoke`, `stain` options), `decal` (atlas variants 0–2 splatter, 3 scorch; `grow`), `glow()` for one-frame halos, `flash`, `ring`, `beam`.
 - Player weapons: `weapons[R1, R2, M1, M2]` (ranged main/off hand, melee main/off hand). `WEAPONS[id].hands` is 1 or 2; a two-handed main weapon locks its set's off hand (`Inventory.equip` enforces it and moves displaced items to the backpack). `Player.updateMode` switches sets automatically (range, hysteresis, `meleeWorthIt` damage check); `tryShoot`/`tryMelee` alternate hands with per-hand cooldowns. Saves from the old 2-slot format migrate in `Game.continueRun`.
+- Auto-scrap: `settings.autoScrap` (off/common/uncommon/rare); `Inventory.isJunk` = at or below that rarity and not an upgrade for any slot it fits (`isUpgrade`). Epic/legendary are never auto-scrapped.
 - Roads are a per-chunk overlay mesh (`World.buildRoads`) carrying signed distances to every road network (`WorldGen.roadFields`); the road shader picks the nearest per pixel, so edges, markings and intersections stay clean. Use `gen.road()` / `gen.roadInfo()` for gameplay checks.
 - Graphics budget: about 100–150k triangles and ~60–75 draw calls in a 40-enemy fight. Benchmark changes against that; shadows refresh every other frame, and auto quality drops them when fps falls below 42.
 - Keep mobile performance in mind: about 60 fps on a mid-range phone, few draw calls, no per-frame allocations in hot loops.

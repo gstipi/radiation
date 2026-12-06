@@ -158,6 +158,7 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .sect span { letter-spacing: 0.04em; color: var(--ink); }
 .grid { display: grid; grid-template-columns: repeat(8, var(--tile)); gap: var(--gap); }
 .grid.equip { grid-template-columns: repeat(8, var(--tile)); }
+.scraprow { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .scraprow .btn { height: 34px; padding: 0 8px; font-size: 11px; } .scraprow .btn b { color: var(--amber); }
 .tile.locked { opacity: 0.5; cursor: default; } .tile.locked .ico { color: rgba(232, 224, 208, 0.3); }
 .tile { --rc: rgba(232, 224, 208, 0.18); position: relative; width: var(--tile); height: var(--tile); box-sizing: border-box; background: rgba(40, 35, 26, 0.92); border: 1.5px solid var(--rc); border-radius: 5px; display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--rc) 35%, transparent); }
 .tile.empty { background: rgba(28, 24, 18, 0.55); border-style: dashed; box-shadow: none; }

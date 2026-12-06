@@ -8,6 +8,10 @@ import { fx as R } from '../core/rng.js';
 import { ENEMIES, BOSSES, BIOME_PALETTE, hpScale, dmgScale, xpScale } from './enemyTypes.js';
 
 const _q = [];
+// how each creature sounds when it is hunting you
+const VOICE = { radrat: 'squeal', dog: 'snarl', bloater: 'moan', roach: 'chitter', spitter: 'moan', brute: 'roar', mantis: 'chitter', worm: 'roar',
+  scav: 'shout', gunner: 'shout', shotgunner: 'shout', bomber: 'shout', enforcer: 'shout', drone: 'servo', sentry: 'servo', secbot: 'servo',
+  spiderbot: 'chitter', mech: 'servo', feral: 'snarl', husk: 'moan', glowing: 'moan', wraith: 'moan', hivenode: 'chitter' };
 const ELITE_AFFIX = [
   { id: 'swift', name: 'Swift', speed: 1.35 }, { id: 'armored', name: 'Armored', armor: 0.6 }, { id: 'volatile', name: 'Volatile', volatile: true },
   { id: 'vampiric', name: 'Leeching', leech: true }, { id: 'irradiated', name: 'Irradiated', aura: true }, { id: 'frenzied', name: 'Frenzied', atk: 0.6 },
@@ -85,7 +89,7 @@ export class Enemies {
       if (this.corpses.length > 50) this.corpses.shift();
       this.corpses.push({ pool: e.pool, x: e.x, y: e.y, z: e.z, yaw: e.yaw + (Math.random() - 0.5) * 0.6, s: e.scale, t: 0, fly: (e.def.flying || 0) + (e.jumpY || 0), blood: e.blood, metal: !!e.def.metal, r: e.r, side: Math.random() < 0.5 ? -1 : 1 });
     } else fx.decal(e.x, e.y, e.z, 1.4 * s + 0.6, e.blood, 30, { grow: 0.3 });
-    g.audio.play('die', { kind: e.def.metal ? 'metal' : 'flesh' });
+    g.audio.play('die', { kind: e.def.metal ? 'metal' : 'flesh', at: e });
     g.onKill(e, o);
     // on-death effects
     if (e.def.behavior === 'explode' || e.affix?.volatile) {
@@ -163,13 +167,15 @@ export class Enemies {
     e.moving = false;
     const aggroR = def.behavior === 'turret' || def.behavior === 'spawner' ? 18 : 24;
     if (!e.aggro) {
-      if (d < aggroR || (P.noise > 0 && d < 34)) { e.aggro = true; if (R.next() < 0.3) g.audio.play('growl'); }
+      if (d < aggroR || (P.noise > 0 && d < 34)) { e.aggro = true; e.vocT = R.float(0, 1.5); }
       else { // idle wander
         if (def.speed > 0) { if (e.t <= 0) { e.t = R.float(2, 5); e.wx = e.homeX + R.float(-6, 6); e.wz = e.homeZ + R.float(-6, 6); } if (e.wx !== undefined && Math.hypot(e.wx - e.x, e.wz - e.z) > 0.5) this.moveToward(e, e.wx, e.wz, e.speed * 0.3, dt); }
         return;
       }
     }
     if (P.dead) { if (def.speed > 0) this.moveToward(e, e.homeX, e.homeZ, e.speed * 0.4, dt); return; }
+    e.vocT = (e.vocT ?? R.float(2, 6)) - dt;
+    if (e.vocT <= 0) { e.vocT = R.float(3, 8); const v = VOICE[e.def.model]; if (v && d < 26) g.audio.play('voice', { kind: v, at: e }); }
     const face = Math.atan2(dx, dz);
     const atkMul = e.atkMul || 1;
     const reachD = e.r + P.r + (def.reach || 0.6);
@@ -192,7 +198,7 @@ export class Enemies {
         }
         if (e.state === 'chargeWind') {
           e.yaw = turn(e.yaw, face, dt * 3);
-          if (e.t <= 0) { e.state = 'charge'; e.cyaw = e.yaw; e.t = 0.75; e.chit = false; g.audio.play('growl'); }
+          if (e.t <= 0) { e.state = 'charge'; e.cyaw = e.yaw; e.t = 0.75; e.chit = false; g.audio.play('growl', { at: e }); }
           break;
         }
         if (e.state === 'leapWind') { e.yaw = turn(e.yaw, face, dt * 8); if (e.t <= 0) { e.state = 'leap'; e.lt = 0; e.lx0 = e.x; e.lz0 = e.z; e.ltx = P.x; e.ltz = P.z; } break; }
@@ -204,9 +210,9 @@ export class Enemies {
         }
         // special openers
         if (def.behavior === 'charge' && e.cd <= 0 && d > 4 && d < 12 && !g.world.lineBlocked(e.x, e.z, P.x, P.z)) {
-          e.state = 'chargeWind'; e.t = def.windup; g.fx.beam(e.x, e.y + 0.15, e.z, e.x + dx / d * 10, e.y + 0.15, e.z + dz / d * 10, 0xff3020, 0.5, def.windup); g.audio.play('windup'); break;
+          e.state = 'chargeWind'; e.t = def.windup; g.fx.beam(e.x, e.y + 0.15, e.z, e.x + dx / d * 10, e.y + 0.15, e.z + dz / d * 10, 0xff3020, 0.5, def.windup); g.audio.play('windup', { at: e }); break;
         }
-        if (def.behavior === 'leap' && e.cd <= 0 && d > 3 && d < 9) { e.state = 'leapWind'; e.t = def.windup; g.fx.ring(P.x, P.y + 0.1, P.z, 1.8, 0xff3020, def.windup + 0.5, { fill: true }); g.audio.play('windup'); break; }
+        if (def.behavior === 'leap' && e.cd <= 0 && d > 3 && d < 9) { e.state = 'leapWind'; e.t = def.windup; g.fx.ring(P.x, P.y + 0.1, P.z, 1.8, 0xff3020, def.windup + 0.5, { fill: true }); g.audio.play('windup', { at: e }); break; }
         if (def.behavior === 'blink' && e.cd <= 0 && d > 5 && d < 18) {
           const a = R.float(0, 6.28), nx = P.x + Math.sin(a) * 2.2, nz = P.z + Math.cos(a) * 2.2;
           if (!g.world.pointBlocked(nx, nz, e.r)) {
@@ -216,7 +222,7 @@ export class Enemies {
           }
         }
         if (def.behavior === 'aura' && e.cd <= 0 && d < def.range && d > 3) {
-          e.cd = def.atkCd * atkMul; g.combat.enemyShot(e, face, def, e.dmg, { homing: 1.2 }); g.audio.play('spit'); g.fx.flash(e.x, e.y + 1.2, e.z, 2.5, 0x9aff40, 0.3);
+          e.cd = def.atkCd * atkMul; g.combat.enemyShot(e, face, def, e.dmg, { homing: 1.2 }); g.audio.play('spit', { at: e }); g.fx.flash(e.x, e.y + 1.2, e.z, 2.5, 0x9aff40, 0.3);
         }
         if (d < reachD) {
           if (e.cd <= 0) { e.state = 'windup'; e.t = def.windup; }
@@ -237,7 +243,7 @@ export class Enemies {
             if (def.pellets) for (let i = 0; i < def.pellets; i++) g.combat.enemyShot(e, aim + (i - (def.pellets - 1) / 2) * (def.spread / def.pellets), def, e.dmg);
             else g.combat.enemyShot(e, aim, def, e.dmg);
             g.fx.flash(e.x + Math.sin(aim) * 0.8, e.y + 1.1, e.z + Math.cos(aim) * 0.8, 0.5, def.proj.color, 0.06);
-            g.audio.play(def.proj.lob ? 'spit' : 'enemyShot');
+            g.audio.play(def.proj.lob ? 'spit' : 'enemyShot', { at: e });
             e.shots--; e.t = def.burstGap || 0.1;
             if (e.shots <= 0) { e.state = 'move'; e.cd = def.atkCd * atkMul * R.float(0.85, 1.2); }
           }
@@ -252,7 +258,7 @@ export class Enemies {
         if (e.cd <= 0 && d < def.range) {
           e.losT = (e.losT || 0) - dt;
           if (e.losT <= 0) { e.losT = 0.3; e.los = def.flying || !g.world.lineBlocked(e.x, e.z, P.x, P.z); }
-          if (e.los) { e.state = 'windup'; e.t = def.windup; if (def.laser) g.audio.play('windup'); }
+          if (e.los) { e.state = 'windup'; e.t = def.windup; if (def.laser) g.audio.play('windup', { at: e }); }
         }
         break;
       }
@@ -261,7 +267,7 @@ export class Enemies {
           if (e.t <= 0) { e.hp = 0; this.kill(e, { selfDestruct: true }); }
           break;
         }
-        if (d < reachD + 1.2) { e.state = 'windup'; e.t = def.windup; g.fx.ring(e.x, e.y + 0.1, e.z, def.blast * 0.85, 0xff3020, def.windup, { fill: true, follow: e }); g.audio.play('windup'); }
+        if (d < reachD + 1.2) { e.state = 'windup'; e.t = def.windup; g.fx.ring(e.x, e.y + 0.1, e.z, def.blast * 0.85, 0xff3020, def.windup, { fill: true, follow: e }); g.audio.play('windup', { at: e }); }
         else this.moveToward(e, P.x, P.z, e.speed, dt);
         break;
       }
@@ -269,7 +275,7 @@ export class Enemies {
         if (e.state === 'under') {
           e.hidden = true;
           if (R.next() < dt * 10) g.fx.particle(e.x + R.float(-0.5, 0.5), e.y + 0.1, e.z + R.float(-0.5, 0.5), R.float(-1, 1), 2, R.float(-1, 1), 0.5, 0.25, 0x8a7a60, { drag: 1, smoke: true });
-          if (d < 1.6) { e.state = 'emerge'; e.t = 0.55; g.fx.ring(e.x, e.y + 0.1, e.z, 2, 0xff3020, 0.55, { fill: true }); g.audio.play('growl'); }
+          if (d < 1.6) { e.state = 'emerge'; e.t = 0.55; g.fx.ring(e.x, e.y + 0.1, e.z, 2, 0xff3020, 0.55, { fill: true }); g.audio.play('growl', { at: e }); }
           else this.moveToward(e, P.x, P.z, e.speed * 1.2, dt);
         } else if (e.state === 'emerge') {
           if (e.t <= 0) { e.hidden = false; e.state = 'up'; e.ut = 3.5; g.fx.burst(e.x, e.y + 0.5, e.z, 14, 0x8a7a60, { speed: 5, up: 6, life: 0.7, size: 0.3 }); g.renderer.addShake(0.3); if (Math.hypot(P.x - e.x, P.z - e.z) < 2 + P.r) this.hitPlayer(e, e.dmg * 1.2); }

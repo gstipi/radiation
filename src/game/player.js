@@ -356,6 +356,13 @@ export class Player {
     this.walk += dt * speed * 2.2;
     const sw = moving ? Math.sin(this.walk) * 0.7 * Math.min(1, speed / 4) : 0;
     rig.legL.rotation.x = sw; rig.legR.rotation.x = -sw;
+    const stepN = Math.floor(this.walk / Math.PI);
+    if (moving && speed > 1 && stepN !== this.stepN && !this.g.vehicle) {
+      const g = this.g, b = g.inDungeon ? 'bunker' : g.gen.biome(this.x, this.z);
+      const surface = b === 'bunker' || g.gen.road(this.x, this.z, b) > 0.5 ? 'hard' : b === 'tundra' ? 'snow' : 'gravel';
+      g.audio.play('step', { surface });
+    }
+    this.stepN = stepN;
     rig.body.position.y = moving ? Math.abs(Math.cos(this.walk)) * 0.06 : 0;
     rig.body.rotation.x = this.dashT > 0 ? 0.4 : moving ? 0.08 : 0;
     this.recoil = Math.max(0, this.recoil - dt * 1.5);
