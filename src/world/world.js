@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RNG, hash2 } from '../core/rng.js';
 import { GeoBuilder } from '../render/geo.js';
 import { BIOMES } from './biomes.js';
-import { PROPS, PROP_SIZE, BIG_PROPS } from './props.js';
+import { PROPS, PROP_SIZE, BIG_PROPS, ROADSIDE } from './props.js';
 import { hexToRgb, mixColor, clamp, smoothstep } from '../core/math.js';
 
 export const CHUNK = 32;
@@ -24,21 +24,12 @@ export class World {
     this.terrainMat.color.setScalar(1.12);
     this.roadMat = roadMaterial(detailTexture(), blotchTexture());
     this.liquidU = { uTime: { value: 0 } };
-    this.liquidMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.78, depthWrite: false });
-    this.liquidMat.onBeforeCompile = (sh) => {
-      sh.uniforms.uTime = this.liquidU.uTime;
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvLW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLW; uniform float uTime;')
-        .replace('#include <color_fragment>', `#include <color_fragment>
-  float w = sin(vLW.x * 1.7 + uTime * 1.3) * sin(vLW.z * 1.3 - uTime * 1.1) + 0.5 * sin((vLW.x + vLW.z) * 3.1 + uTime * 2.3);
-  diffuseColor.rgb *= 0.78 + 0.22 * w;
-  diffuseColor.rgb += vec3(0.18, 0.3, 0.06) * smoothstep(0.95, 1.4, w);`);
-    };
+    this.liquidMat = poolMaterial(this.liquidU);
     this.propMat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.glowMat = new THREE.MeshBasicMaterial({ vertexColors: true });
     this.scatterMat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
     this.cutU = { uPlayer: { value: new THREE.Vector3() }, uCamDir: { value: new THREE.Vector3(1, 1.15, 1).normalize() }, uCutR: { value: 3.2 } };
-    this.propMat.onBeforeCompile = (sh) => {
+    const cutout = (sh) => {
       Object.assign(sh.uniforms, this.cutU);
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -54,6 +45,8 @@ export class World {
     if (k * 0.92 > th) discard;
   }`);
     };
+    this.propMat.onBeforeCompile = cutout;
+    this.scatterMat.onBeforeCompile = cutout; // building details live in the scatter mesh too
   }
 
   dispose() {
@@ -105,7 +98,7 @@ export class World {
 
     // --- terrain ---
     const V = N + 1, hs = new Float32Array(V * V), cols = new Array(V * V), pools = new Float32Array(V * V), vb = new Array(V * V);
-    let roadNear = false;
+    let roadNear = false, poolAny = false;
     const b = { a: null, b: null, t: 0 };
     for (let iz = 0; iz < V; iz++) for (let ix = 0; ix < V; ix++) {
       const x = x0 + ix * step, z = z0 + iz * step;
@@ -122,12 +115,14 @@ export class World {
       const rd = 1 - smoothstep(0.7, ri.kind === 2 ? 1.6 : 1.25, ri.d); // gravel bed under the road surface
       if (rd > 0) { c = mixColor(c, mixColor(c, hexToRgb(A.road), 0.5), rd * 0.55); h *= 1 - rd * 0.7; }
       vb[iz * V + ix] = b.a;
-      const p = gen.pool(x, z, b.a);
-      if (p > 0) { c = mixColor(c, hexToRgb(A.pool).map((v) => v * 0.55), p); h -= p * 0.35; }
-      hs[iz * V + ix] = h; cols[iz * V + ix] = c; pools[iz * V + ix] = p > 0 ? p : 0;
-      if (p > 0) this._poolCol = A.pool;
+      const pn = gen.poolN(x, z);
+      if (pn > -0.1) { // basin: dark mud under the liquid (the pool shader draws the soft wet rim), dug in
+        const wet = smoothstep(-0.04, 0.03, pn), dep = smoothstep(-0.01, 0.13, pn);
+        c = mixColor(c, [0.09, 0.085, 0.06], wet * 0.6); h -= dep * 0.7 + wet * 0.05; poolAny = true;
+      }
+      hs[iz * V + ix] = h; cols[iz * V + ix] = c; pools[iz * V + ix] = pn;
     }
-    const tg = new GeoBuilder({ uv: true }), tri = [], lg = new GeoBuilder();
+    const tg = new GeoBuilder({ uv: true });
     for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
       const i00 = iz * V + ix, i10 = i00 + 1, i01 = i00 + V, i11 = i01 + 1;
       const xa = x0 + ix * step, xb = xa + step, za = z0 + iz * step, zb = za + step;
@@ -137,11 +132,6 @@ export class World {
       const c1 = flip ? avg3(cols[i00], cols[i01], cols[i11]) : avg3(cols[i00], cols[i01], cols[i10]);
       const c2 = flip ? avg3(cols[i00], cols[i11], cols[i10]) : avg3(cols[i10], cols[i01], cols[i11]);
       tg.addTris(t1, c1, 0.2); tg.addTris(t2, c2, 0.2);
-      // toxic liquid sheet over pooled cells
-      if (pools[i00] > 0.3 && pools[i10] > 0.3 && pools[i01] > 0.3 && pools[i11] > 0.3) {
-        const lift = 0.14, lc = hexToRgb(this._poolCol || 0x7cff3a).map((v) => v * 0.42);
-        lg.addTris([xa, hs[i00] + lift, za, xa, hs[i01] + lift, zb, xb, hs[i11] + lift, zb, xa, hs[i00] + lift, za, xb, hs[i11] + lift, zb, xb, hs[i10] + lift, za], lc);
-      }
     }
     // --- road surface: 1 m grid laid exactly on the terrain facets, shaded per pixel ---
     if (roadNear) { const rm = this.buildRoads(x0, z0, hs, vb, V, step); if (rm) chunk.meshes.push(rm); }
@@ -149,7 +139,8 @@ export class World {
     terrain.receiveShadow = true;
     terrain.matrixAutoUpdate = false;
     chunk.meshes.push(terrain);
-    if (!lg.empty()) { const lm = new THREE.Mesh(lg.build(), this.liquidMat); lm.matrixAutoUpdate = false; lm.renderOrder = 1; chunk.meshes.push(lm); }
+    // --- toxic pools: 1 m overlay carrying the signed shoreline field, shaded per pixel ---
+    if (poolAny) { const pm = this.buildPools(x0, z0, hs, V, step); if (pm) chunk.meshes.push(pm); }
 
     // --- props ---
     const gb = new GeoBuilder({ aoBase: 0, aoH: 1.6, aoMin: 0.58 }), glow = new GeoBuilder();
@@ -159,8 +150,14 @@ export class World {
     const attempts = Math.round(dens * 1.4);
     const startClear = 14;
 
+    // small non-shadow details (frames, furniture, litter) go to the scatter builder via gb.detail
+    const sg = new GeoBuilder({ aoBase: 0, aoH: 0.5, aoMin: 0.5 });
+    gb.detail = sg;
     // extra builders (POIs) first so they reserve space
     for (const fn of this.extraBuilders) fn(chunk, rng, gb, glow, chunk.colliders, placed);
+
+    // street furniture along roads (guardrails, poles, signs, lamps, hydrants, junction lights, wrecks)
+    if (roadNear) this.dressRoads(chunk, rng, gb, sg, glow, placed, hs, V, step);
 
     let count = 0;
     for (let i = 0; i < attempts && count < dens; i++) {
@@ -170,26 +167,25 @@ export class World {
       const rd = gen.road(x, z, bid);
       let type = rng.weighted(Object.keys(B.props), (t) => B.props[t]);
       if (rd > 0.25) { if (rng.chance(0.06)) type = rng.chance(0.85) ? 'car' : 'concrete'; else continue; }
-      if (gen.pool(x, z, bid) > 0.15 && type !== 'reed' && type !== 'swampTree') continue;
+      if (gen.poolN(x, z) > (type === 'reed' || type === 'swampTree' ? 0.03 : -0.03)) continue;
       const size = PROP_SIZE[type] || 1.2;
       if (BIG_PROPS.has(type) && (gen.road(x + size, z, bid) > 0.2 || gen.road(x - size, z, bid) > 0.2 || gen.road(x, z + size, bid) > 0.2 || gen.road(x, z - size, bid) > 0.2)) continue;
       let ok = true;
       for (const p of placed) { const d = p.s + size; if ((p.x - x) ** 2 + (p.z - z) ** 2 < d * d * 0.8) { ok = false; break; } }
       if (!ok) continue;
       placed.push({ x, z, s: size });
-      const y = gen.height(x, z);
-      gb.aoBase = y - 0.1;
+      const y = facetHeight(hs, V, step, x - x0, z - z0);
+      gb.aoBase = y - 0.1; sg.aoBase = y - 0.05;
       PROPS[type](gb, glow, x, y, z, rng, B, chunk.colliders, chunk);
       count++;
     }
     // ground scatter (no collision): grass tufts, pebbles, debris
-    const sg = new GeoBuilder({ aoBase: 0, aoH: 0.5, aoMin: 0.5 });
     for (let i = 0; i < 70; i++) {
       const x = x0 + rng.float(0, CHUNK), z = z0 + rng.float(0, CHUNK);
       const bid = gen.biome(x, z), B = BIOMES[bid];
       const onRoad = gen.road(x, z, bid);
-      if ((onRoad > 0.4 && !rng.chance(0.18)) || gen.pool(x, z, bid) > 0.2) continue;
-      const y = gen.height(x, z);
+      if ((onRoad > 0.4 && !rng.chance(0.18)) || gen.poolN(x, z) > -0.02) continue;
+      const y = facetHeight(hs, V, step, x - x0, z - z0);
       sg.aoBase = y - 0.05;
       const roll = rng.next();
       if (bid === 'desert' || bid === 'crater' || roll < 0.25) {
@@ -228,12 +224,7 @@ export class World {
     const F = new Float32Array(N4 * 4), TT = new Float32Array(N4 * 4), Hh = new Float32Array(N4), DM = new Float32Array(N4), CT = new Uint8Array(N4), tint = new Float32Array(N4 * 3);
     const c = new THREE.Color();
     // exact terrain facet height (matches the triangulation used for the terrain mesh)
-    const facetH = (lx, lz) => {
-      const ix = Math.min(V - 2, Math.floor(lx / step)), iz = Math.min(V - 2, Math.floor(lz / step));
-      const fx = lx / step - ix, fz = lz / step - iz, i00 = iz * V + ix, h00 = hs[i00], h10 = hs[i00 + 1], h01 = hs[i00 + V], h11 = hs[i00 + V + 1];
-      if ((ix + iz) & 1) return fz >= fx ? h00 + (h11 - h01) * fx + (h01 - h00) * fz : h00 + (h10 - h00) * fx + (h11 - h10) * fz;
-      return fx + fz <= 1 ? h00 + (h10 - h00) * fx + (h01 - h00) * fz : h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
-    };
+    const facetH = (lx, lz) => facetHeight(hs, V, step, lx, lz);
     let any = false;
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
       const k = j * S + i, B = BIOMES[vb[Math.min(V - 1, Math.round(j / 2)) * V + Math.min(V - 1, Math.round(i / 2))]];
@@ -274,6 +265,125 @@ export class World {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, this.roadMat);
+    m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 1;
+    return m;
+  }
+
+  // Street furniture. Country roads and highways: a 2 m scan of each road field projects samples onto
+  // the road edge (metres = field / gradient), then keeps the ones far enough apart per item kind.
+  // City streets lie on a fixed 56 m grid, so their sidewalks and corners are walked directly.
+  dressRoads(chunk, rng, gb, sg, glow, placed, hs, V, step) {
+    const gen = this.gen, x0 = chunk.x0, z0 = chunk.z0, col = chunk.colliders, B0 = BIOMES[gen.biome(x0 + CHUNK / 2, z0 + CHUNK / 2)];
+    if (!B0.density) return;
+    const items = [], e = 0.6;
+    const keep = (kind, x, z, minD) => {
+      if (x < x0 + 0.3 || z < z0 + 0.3 || x > x0 + CHUNK - 0.3 || z > z0 + CHUNK - 0.3 || x * x + z * z < 196) return false;
+      for (const it of items) if (it.kind === kind && (it.x - x) ** 2 + (it.z - z) ** 2 < minD * minD) return false;
+      for (const p of placed) if ((p.x - x) ** 2 + (p.z - z) ** 2 < (p.s + 0.6) ** 2) return false;
+      if (gen.poolN(x, z) > -0.05) return false;
+      return true;
+    };
+    const put = (kind, x, z, ry, size = 0) => {
+      const B = BIOMES[gen.biome(x, z)], y = facetHeight(hs, V, step, x - x0, z - z0);
+      items.push({ kind, x, z }); gb.aoBase = y - 0.1; sg.aoBase = y - 0.05;
+      if (kind === 'car') PROPS.car(gb, glow, x, y, z, rng, B, col, chunk, ry);
+      else ROADSIDE[kind](gb, glow, x, y, z, ry, rng, B, col);
+      if (size) placed.push({ x, z, s: size });
+    };
+    const fld = (x, z, which) => { const f = gen.roadFields(x, z, false); return which ? f.b : f.a; };
+    for (const which of [0, 1]) { // 0 country, 1 highway
+      for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
+        const x = x0 + i * 2 + 1, z = z0 + j * 2 + 1, f = fld(x, z, which);
+        if (Math.abs(f) > 5) continue;
+        const gx = (fld(x + e, z, which) - fld(x - e, z, which)) / (2 * e), gz = (fld(x, z + e, which) - fld(x, z - e, which)) / (2 * e), gl = Math.hypot(gx, gz);
+        if (gl < 1e-4) continue;
+        const nx = gx / gl, nz = gz / gl, dist = f / gl, hw = 1 / gl, sd = Math.sign(f) || 1;
+        if (Math.abs(dist) > hw + 8) continue;
+        const cx = x - nx * dist, cz = z - nz * dist; // nearest centreline point
+        // orientation: local +x points away from the road on side sd
+        const ox = nx * sd, oz = nz * sd, ry = Math.atan2(ox, oz) - Math.PI / 2;
+        const at = (off) => [cx + ox * (hw + off), cz + oz * (hw + off)];
+        const B = BIOMES[gen.biome(x, z)], wild = B.id === 'jungle' || B.id === 'crater';
+        const roll = rng.next();
+        if (which === 1) {
+          if (!wild || roll < 0.3) { const [px, pz] = at(0.9); if (keep('guardrail', px, pz, 3.4)) put('guardrail', px, pz, ry); }
+          if (roll < 0.012) { const [px, pz] = at(8); if (keep('billboard', px, pz, 60)) put('billboard', px, pz, ry, 3.5); }
+          else if (roll > 0.985) { const [px, pz] = at(-hw * rng.float(0.3, 0.9)); if (keep('car', px, pz, 30)) put('car', px, pz, Math.atan2(-oz, ox) + rng.float(-0.35, 0.35) + (rng.chance(0.5) ? Math.PI : 0), 2.6); }
+        } else {
+          if (sd > 0 && !wild && B.id !== 'city') { const [px, pz] = at(1.8); if (roll < 0.5 && keep('pole', px, pz, 24)) put('pole', px, pz, ry, 0.5); }
+          if (roll > 0.96) { const [px, pz] = at(1.1); if (keep('sign', px, pz, 30)) put('sign', px, pz, ry); }
+          else if (B.id === 'suburbs' && roll > 0.94) { const [px, pz] = at(1.3); if (keep('mailbox', px, pz, 16)) put('mailbox', px, pz, ry); }
+          else if (roll > 0.993) { const [px, pz] = at(-hw * rng.float(0.2, 0.7)); if (keep('car', px, pz, 40)) put('car', px, pz, Math.atan2(-oz, ox) + rng.float(-0.5, 0.5), 2.6); }
+        }
+      }
+    }
+    // city: sidewalks 4.6 m from each grid line, corners get traffic lights
+    const G = 56;
+    for (const axis of [0, 1]) { // 0: lines x = k*G (street runs along z); 1: lines z = k*G
+      const lo = axis ? z0 : x0, k0 = Math.ceil((lo - 6) / G), k1 = Math.floor((lo + CHUNK + 6) / G);
+      for (let k = k0; k <= k1; k++) for (const side of [-1, 1]) {
+        const line = k * G + side * 4.6;
+        if (line < lo || line > lo + CHUNK) continue;
+        for (let t = 1; t < CHUNK; t += 2) {
+          const x = axis ? x0 + t : line, z = axis ? line : z0 + t;
+          if (!BIOMES[gen.biome(x, z)].grid) continue;
+          const along = axis ? x : z, m = ((along % G) + G) % G, dj = Math.min(m, G - m);
+          const ry = axis ? (side > 0 ? 0 : Math.PI) : (side > 0 ? -Math.PI / 2 : Math.PI / 2);
+          if (dj < 6.5) continue; // junction: corners handled below
+          const roll = rng.next();
+          if (roll < 0.09 && keep('lamp', x, z, 13)) put('lamp', x, z, ry, 0.4);
+          else if (roll < 0.13 && keep('trash', x, z, 7)) put('trash', x, z, ry);
+          else if (roll < 0.155 && keep('hydrant', x, z, 18)) put('hydrant', x, z, ry);
+          else if (roll < 0.17 && keep('bench', x, z, 16)) put('bench', x, z, ry);
+          else if (roll < 0.178 && keep('phone', x, z, 40)) put('phone', x, z, ry, 0.8);
+          else if (roll < 0.19 && keep('sign', x, z, 20)) put('sign', x, z, ry);
+        }
+      }
+    }
+    // junction corners: traffic lights on two diagonal corners, arms reaching over the street
+    for (let kx = Math.ceil((x0 - 6) / G); kx <= Math.floor((x0 + CHUNK + 6) / G); kx++) for (let kz = Math.ceil((z0 - 6) / G); kz <= Math.floor((z0 + CHUNK + 6) / G); kz++) {
+      const X = kx * G, Z = kz * G;
+      if (!BIOMES[gen.biome(X, Z)].grid) continue;
+      const jr = new RNG(hash2(gen.seed + 77, kx, kz)), diag = jr.chance(0.5) ? 1 : -1;
+      for (const sx of [-1, 1]) {
+        const sz = sx * diag, x = X + sx * 4.8, z = Z + sz * 4.8;
+        if (jr.chance(0.2) || !keep('traffic', x, z, 4)) continue;
+        // arm points back over the street along x (ry 0 / PI) or z (ry -PI/2 / PI/2)
+        const ry = jr.chance(0.5) ? (sx > 0 ? 0 : Math.PI) : (sz > 0 ? -Math.PI / 2 : Math.PI / 2);
+        put('traffic', x, z, ry, 0.4);
+      }
+    }
+  }
+
+  // Pool liquid: a 1 m grid over every cell near a shoreline. Each vertex carries the signed pool
+  // field; the shader cuts a smooth organic shore, a wet-mud rim, scum, ripples and bubbles from it.
+  // The surface sits over the dug-in basin and is lifted toward the middle so it reads as level water.
+  buildPools(x0, z0, hs, V, step) {
+    const gen = this.gen, R = 32, S = R + 1, P = new Float32Array(S * S), Hh = new Float32Array(S * S), col = new Float32Array(S * S * 3);
+    const c = new THREE.Color();
+    let any = false;
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const k = j * S + i, x = x0 + i, z = z0 + j, pn = gen.poolN(x, z);
+      P[k] = pn; if (pn > -0.09) any = true;
+      Hh[k] = facetHeight(hs, V, step, i, j) + 0.05 + smoothstep(-0.01, 0.13, pn) * 0.42;
+      c.setHex(BIOMES[gen.biome(x, z)].pool || 0x6ab032); col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+    }
+    if (!any) return null;
+    const pos = [], pf = [], cl = [];
+    const push = (i, j) => { const k = j * S + i; pos.push(x0 + i, Hh[k], z0 + j); pf.push(P[k]); cl.push(col[k * 3], col[k * 3 + 1], col[k * 3 + 2]); };
+    for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) {
+      const k = j * S + i;
+      if (Math.max(P[k], P[k + 1], P[k + S], P[k + S + 1]) < -0.09) continue;
+      push(i, j); push(i, j + 1); push(i + 1, j + 1); push(i, j); push(i + 1, j + 1); push(i + 1, j);
+    }
+    if (!pos.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('aP', new THREE.Float32BufferAttribute(pf, 1));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).fill(0).map((v, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, this.liquidMat);
     m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 1;
     return m;
   }
@@ -347,6 +457,58 @@ export class World {
 
 // Per-pixel road shading: asphalt grain, patches, tyre wear, cracks, markings, shoulders,
 // curbs and sidewalks, plus sand/snow/moss drifting in from the surrounding biome.
+// Exact height of the terrain mesh at chunk-local (lx, lz): matches its alternating triangulation.
+function facetHeight(hs, V, step, lx, lz) {
+  const ix = Math.min(V - 2, Math.floor(lx / step)), iz = Math.min(V - 2, Math.floor(lz / step));
+  const fx = lx / step - ix, fz = lz / step - iz, i00 = iz * V + ix, h00 = hs[i00], h10 = hs[i00 + 1], h01 = hs[i00 + V], h11 = hs[i00 + V + 1];
+  if ((ix + iz) & 1) return fz >= fx ? h00 + (h11 - h01) * fx + (h01 - h00) * fz : h00 + (h10 - h00) * fx + (h11 - h10) * fz;
+  return fx + fz <= 1 ? h00 + (h10 - h00) * fx + (h01 - h00) * fz : h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
+}
+
+// Toxic pool shader: lit body (dark when deep), emissive radioactive glow, wobbly shoreline,
+// wet-mud rim outside it, scum ring and drifting scum patches, ripples, sheen and popping bubbles.
+function poolMaterial(U) {
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, depthWrite: false });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = U.uTime;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aP;\nvarying float vP;\nvarying vec3 vLW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = aP;\nvLW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying float vP; varying vec3 vLW; uniform float uTime;
+float ph21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(ph21(i), ph21(i + vec2(1.0, 0.0)), f.x), mix(ph21(i + vec2(0.0, 1.0)), ph21(i + vec2(1.0, 1.0)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+  vec2 q = vLW.xz; float t = uTime;
+  float e = vP + (vn(q * 0.85) - 0.5) * 0.05 + (vn(q * 2.6) - 0.5) * 0.02;
+  float liquid = smoothstep(-0.004, 0.006, e), depth = smoothstep(0.0, 0.13, e);
+  vec3 body = diffuseColor.rgb;
+  float w1 = sin(q.x * 1.9 + t * 1.2 + sin(q.y * 0.7)), w2 = sin(q.y * 2.3 - t * 0.9 + sin(q.x * 0.9) * 1.3), w3 = sin((q.x - q.y) * 3.7 + t * 2.1);
+  float wave = (w1 + w2) * 0.5 + w3 * 0.3;
+  vec3 col = mix(body * 0.36, body * 0.08, depth);
+  float caus = pow(abs(sin(q.x * 1.3 + w2) * sin(q.y * 1.1 + w1 + t * 0.4)), 6.0);
+  col += body * caus * 0.22 * (1.0 - depth * 0.5);
+  col += vec3(0.32, 0.36, 0.28) * smoothstep(0.62, 1.0, wave * 0.55 + 0.42) * 0.22;
+  float scum = smoothstep(0.004, 0.012, e) * (1.0 - smoothstep(0.014, 0.04 + 0.025 * vn(q * 3.1 + t * 0.05), e));
+  float patches = smoothstep(0.58, 0.78, vn(q * 0.55 + vec2(t * 0.03, t * 0.02))) * (1.0 - depth * 0.55);
+  vec3 scumCol = mix(body * 1.15, vec3(0.62, 0.66, 0.3), 0.35);
+  float sc = max(scum, patches * 0.65 * smoothstep(0.02, 0.05, e));
+  col = mix(col, scumCol * (0.75 + 0.25 * vn(q * 7.0)), sc);
+  vec2 cell = floor(q / 1.7); float h1 = ph21(cell), h2 = ph21(cell + 17.3);
+  vec2 cc = (cell + 0.2 + vec2(h1, h2) * 0.6) * 1.7;
+  float bp = fract(t * 0.32 + h1 * 7.0), dd = length(q - cc);
+  float ring = (1.0 - smoothstep(0.0, 0.045, abs(dd - bp * 0.5))) * (1.0 - bp) * step(0.55, h2) * smoothstep(0.03, 0.06, e);
+  float blob = (1.0 - smoothstep(0.05, 0.09, dd)) * step(bp, 0.12) * step(0.55, h2) * smoothstep(0.03, 0.06, e);
+  col += scumCol * (ring * 0.5 + blob * 0.6);
+  float wetRim = smoothstep(-0.09, -0.004, e) * (1.0 - liquid);
+  diffuseColor.rgb = mix(vec3(0.05, 0.045, 0.035), col, liquid);
+  diffuseColor.a = mix(wetRim * 0.6, 0.9 + depth * 0.08, liquid);
+  vec3 pGlow = body * (0.04 + 0.11 * depth * (0.8 + 0.2 * sin(t * 1.3 + q.x * 0.4))) * liquid + scumCol * (sc * 0.12 + ring * 0.45 + blob * 0.5);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += pGlow;');
+  };
+  return m;
+}
+
 function roadMaterial(tex, blot) {
   const m = new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   m.onBeforeCompile = (sh) => {

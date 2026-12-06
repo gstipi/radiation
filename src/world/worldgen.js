@@ -99,11 +99,18 @@ export class WorldGen {
     return 1 - smoothstep(0.75, r.kind === 2 ? 1.4 : 1.05, r.d);
   }
 
-  pool(x, z, biomeId) {
-    if (!BIOMES[biomeId].pools) return 0;
-    const n = this.nPool(x * 0.03, z * 0.03) + this.nDetail(x * 0.09, z * 0.09) * 0.25;
-    return smoothstep(0.45, 0.6, n);
+  // Signed pool field: 0 at the shoreline, > 0 inside the liquid (about 0.15 = deepest), negative
+  // outside, -1 where no pools can form. Fades out toward biomes without pools and keeps clear of roads.
+  poolN(x, z) {
+    const b = this.biomeAt(x, z, this._pb || (this._pb = {}));
+    const pa = BIOMES[b.a].pools ? 1 - b.t : 0, pb = BIOMES[b.b].pools ? b.t : 0, w = pa + pb;
+    if (w <= 0) return -1;
+    let n = this.nPool(x * 0.03, z * 0.03) + this.nDetail(x * 0.09, z * 0.09) * 0.25 - 0.47 - (1 - w) * 0.6;
+    if (n > -0.12) { const ri = this.roadInfo(x, z, false); n -= 0.22 * (1 - smoothstep(1.1, 2.6, ri.d)); }
+    return n;
   }
+  // 0..1 pool mask used for gameplay (radiation, placement, minimap); the biome argument is ignored
+  pool(x, z) { const n = this.poolN(x, z); return n <= -0.02 ? 0 : smoothstep(-0.02, 0.12, n); }
 
   height(x, z) {
     const b = this.biomeAt(x, z);
@@ -126,7 +133,7 @@ export class WorldGen {
     const b = this.biomeAt(x, z);
     let r = BIOMES[b.a].rad * (1 - b.t) + BIOMES[b.b].rad * b.t;
     r *= 0.6 + 0.8 * clamp(this.nMisc(x * 0.01, z * 0.01) * 0.5 + 0.5, 0, 1);
-    const p = this.pool(x, z, b.a);
+    const p = this.pool(x, z);
     if (p > 0.3) r += 6 * p;
     const de = this.distToEpicenter(x, z);
     if (de < 600) r += (1 - de / 600) * 4;

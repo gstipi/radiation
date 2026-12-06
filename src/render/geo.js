@@ -56,6 +56,7 @@ function T(name) {
     case 'hemi': g = new THREE.SphereGeometry(0.5, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2); smooth = true; break;
     case 'capsule': g = new THREE.CapsuleGeometry(0.5, 1, 2, 6); g.translate(0, 1, 0); smooth = true; break; // base at 0, height 2
     case 'torus': g = new THREE.TorusGeometry(0.4, 0.1, 5, 12); break;
+    case 'tyre': g = new THREE.TorusGeometry(0.4, 0.1, 4, 9); break; // 72 tris
     case 'plane': g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); break;
     case 'disc': g = new THREE.CircleGeometry(0.5, 12); g.rotateX(-Math.PI / 2); break;
     case 'blade': { // thin tapered grass blade (two triangles)
