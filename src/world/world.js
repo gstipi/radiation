@@ -265,7 +265,8 @@ export class World {
     g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, this.roadMat);
-    m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 1;
+    // ground overlays draw first among transparent objects, so decals, shadows, beams and sprites layer on top
+    m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -2;
     return m;
   }
 
@@ -384,7 +385,7 @@ export class World {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).fill(0).map((v, i) => (i % 3 === 1 ? 1 : 0)), 3));
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, this.liquidMat);
-    m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 1;
+    m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1;
     return m;
   }
 
