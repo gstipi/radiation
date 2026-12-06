@@ -83,17 +83,33 @@ export class Pickups {
       if (P.dead) continue;
       const dx = P.x - p.x, dz = P.z - p.z, d = Math.hypot(dx, dz);
       const auto = p.kind !== 'item';
-      if (auto && (d < (p.kind === 'xp' ? pr : pr * 1.6) || p.magnet || (p.kind === 'xp' && p.t > 3 && d < 25)) && p.t > 0.3) {
+      // only home in on the player when the pickup can actually be taken (full ammo / max medkits stay put)
+      const takeable = auto && this.canTake(p);
+      if (!takeable) p.magnet = false;
+      if (takeable && (d < (p.kind === 'xp' ? pr : pr * 1.6) || p.magnet || (p.kind === 'xp' && p.t > 3 && d < 25)) && p.t > 0.3) {
         p.magnet = true;
-        const sp = 6 + p.t * 4;
+        const sp = 6 + Math.min(p.t, 6) * 4;
         p.x += (dx / d) * sp * dt * Math.min(1, d * 2 + 0.5); p.z += (dz / d) * sp * dt * Math.min(1, d * 2 + 0.5);
       }
       if (d < (auto ? 0.6 : 1.1) && p.t > 0.25) {
-        if (this.collect(p)) { this.list[i] = this.list[this.list.length - 1]; this.list.pop(); }
+        if (this.collect(p)) { this.list[i] = this.list[this.list.length - 1]; this.list.pop(); continue; }
+        if (auto && (!this.fullHint || performance.now() - this.fullHint > 4000)) { this.fullHint = performance.now(); g.overlay.text(P.x, P.y + 2.2, P.z, this.fullText(p), '#a09880', 13); }
       }
       if (p.t > 240 && p.kind !== 'item') { this.list[i] = this.list[this.list.length - 1]; this.list.pop(); }
     }
   }
+
+  canTake(p) {
+    const P = this.g.player;
+    switch (p.kind) {
+      case 'ammo': return P.ammo[p.ammo] < AMMO[p.ammo].max;
+      case 'med': return P.meds < MAX_MEDS;
+      case 'antirad': return P.antirad < MAX_ANTIRAD;
+      case 'grenade': return P.grenades < P.grenadeMax;
+      default: return true;
+    }
+  }
+  fullText(p) { return p.kind === 'ammo' ? `${AMMO[p.ammo].name} full` : p.kind === 'med' ? 'Medkits full' : p.kind === 'antirad' ? 'Rad-X full' : 'Full'; }
 
   collect(p) {
     const g = this.g, P = g.player;

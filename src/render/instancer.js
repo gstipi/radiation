@@ -42,12 +42,13 @@ export class InstPool {
   }
   // per-instance animation (walk phase, move amount, attack) for the last pushed instance
   setAnim(a, b, c) { const i = (this.n - 1) * 3, A = this.anim.array; A[i] = a; A[i + 1] = b; A[i + 2] = c; }
-  setExtra(...v) { const k = this.extra.size, i = (this.n - 1) * k, A = this.ex.array; for (let j = 0; j < k; j++) A[i + j] = v[j]; }
+  setExtra(a, b = 0, c = 0) { const k = this.extra.size, i = (this.n - 1) * k, A = this.ex.array; A[i] = a; if (k > 1) A[i + 1] = b; if (k > 2) A[i + 2] = c; }
   end() {
-    if (this.anim) this.anim.needsUpdate = true;
-    if (this.ex) this.ex.needsUpdate = true;
-    this.mesh.count = this.n;
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.mesh.instanceColor.needsUpdate = true;
+    // upload only the used part of each buffer (a pool that once grew large stays cheap)
+    const n = this.n, up = (attr, size) => { attr.clearUpdateRanges(); attr.addUpdateRange(0, Math.max(1, n) * size); attr.needsUpdate = true; };
+    up(this.mesh.instanceMatrix, 16); up(this.mesh.instanceColor, 3);
+    if (this.anim) up(this.anim, 3);
+    if (this.ex) up(this.ex, this.extra.size);
+    this.mesh.count = n;
   }
 }

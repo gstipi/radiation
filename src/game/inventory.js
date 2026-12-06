@@ -4,13 +4,14 @@ import { WEAPONS, FAMILIES, AMMO } from './weapons.js';
 import { fmtStat, STAT_LABELS } from './stats.js';
 import { MAX_MEDS, MAX_ANTIRAD } from './player.js';
 
-const SLOT_NAMES = { w0: 'Weapon I', w1: 'Weapon II', armor: 'Armor', helmet: 'Helmet', trinket1: 'Trinket', trinket2: 'Trinket' };
+export const SLOT_NAMES = { w0: 'Weapon I', w1: 'Weapon II', armor: 'Armor', helmet: 'Helmet', trinket1: 'Trinket I', trinket2: 'Trinket II' };
+const SLOT_ICON = { w0: '⌐', w1: '⌐', armor: '▣', helmet: '◓', trinket1: '✦', trinket2: '✦' };
 const KIND_ICON = { weapon: '⌐', armor: '▣', helmet: '◓', trinket: '✦' };
 
 export const RECIPES = [
   { id: 'med', name: 'Medkit', cost: 14, give: (P) => P.meds++, ok: (P) => P.meds < MAX_MEDS },
   { id: 'antirad', name: 'Rad-X', cost: 12, give: (P) => P.antirad++, ok: (P) => P.antirad < MAX_ANTIRAD },
-  { id: 'ammo', name: 'Ammo for equipped weapons', cost: 8, give: (P) => { for (const w of P.wr) if (w && w.ammo) P.addAmmo(w.ammo, Math.round(AMMO[w.ammo].drop[1] * 1.5)); } },
+  { id: 'ammo', name: 'Ammo for equipped weapons', short: 'Ammo', cost: 8, give: (P) => { for (const w of P.wr) if (w && w.ammo) P.addAmmo(w.ammo, Math.round(AMMO[w.ammo].drop[1] * 1.5)); } },
   { id: 'grenade', name: 'Grenade', cost: 10, give: (P) => P.grenades < P.grenadeMax + 2 && P.grenades++ },
 ];
 
@@ -52,39 +53,43 @@ export class Inventory {
   }
   refresh() { const p = document.querySelector('#scr-inventory'); if (!p) return; p.innerHTML = this.render(); this.bind(); }
 
-  itemTile(it, id, label) {
-    if (!it) return `<div class="tile empty" data-id="${id}"><span class="ico">${label ? '' : ''}</span><span class="lbl">${label || ''}</span></div>`;
+  // One tile style for every slot. Empty equipment slots show a faint slot icon + name.
+  itemTile(it, id, slotName) {
+    const sel = this.sel === id ? ' sel' : '';
+    if (!it) return `<div class="tile empty${sel}" data-id="${id}"><span class="ico">${slotName ? SLOT_ICON[id] || '' : ''}</span>${slotName ? `<span class="lbl">${slotName}</span>` : ''}</div>`;
     const r = RARITY[it.rarity];
     const better = id.startsWith('b') && this.slotsFor(it).some((s) => !this.slotItem(s) || itemPower(it) > itemPower(this.slotItem(s)) * 1.05);
-    return `<div class="tile ${this.sel === id ? 'sel' : ''}" data-id="${id}" style="border-color:${r.color}"><span class="ico" style="color:${r.color}">${KIND_ICON[it.kind]}</span><span class="lv">${it.ilvl}</span>${better ? '<span class="up">▲</span>' : ''}<span class="lbl">${label || it.name}</span></div>`;
+    const active = (id === 'w0' && this.g.player.active === 0) || (id === 'w1' && this.g.player.active === 1);
+    return `<div class="tile${sel}${active ? ' active' : ''}" data-id="${id}" style="--rc:${r.color}"><span class="ico">${KIND_ICON[it.kind]}</span><span class="lv">${it.ilvl}</span>${better ? '<span class="up">▲</span>' : ''}<span class="lbl">${slotName || it.name}</span></div>`;
   }
 
   render() {
-    const P = this.g.player, S = P.S;
+    const P = this.g.player;
     const slots = ['w0', 'w1', 'armor', 'helmet', 'trinket1', 'trinket2'];
-    let h = `<div class="inv"><div class="invhead"><h2>Survivor · Lv ${P.level}</h2><button class="btn close" data-act="close">✕</button></div>`;
-    h += `<div class="equip">${slots.map((s) => this.itemTile(this.slotItem(s), s, this.slotItem(s) ? null : SLOT_NAMES[s])).join('')}</div>`;
-    h += `<div class="bphead">Backpack ${P.backpack.length}/${P.backpackMax} <span class="res">⚙ ${P.scrap} scrap · ¢ ${P.caps} caps</span></div>`;
-    h += `<div class="backpack">${Array.from({ length: P.backpackMax }, (_, i) => this.itemTile(P.backpack[i], 'b' + i)).join('')}</div>`;
-    h += `<div class="detail">${this.sel ? this.detail(this.sel) : this.summary()}</div>`;
-    h += `</div>`;
+    let h = `<div class="inv"><div class="invhead"><div class="ttl">Inventory <span>Lv ${P.level}</span></div><div class="res">⚙ ${P.scrap} <em>scrap</em> · ¢ ${P.caps} <em>caps</em></div><button class="btn close" data-act="close" aria-label="Close">✕</button></div>`;
+    h += `<div class="invbody"><div class="invleft">`;
+    h += `<div class="sect">Equipped</div><div class="grid equip">${slots.map((s) => this.itemTile(this.slotItem(s), s, this.slotItem(s) ? null : SLOT_NAMES[s])).join('')}</div>`;
+    h += `<div class="sect">Backpack <span>${P.backpack.length} / ${P.backpackMax}</span></div>`;
+    h += `<div class="grid">${Array.from({ length: P.backpackMax }, (_, i) => this.itemTile(P.backpack[i], 'b' + i)).join('')}</div>`;
+    h += `</div><div class="detail">${this.sel ? this.detail(this.sel) : this.summary()}</div></div></div>`;
     return h;
   }
 
   summary() {
     const P = this.g.player, S = P.S;
-    const ammo = Object.keys(AMMO).filter((k) => P.ammo[k] > 0 || P.wr.some((w) => w && w.ammo === k)).map((k) => `<span>${AMMO[k].icon} ${AMMO[k].name}: ${P.ammo[k]}</span>`).join('');
+    const red = Math.round(Math.min(0.75, S.armor / (S.armor + 50 + P.level * 5)) * 100);
     const lines = [
-      ['Health', `${Math.ceil(P.hp)} / ${P.maxHp}`], ['Armor', `${Math.round(S.armor)} (${Math.round(Math.min(0.75, S.armor / (S.armor + 50 + P.level * 5)) * 100)}% dmg reduction)`],
-      ['Regen', S.regen.toFixed(1) + '/s'], ['Crit', `${Math.round(S.critChance * 100)}% · x${(1.5 + S.critDmg).toFixed(2)}`], ['Speed', `+${Math.round(S.speedPct * 100)}%`],
-      ['Radiation', `${Math.round(P.rad)} (resist ${Math.round(Math.min(0.9, S.radResist) * 100)}%)`],
+      ['Health', `${Math.ceil(P.hp)} / ${P.maxHp}`], ['Armor', `${Math.round(S.armor)} · −${red}%`],
+      ['Regen', S.regen.toFixed(1) + ' /s'], ['Crit', `${Math.round(S.critChance * 100)}% · ×${(1.5 + S.critDmg).toFixed(2)}`],
+      ['Speed', `+${Math.round(S.speedPct * 100)}%`], ['Rad', `${Math.round(P.rad)} · ${Math.round(Math.min(0.9, S.radResist) * 100)}% res`],
     ];
-    let h = `<div class="stats">${lines.map(([a, b]) => `<div><b>${a}</b> ${b}</div>`).join('')}</div>`;
-    h += `<div class="ammo">${ammo}</div>`;
-    h += `<div class="consum"><button class="btn small" data-act="antirad">Use Rad-X (${P.antirad})</button><button class="btn small" data-act="medkit">Use Medkit (${P.meds})</button></div>`;
-    h += `<div class="craft"><div class="ttl">Workbench (scrap)</div>${RECIPES.map((r) => `<button class="btn small" data-act="craft" data-r="${r.id}" ${P.scrap < r.cost || (r.ok && !r.ok(P)) ? 'disabled' : ''}>${r.name} · ${r.cost}⚙</button>`).join('')}</div>`;
-    const perks = Object.entries(P.perks).map(([id, r]) => `${this.g.perkName(id)}${r > 1 ? ' ' + r : ''}`).join(' · ');
-    if (perks) h += `<div class="perklist"><b>Perks:</b> ${perks}</div>`;
+    let h = `<div class="sect">Stats</div><div class="kv">${lines.map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('')}</div>`;
+    const ammo = Object.keys(AMMO).filter((k) => P.ammo[k] > 0 || P.wr.some((w) => w && w.ammo === k));
+    h += `<div class="sect">Ammo</div><div class="chips">${ammo.map((k) => `<span class="chip" title="${AMMO[k].name}">${AMMO[k].icon} ${AMMO[k].name} <b>${P.ammo[k]}</b></span>`).join('')}</div>`;
+    h += `<div class="sect">Supplies</div><div class="btnrow"><button class="btn" data-act="medkit" ${P.meds <= 0 || P.hp >= P.maxHp ? 'disabled' : ''}>✚ Medkit <b>${P.meds}</b></button><button class="btn" data-act="antirad" ${P.antirad <= 0 || P.rad <= 0 ? 'disabled' : ''}>☢ Rad-X <b>${P.antirad}</b></button></div>`;
+    h += `<div class="sect">Workbench <span>⚙ ${P.scrap}</span></div><div class="btnrow">${RECIPES.map((r) => `<button class="btn" data-act="craft" data-r="${r.id}" ${P.scrap < r.cost || (r.ok && !r.ok(P)) ? 'disabled' : ''}>${r.short || r.name} <b>${r.cost}⚙</b></button>`).join('')}</div>`;
+    const perks = Object.entries(P.perks);
+    if (perks.length) h += `<div class="sect">Perks</div><div class="chips">${perks.map(([id, r]) => `<span class="chip">${this.g.perkName(id)}${r > 1 ? ` <b>${r}</b>` : ''}</span>`).join('')}</div>`;
     return h;
   }
 
@@ -112,16 +117,14 @@ export class Inventory {
     const P = this.g.player;
     const it = id.startsWith('b') ? P.backpack[+id.slice(1)] : this.slotItem(id);
     if (!it) return this.summary();
-    let h = `<div class="card">${this.describe(it)}</div>`;
+    let h = `<div class="cards2"><div class="card">${this.describe(it)}</div>`;
     if (id.startsWith('b')) {
       const slots = this.slotsFor(it);
-      for (const s of slots) {
-        const cur = this.slotItem(s);
-        if (cur) h += `<div class="card cmp"><div class="cmpttl">Equipped in ${SLOT_NAMES[s]}</div>${this.describe(cur)}</div>`;
-      }
-      h += `<div class="acts">${slots.map((s) => `<button class="btn" data-act="equip" data-slot="${s}">Equip → ${SLOT_NAMES[s]}</button>`).join('')}<button class="btn warn" data-act="scrap">Scrap (+${scrapValue(it)}⚙)</button><button class="btn ghost" data-act="drop">Drop</button></div>`;
+      for (const s of slots) { const cur = this.slotItem(s); if (cur) h += `<div class="card cmp"><div class="cmpttl">${SLOT_NAMES[s]} · equipped</div>${this.describe(cur)}</div>`; }
+      h += `</div><div class="btnrow">${slots.map((s) => `<button class="btn primary" data-act="equip" data-slot="${s}">Equip · ${SLOT_NAMES[s]}</button>`).join('')}</div>`;
+      h += `<div class="btnrow"><button class="btn warn" data-act="scrap">Scrap <b>+${scrapValue(it)}⚙</b></button><button class="btn ghost" data-act="drop">Drop</button></div>`;
     } else {
-      h += `<div class="acts"><button class="btn" data-act="unequip">Unequip</button><button class="btn warn" data-act="scrap">Scrap (+${scrapValue(it)}⚙)</button></div>`;
+      h += `</div><div class="btnrow"><button class="btn" data-act="unequip">Unequip</button><button class="btn warn" data-act="scrap">Scrap <b>+${scrapValue(it)}⚙</b></button></div>`;
     }
     return h;
   }

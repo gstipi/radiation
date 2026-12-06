@@ -273,7 +273,8 @@ export class Game {
       if (!this.player.dead) this.fx.shadow(this.player.x, this.player.y, this.player.z, 0.45);
       for (const s of this.systems) s.render?.(this.clock);
     }
-    if (this.state === 'play' || this.state === 'dying' || this.state === 'title' || this.state === 'intro') this.fx.update(dt);
+    // always flush per-frame effect lists (paused states advance with dt = 0, so nothing piles up)
+    this.fx.update(this.state === 'title' || this.state === 'intro' ? dt : this.frameDt);
     R_.render();
     this.overlay.draw(this.state === 'play' || this.state === 'dying' ? dt : 0);
     if (R_.trackFps(dt)) {

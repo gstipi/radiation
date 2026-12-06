@@ -155,9 +155,9 @@ export class FX {
     this.decal(x, y, z, radius * 1.3, 0x1e1a16, 22, { variant: 3, alpha: 0.85 });
     this.light(1, x, y + 2, z, color, 6, 0.3);
   }
-  shadow(x, y, z, r) { this.shadows.push(x, y, z, r); }
+  shadow(x, y, z, r) { if (this.shadows.length < 2400) this.shadows.push(x, y, z, r); }
   // one-frame glow halo (projectiles, orbs, lamps)
-  glow(x, y, z, size, color, a = 1) { this.glows.push(x, y, z, size, color, a); }
+  glow(x, y, z, size, color, a = 1) { if (this.glows.length < 3600) this.glows.push(x, y, z, size, color, a); }
 
   update(dt) {
     const c = this.c;

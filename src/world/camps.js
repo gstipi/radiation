@@ -171,31 +171,31 @@ export class Camps {
   tradeHtml() {
     const g = this.g, P = g.player, C = this.C, inv = g.inventory;
     const tabs = ['buy', 'sell', 'services', 'bounty'];
-    let h = `<div class="inv"><div class="invhead"><h2>${C.name}</h2><button class="btn close" data-act="close">✕</button></div>`;
-    h += `<div class="tabs">${tabs.map((t) => `<button class="btn small ${this.tab === t ? 'on' : ''}" data-tab="${t}">${t}</button>`).join('')}<span class="res">¢ ${P.caps} · ⚙ ${P.scrap}</span></div>`;
+    let h = `<div class="inv"><div class="invhead"><div class="ttl">${C.name} <span>Trader</span></div><div class="res">¢ ${P.caps} <em>caps</em> · ⚙ ${P.scrap}</div><button class="btn close" data-act="close" aria-label="Close">✕</button></div>`;
+    h += `<div class="tabs">${tabs.map((t) => `<button class="btn ${this.tab === t ? 'on' : ''}" data-tab="${t}">${t}</button>`).join('')}</div>`;
     if (this.tab === 'buy') {
-      h += `<div class="backpack trade">${C.items.map((it, i) => it ? inv.itemTile(it, 's' + i) : '<div class="tile empty"></div>').join('')}</div>`;
+      h += `<div class="sect">For sale</div><div class="grid">${C.items.map((it, i) => inv.itemTile(it, 's' + i)).join('')}</div>`;
       const it = this.sel?.startsWith('s') ? C.items[+this.sel.slice(1)] : null;
       if (it) {
         const cost = this.price(C, itemValue(it) * 2.5);
-        h += `<div class="detail"><div class="card">${inv.describe(it)}</div><div class="acts"><button class="btn big" data-act="buy" ${P.caps < cost || P.backpack.length >= P.backpackMax ? 'disabled' : ''}>Buy · ${cost} caps</button></div></div>`;
+        h += `<div class="detail"><div class="card">${inv.describe(it)}</div><div class="btnrow"><button class="btn primary" data-act="buy" ${P.caps < cost || P.backpack.length >= P.backpackMax ? 'disabled' : ''}>Buy <b>${cost}¢</b></button></div></div>`;
       } else h += `<div class="detail"><div class="hint">The trader eyes you. "Fresh stock every day. Caps only."</div></div>`;
     } else if (this.tab === 'sell') {
-      h += `<div class="backpack">${Array.from({ length: P.backpackMax }, (_, i) => inv.itemTile(P.backpack[i], 'b' + i)).join('')}</div>`;
+      h += `<div class="sect">Backpack <span>${P.backpack.length} / ${P.backpackMax}</span></div><div class="grid">${Array.from({ length: P.backpackMax }, (_, i) => inv.itemTile(P.backpack[i], 'b' + i)).join('')}</div>`;
       const it = this.sel?.startsWith('b') ? P.backpack[+this.sel.slice(1)] : null;
-      if (it) h += `<div class="detail"><div class="card">${inv.describe(it)}</div><div class="acts"><button class="btn big" data-act="sell">Sell · ${itemValue(it)} caps</button></div></div>`;
-      else h += `<div class="detail"><div class="hint">Tap an item in your backpack to sell it.</div><div class="acts"><button class="btn" data-act="sellall">Sell all common & uncommon</button></div></div>`;
+      if (it) h += `<div class="detail"><div class="card">${inv.describe(it)}</div><div class="btnrow"><button class="btn primary" data-act="sell">Sell <b>${itemValue(it)}¢</b></button></div></div>`;
+      else h += `<div class="detail"><div class="hint">Tap an item in your backpack to sell it.</div><div class="btnrow"><button class="btn" data-act="sellall">Sell all common & uncommon</button></div></div>`;
     } else if (this.tab === 'services') {
       const S = [
-        ['med', 'Medkit', 25], ['antirad', 'Rad-X', 20], ['grenade', 'Grenade', 15], ['rest', 'Rest (full heal, -400 rad)', 18],
-        ['bag', `Bigger backpack (+4 slots)`, 120 * (this.backpackBuys + 1)],
-        ...Object.keys(AMMO).map((k) => ['ammo:' + k, `${AMMO[k].icon} ${AMMO[k].name} ×${AMMO[k].drop[1] * 2}`, Math.round(AMMO[k].drop[1] * 2 * ({ light: 0.4, heavy: 1.5, shell: 1, explosive: 5, fuel: 0.3, cell: 0.8 }[k]))]),
+        ['med', '✚ Medkit', 25], ['antirad', '☢ Rad-X', 20], ['grenade', '✹ Grenade', 15], ['rest', '☾ Rest & heal', 18],
+        ['bag', `▦ Backpack +4`, 120 * (this.backpackBuys + 1)],
+        ...Object.keys(AMMO).map((k) => ['ammo:' + k, `${AMMO[k].icon} ${{ light: 'Light', heavy: 'Heavy', shell: 'Shells', explosive: 'Explosives', fuel: 'Fuel', cell: 'Cells' }[k]} ×${AMMO[k].drop[1] * 2}`, Math.round(AMMO[k].drop[1] * 2 * ({ light: 0.4, heavy: 1.5, shell: 1, explosive: 5, fuel: 0.3, cell: 0.8 }[k]))]),
       ];
-      h += `<div class="services">${S.map(([id, name, base]) => { const c = id === 'bag' ? base : this.price(C, base); const dis = P.caps < c || (id === 'bag' && P.backpackMax >= 32) || (id === 'med' && P.meds >= MAX_MEDS) || (id === 'antirad' && P.antirad >= MAX_ANTIRAD); return `<button class="btn svc" data-act="svc" data-id="${id}" data-cost="${c}" ${dis ? 'disabled' : ''}><span>${name}</span><b>${c}¢</b></button>`; }).join('')}</div>`;
+      h += `<div class="detail"><div class="btnrow svc">${S.map(([id, name, base]) => { const c = id === 'bag' ? base : this.price(C, base); const dis = P.caps < c || (id === 'bag' && P.backpackMax >= 32) || (id === 'med' && P.meds >= MAX_MEDS) || (id === 'antirad' && P.antirad >= MAX_ANTIRAD); return `<button class="btn" data-act="svc" data-id="${id}" data-cost="${c}" ${dis ? 'disabled' : ''} title="${id === 'rest' ? 'Full heal and -400 radiation' : ''}"><span>${name}</span><b>${c}¢</b></button>`; }).join('')}</div><div class="hint">Rest restores full health and clears 400 rads.</div></div>`;
     } else {
       const B = this.bounty, O = C.offer;
-      if (B) h += `<div class="detail"><div class="card"><div class="iname">Active bounty</div><div>Kill ${B.need} ${FACTIONS[B.faction]} — ${B.count}/${B.need}</div><div class="isub">Reward: ${B.caps} caps + a rare item</div></div><div class="acts"><button class="btn ghost" data-act="dropbounty">Abandon bounty</button></div></div>`;
-      else if (O && !O.taken) h += `<div class="detail"><div class="card"><div class="iname">Bounty board</div><div>"${FACTIONS[O.faction][0].toUpperCase() + FACTIONS[O.faction].slice(1)} have been raiding the supply lines. Thin them out."</div><div class="isub">Kill ${O.need} ${FACTIONS[O.faction]} · Reward: ${O.caps} caps + a rare item</div></div><div class="acts"><button class="btn big" data-act="takebounty">Accept</button></div></div>`;
+      if (B) h += `<div class="detail"><div class="card"><div class="iname">Active bounty</div><div>Kill ${B.need} ${FACTIONS[B.faction]} — ${B.count}/${B.need}</div><div class="isub">Reward: ${B.caps} caps + a rare item</div></div><div class="btnrow"><button class="btn ghost" data-act="dropbounty">Abandon bounty</button></div></div>`;
+      else if (O && !O.taken) h += `<div class="detail"><div class="card"><div class="iname">Bounty board</div><div>"${FACTIONS[O.faction][0].toUpperCase() + FACTIONS[O.faction].slice(1)} have been raiding the supply lines. Thin them out."</div><div class="isub">Kill ${O.need} ${FACTIONS[O.faction]} · Reward: ${O.caps} caps + a rare item</div></div><div class="btnrow"><button class="btn primary" data-act="takebounty">Accept bounty</button></div></div>`;
       else h += `<div class="detail"><div class="hint">No more work here today.</div></div>`;
     }
     return h + '</div>';
