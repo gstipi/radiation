@@ -10,6 +10,11 @@ import { fx as R } from '../core/rng.js';
 export const xpForLevel = (L) => Math.round(12 * Math.pow(L, 1.8) + 10);
 export const MAX_MEDS = 8, MAX_ANTIRAD = 6;
 const FISTS = { uid: -1, kind: 'weapon', base: 'fists', ilvl: 1, rarity: 0, affixes: [], name: 'Bare Fists' };
+// Weapon slots: ranged main/off hand, melee main/off hand. A two-handed weapon in a main slot
+// leaves that set's off hand empty. The survivor switches sets automatically.
+export const R1 = 0, R2 = 1, M1 = 2, M2 = 3;
+const RANGED = [R1, R2], MELEE = [M1, M2];
+const DUAL_PENALTY = 0.15;
 
 export class Player {
   constructor(game) {
@@ -22,7 +27,7 @@ export class Player {
   reset() {
     this.x = 0; this.z = 0; this.y = 0; this.vx = 0; this.vz = 0; this.kx = 0; this.kz = 0; this.r = 0.45; this.yaw = 0.8;
     this.level = 1; this.xp = 0; this.perks = {}; this.pendingLevels = 0;
-    this.weapons = [null, null]; this.active = 0;
+    this.weapons = [null, null, null, null]; this.mode = 'ranged'; this.cd = [0, 0, 0, 0]; this.altR = R1; this.altM = M1; this.swingDir = 1; this.drawBonusT = 0; this.nearT = 0; this.nearD = 99;
     this.equip = { armor: null, helmet: null, trinket1: null, trinket2: null };
     this.backpack = []; this.backpackMax = 16;
     this.ammo = {}; for (const k in AMMO) this.ammo[k] = 0;
@@ -30,13 +35,18 @@ export class Player {
     this.grenades = 2; this.grenadeT = 0;
     this.rad = 0; this.radRate = 0; this.dead = false;
     this.dashCharges = 1; this.dashT = 0; this.dashCd = 0; this.invuln = 0; this.dashDir = { x: 0, z: 1 };
-    this.fireCd = 0; this.target = null; this.targetT = 0; this.swingT = 0; this.recoil = 0; this.walk = 0; this.spin = 0;
+    this.target = null; this.targetT = 0; this.swingT = 0; this.recoil = 0; this.walk = 0; this.spin = 0;
     this.idleT = 0; this.healHot = 0; this.hurtFlash = 0; this.noise = 0; this.frenzyStacks = 0; this.frenzyT = 0;
     this.buffs = []; this.kills = 0; this.dmgTaken = 0;
     this.recalc(true);
   }
 
-  get weapon() { return this.weapons[this.active]; }
+  // primary item / runtime of the active set (for HUD and movement slowdown)
+  get weapon() { const set = this.mode === 'melee' ? MELEE : RANGED; return this.weapons[set[0]] || this.weapons[set[1]] || null; }
+  activeHands() { const set = this.mode === 'melee' ? MELEE : RANGED; return set.filter((i) => this.weapons[i]); }
+  hasAmmo(i) { const it = this.weapons[i]; return !!it && ((it.magAmmo ?? 0) > 0 || this.ammo[this.wr[i].ammo] > 0); }
+  canFire(i) { const it = this.weapons[i]; return !!it && (it.magAmmo ?? 0) > 0 && !(it.reloadT > 0); }
+  isTwoHanded(i) { const it = this.weapons[i]; return !!it && WEAPONS[it.base].hands === 2; }
 
   recalc(fill = false) {
     const prevMax = this.S ? this.maxHp : 0;
@@ -49,6 +59,11 @@ export class Player {
     this.baseMaxHp = this.S.maxHpTotal;
     this.wr = this.weapons.map((w) => (w ? weaponRuntime(w, this.S) : null));
     this.fistsR = weaponRuntime(FISTS, this.S);
+    // dual wielding: mild spread/reload penalty (removed by Akimbo) plus dual-wield perk bonuses
+    this.dualR = !!(this.wr[R1] && this.wr[R2]); this.dualM = !!(this.wr[M1] && this.wr[M2]);
+    const pen = DUAL_PENALTY * Math.max(0, 1 - this.S.akimbo);
+    if (this.dualR) for (const i of RANGED) { const w = this.wr[i]; w.spread *= 1 + pen; w.reload *= 1 + pen; w.rate *= 1 + this.S.dualRate; w.crit += this.S.dualCrit; w.dual = true; }
+    if (this.dualM) for (const i of MELEE) { const w = this.wr[i]; w.rate *= 1 + this.S.twinRate; w.bleed += this.S.twinRate * 0.6; w.dual = true; }
     this.dashMax = this.S.dashCharges;
     this.grenadeMax = 2 + this.S.grenadeCount;
     if (fill) { this.hp = this.maxHp; this.dashCharges = this.dashMax; }
@@ -59,32 +74,25 @@ export class Player {
   get maxHp() { return Math.max(10, Math.round(this.baseMaxHp * (1 - Math.min(0.85, this.rad / 1000 * 0.85)))); }
 
   buildWeaponMesh() {
-    const slot = this.rig.weaponSlot;
-    const key = this.currentWeaponKey();
-    if (slot.userData.key === key) return;
-    slot.userData.key = key;
-    while (slot.children.length) { const c = slot.children.pop(); c.geometry?.dispose(); }
-    const w = this.curRuntime();
-    if (w.base.model.kind !== 'none') slot.add(buildWeaponMesh(w.base, this.rig.mat));
-  }
-  currentWeaponKey() { const w = this.weapons[this.active]; return w ? w.uid + ':' + this.active : 'fists'; }
-
-  curRuntime() {
-    const w = this.wr[this.active];
-    if (w && this.canUse(this.active)) return w;
-    return this.fistsR;
-  }
-  canUse(i) {
-    const it = this.weapons[i], w = this.wr[i];
-    if (!it) return false;
-    if (w.melee) return true;
-    return (it.magAmmo ?? 0) > 0 || this.ammo[w.ammo] > 0;
+    const rig = this.rig, hands = this.activeHands();
+    const key = this.mode + ':' + hands.map((i) => this.weapons[i].uid).join(',');
+    if (rig.weaponSlot.userData.key === key) return;
+    rig.weaponSlot.userData.key = key;
+    for (const slot of [rig.weaponSlot, rig.weaponSlotL]) while (slot.children.length) { const c = slot.children.pop(); c.geometry?.dispose(); }
+    const main = hands[0] !== undefined ? this.wr[hands[0]] : this.fistsR, off = hands[1] !== undefined ? this.wr[hands[1]] : null;
+    if (main.base.model.kind !== 'none') rig.weaponSlot.add(buildWeaponMesh(main.base, rig.mat));
+    if (off) rig.weaponSlotL.add(buildWeaponMesh(off.base, rig.mat));
+    rig.weaponSlot.position.x = off ? 0.16 : 0.1;
   }
 
+  curRuntime() { const h = this.activeHands(); return h.length ? this.wr[h[0]] : this.fistsR; }
+
+  // Low-level slot assignment. Keeps sets tidy: an off hand is only used next to a one-handed main weapon.
   setWeapon(slot, item) {
     const old = this.weapons[slot];
     this.weapons[slot] = item;
     if (item && item.magAmmo === undefined) item.magAmmo = WEAPONS[item.base].mag || 0;
+    for (const [m, o] of [[R1, R2], [M1, M2]]) if (!this.weapons[m] && this.weapons[o]) { this.weapons[m] = this.weapons[o]; this.weapons[o] = null; }
     this.recalc();
     return old;
   }
@@ -129,12 +137,12 @@ export class Player {
   update(dt, input) {
     const g = this.g, S = this.S, world = g.world;
     if (this.dead) { this.rig.body.rotation.x = Math.min(Math.PI / 2, this.rig.body.rotation.x + dt * 3); this.rig.body.position.y = Math.max(-0.3, this.rig.body.position.y - dt); return; }
+    this.updateMode(dt);
     const w = this.curRuntime();
-    this.buildWeaponMesh();
     // --- movement ---
     const md = g.renderer.screenToWorldDir(input.move.x, input.move.y, { x: 0, z: 0 });
     const mag = Math.hypot(input.move.x, input.move.y);
-    let speed = 5 * (1 + S.speedPct) * (1 - (this.fireCd > 0 || this.spin > 0 ? w.moveSlow : 0));
+    let speed = 5 * (1 + S.speedPct) * (1 - (this.mode === 'ranged' && (this.idleT < 0.4 || this.spin > 0) ? w.moveSlow : 0));
     if (g.vehicle?.driving) speed = 0;
     const tvx = md.x * speed, tvz = md.z * speed;
     const acc = 1 - Math.exp(-dt * 14);
@@ -158,56 +166,38 @@ export class Player {
     this.y = world.gen.height(this.x, this.z);
     const moving = mag > 0.1;
     // --- targeting ---
+    const hands = this.activeHands(), melee = this.mode === 'melee';
     this.targetT -= dt;
-    const range = w.melee ? Math.max(5, w.reach + 3) : w.range;
+    const range = melee ? Math.max(5, this.meleeReach() + 3) : Math.max(...hands.filter((i) => this.hasAmmo(i)).map((i) => this.wr[i].range), 0) || this.fistsR.reach + 3;
     if (this.targetT <= 0 || !this.target || !this.target.alive || this.target.hidden) {
       this.targetT = 0.12;
-      this.target = this.pickTarget(range, w);
+      this.target = this.pickTarget(range, melee);
     }
     const t = this.target;
     let aimYaw = moving ? Math.atan2(md.x, md.z) : this.yaw;
     if (t) aimYaw = Math.atan2(t.x - this.x, t.z - this.z);
     this.yaw = turnTo(this.yaw, aimYaw, dt * 16);
     // --- weapon handling ---
-    this.fireCd -= dt;
-    const it = this.weapons[this.active];
+    for (let i = 0; i < 4; i++) this.cd[i] -= dt;
+    this.drawBonusT -= dt;
     this.frenzyT -= dt; if (this.frenzyT <= 0) this.frenzyStacks = 0;
     const rateMul = 1 + this.frenzyStacks * S.frenzy;
-    if (it && !w.melee && w === this.wr[this.active]) {
-      // reload
-      if (it.reloadT > 0) {
-        it.reloadT -= dt;
-        if (it.reloadT <= 0) { const need = w.mag - it.magAmmo, got = Math.min(need, this.ammo[w.ammo]); this.ammo[w.ammo] -= got; it.magAmmo += got; it.reloadT = 0; }
-      } else if (it.magAmmo <= 0 && this.ammo[w.ammo] > 0) this.startReload(it, w);
-      else if (!t && it.magAmmo < w.mag && this.ammo[w.ammo] > 0) { this.idleT += dt; if (this.idleT > 1.2) this.startReload(it, w); }
+    // reloads run in the background for both guns, even while fighting in melee
+    for (const i of RANGED) {
+      const it = this.weapons[i]; if (!it) continue;
+      const rw = this.wr[i];
+      if (it.reloadT > 0) { it.reloadT -= dt; if (it.reloadT <= 0) { const got = Math.min(rw.mag - it.magAmmo, this.ammo[rw.ammo]); this.ammo[rw.ammo] -= got; it.magAmmo += got; it.reloadT = 0; } }
+      else if (it.magAmmo <= 0 && this.ammo[rw.ammo] > 0) this.startReload(it, rw);
+      else if ((!t || melee) && it.magAmmo < rw.mag && this.ammo[rw.ammo] > 0 && this.idleT > 1.2) this.startReload(it, rw);
     }
-    if (t) this.idleT = 0;
-    if (w.spinup) this.spin = t ? Math.min(1, this.spin + dt / w.spinup) : Math.max(0, this.spin - dt);
-    const inRange = t && (w.melee ? Math.hypot(t.x - this.x, t.z - this.z) < w.reach + t.r + 0.2 : true);
+    this.idleT = t && !melee ? 0 : this.idleT + dt;
+    if (this.wr[R1]?.spinup) this.spin = t && !melee ? Math.min(1, this.spin + dt / this.wr[R1].spinup) : Math.max(0, this.spin - dt);
     const facing = t && Math.abs(angDiff(this.yaw, aimYaw)) < 0.5;
-    if (t && inRange && facing && this.fireCd <= 0 && !(it && it.reloadT > 0 && w === this.wr[this.active])) {
-      if (w.melee) {
-        this.fireCd = 1 / (w.rate * rateMul);
-        this.swingT = Math.min(0.25, this.fireCd * 0.9); this.swingDur = this.swingT;
-        g.combat.swing(w, this.x, this.z, this.yaw);
-        if (w.legendary === 'twin') setTimeout(() => !this.dead && g.combat.swing(w, this.x, this.z, this.yaw), 120);
-        g.audio.play(w.sfx);
-      } else if (it.magAmmo > 0) {
-        const spinMul = w.spinup ? 0.25 + 0.75 * this.spin : 1;
-        this.fireCd = 1 / (w.rate * rateMul * spinMul);
-        if (!(R.next() < w.ammoSave)) it.magAmmo--;
-        const mxp = this.x + Math.sin(this.yaw) * 0.85, mzp = this.z + Math.cos(this.yaw) * 0.85, myp = this.y + 1.08;
-        g.combat.fire(w, mxp, myp, mzp, this.yaw, t, moving);
-        this.recoil = Math.min(0.25, this.recoil + 0.1);
-        if (w.proj !== 'flame') { g.fx.flash(mxp, myp, mzp, w.proj === 'pellet' ? 0.9 : 0.55, w.proj === 'laser' ? 0xff6040 : w.proj === 'rail' || w.proj === 'arc' ? 0x60c0ff : 0xffc060, 0.05); g.fx.light(0, mxp, myp + 0.3, mzp, 0xffb060, 3, 0.06); }
-        g.audio.play(w.sfx);
-        this.noise = 1.5;
-        if (it.magAmmo <= 0 && this.ammo[w.ammo] > 0) this.startReload(it, w);
-      }
+    if (t && facing) {
+      const dist = Math.hypot(t.x - this.x, t.z - this.z);
+      if (melee) this.tryMelee(t, dist, rateMul);
+      else this.tryShoot(t, dist, rateMul, moving);
     }
-    // auto-swap when out of ammo
-    if (it && !this.canUse(this.active) && this.weapons[1 - this.active] && this.canUse(1 - this.active)) this.swap();
-    if (input.consume('swap')) this.swap(true);
     this.noise -= dt;
     // --- consumables ---
     this.grenadeT -= dt * (1 + S.grenadeCdPct);
@@ -229,13 +219,86 @@ export class Player {
   }
 
   startReload(it, w) { if (it.reloadT > 0 || it.magAmmo >= w.mag) return; it.reloadT = w.reload; this.idleT = 0; this.g.audio.play('reload'); }
-  swap(manual) {
-    if (!this.weapons[1 - this.active]) { if (manual) this.g.audio.play('deny'); return; }
-    this.active = 1 - this.active; this.fireCd = Math.max(this.fireCd, 0.25); this.target = null; this.spin = 0;
-    this.g.audio.play('reload');
+
+  meleeReach() { const m = MELEE.filter((i) => this.weapons[i]); return m.length ? Math.max(...m.map((i) => this.wr[i].reach)) : this.fistsR.reach; }
+
+  // Automatic melee/ranged switching with hysteresis.
+  updateMode(dt) {
+    const g = this.g;
+    this.nearT -= dt;
+    if (this.nearT <= 0) { // distance to the nearest visible threat
+      this.nearT = 0.1; this.nearD = 99;
+      for (const e of g.enemies.hash.query(this.x, this.z, 8, [])) { if (!e.alive || e.hidden || e.spawnT < 0.3) continue; const d = Math.hypot(e.x - this.x, e.z - this.z) - e.r; if (d < this.nearD) this.nearD = d; }
+    }
+    const guns = RANGED.filter((i) => this.weapons[i]), blades = MELEE.filter((i) => this.weapons[i]);
+    const gunsAmmo = guns.some((i) => this.hasAmmo(i)), gunsReady = guns.some((i) => this.canFire(i));
+    const reach = this.meleeReach(), d = this.nearD;
+    let want = this.mode;
+    if (!gunsAmmo) want = 'melee';                                    // nothing to shoot: fists or blades
+    else if (!blades.length) want = 'ranged';                           // no melee weapon: keep shooting point-blank
+    else if (this.mode === 'ranged' && ((d < reach + 0.9 && this.meleeWorthIt(guns, blades)) || (!gunsReady && d < 4.5))) want = 'melee';
+    else if (this.mode === 'melee' && d > reach + 2.2 && (gunsReady || d > 6)) want = 'ranged';
+    if (want === this.mode) return;
+    this.mode = want; this.target = null; this.targetT = 0;
+    const draw = this.S.quickDraw ? 0 : 0.22;
+    for (const i of want === 'melee' ? MELEE : RANGED) this.cd[i] = Math.max(this.cd[i], draw);
+    if (this.S.quickDraw) this.drawBonusT = 2;
+    this.spin = 0;
+    this.buildWeaponMesh();
+    g.audio.play(want === 'melee' ? 'swing' : 'reload');
   }
 
-  pickTarget(range, w) {
+  // Is drawing melee worth it at close range? Compare sustained damage of the two sets
+  // (melee counts extra for hitting several enemies per swing). Empty/reloading guns always allow melee.
+  meleeWorthIt(guns, blades) {
+    const dps = (w) => w.dmg * (w.pellets || 1) * (w.projectiles || 1) * w.rate * (1 + w.crit * (w.critDmg - 1));
+    let gun = 0, mel = 0;
+    for (const i of guns) if (this.canFire(i)) gun += dps(this.wr[i]);
+    for (const i of blades) mel += dps(this.wr[i]) * 1.3;
+    return mel >= gun * 0.7;
+  }
+
+  tryMelee(t, dist, rateMul) {
+    const g = this.g, hands = MELEE.filter((i) => this.weapons[i]);
+    const order = hands.length ? (hands.length > 1 && this.altM === M2 ? [M2, M1] : hands) : [-1];
+    for (const h of order) {
+      const w = h < 0 ? this.fistsR : this.wr[h], ci = h < 0 ? M1 : h;
+      if (this.cd[ci] > 0 || dist > w.reach + t.r + 0.2) continue;
+      this.cd[ci] = 1 / (w.rate * rateMul);
+      if (hands.length > 1) { const o = h === M1 ? M2 : M1; this.cd[o] = Math.max(this.cd[o], 0.1); this.altM = o; }
+      this.swingDir = h === M2 ? -1 : 1;
+      this.swingT = Math.min(0.25, this.cd[ci] * 0.9); this.swingDur = this.swingT;
+      g.combat.swing(w, this.x, this.z, this.yaw);
+      if (w.legendary === 'twin') setTimeout(() => !this.dead && g.combat.swing(w, this.x, this.z, this.yaw), 120);
+      g.audio.play(w.sfx);
+      return;
+    }
+  }
+
+  tryShoot(t, dist, rateMul, moving) {
+    const g = this.g, hands = RANGED.filter((i) => this.weapons[i]);
+    const order = hands.length > 1 && this.altR === R2 ? [R2, R1] : hands;
+    for (const h of order) {
+      const it = this.weapons[h], w = this.wr[h];
+      if (this.cd[h] > 0 || !this.canFire(h) || dist > w.range + t.r) continue;
+      const spinMul = w.spinup ? 0.25 + 0.75 * this.spin : 1;
+      this.cd[h] = 1 / (w.rate * rateMul * spinMul);
+      if (hands.length > 1) { const o = h === R1 ? R2 : R1; this.cd[o] = Math.max(this.cd[o], 0.05); this.altR = o; } // alternate hands
+      if (!(R.next() < w.ammoSave)) it.magAmmo--;
+      // muzzle: from the firing hand
+      const side = this.dualR ? (h === R1 ? 0.2 : -0.2) : 0, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
+      const mxp = this.x + sy * 0.85 + cy * side, mzp = this.z + cy * 0.85 - sy * side, myp = this.y + 1.08;
+      g.combat.fire(w, mxp, myp, mzp, this.yaw, t, moving);
+      this.recoil = Math.min(0.25, this.recoil + 0.1);
+      if (w.proj !== 'flame') { g.fx.flash(mxp, myp, mzp, w.proj === 'pellet' ? 0.9 : 0.55, w.proj === 'laser' ? 0xff6040 : w.proj === 'rail' || w.proj === 'arc' ? 0x60c0ff : 0xffc060, 0.05); g.fx.light(0, mxp, myp + 0.3, mzp, 0xffb060, 3, 0.06); }
+      g.audio.play(w.sfx);
+      this.noise = 1.5;
+      if (it.magAmmo <= 0 && this.ammo[w.ammo] > 0) this.startReload(it, w);
+      return;
+    }
+  }
+
+  pickTarget(range, melee) {
     const g = this.g;
     let best = null, bs = Infinity;
     for (const e of g.enemies.hash.query(this.x, this.z, range, [])) {
@@ -244,7 +307,7 @@ export class Player {
       if (d > range + e.r) continue;
       let score = d - (e === this.target ? 2 : 0) - (e.boss ? 3 : 0) - (e.state === 'windup' && e.def.behavior === 'explode' ? 3 : 0);
       if (score < bs) {
-        if (!w.melee && d > 2.5 && g.world.lineBlocked(this.x, this.z, e.x, e.z, 1.0)) continue;
+        if (!melee && d > 2.5 && g.world.lineBlocked(this.x, this.z, e.x, e.z, 1.0)) continue;
         bs = score; best = e;
       }
     }
@@ -300,7 +363,7 @@ export class Player {
     if (this.swingT > 0) {
       this.swingT -= dt;
       const k = 1 - this.swingT / this.swingDur;
-      rig.arms.rotation.y = -1.2 + k * 2.4; rig.arms.rotation.x = -0.3 * Math.sin(k * Math.PI);
+      rig.arms.rotation.y = (-1.2 + k * 2.4) * this.swingDir; rig.arms.rotation.x = -0.3 * Math.sin(k * Math.PI);
     } else { rig.arms.rotation.y *= 0.8; rig.arms.rotation.x *= 0.8; }
     // blink while invulnerable after dash
     rig.root.visible = !(this.invuln > 0 && this.dashT <= 0 && Math.floor(this.invuln * 30) % 2 === 0);

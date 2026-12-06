@@ -9,6 +9,7 @@ export const BASE_STATS = {
   thorns: 0, burnChance: 0, shockChance: 0, bleedChance: 0, elemDmgPct: 0,
   turret: 0, drone: 0, dodge: 0, ammoSave: 0, frenzy: 0, execute: 0, meleeArcPct: 0, reachPct: 0,
   firstShot: 0, closeDmg: 0, farDmg: 0, eliteDmgPct: 0, medkitPct: 0, stunChance: 0, moveShoot: 0, shockwave: 0,
+  akimbo: 0, dualRate: 0, dualCrit: 0, twinRate: 0, quickDraw: 0,
 };
 
 export const STAT_LABELS = {
@@ -21,6 +22,7 @@ export const STAT_LABELS = {
   thorns: ['Thorns', 'flat'], burnChance: ['Burn chance', 'pct'], shockChance: ['Shock chance', 'pct'], bleedChance: ['Bleed chance', 'pct'], elemDmgPct: ['Elemental damage', 'pct'],
   turret: ['Auto-turret', 'flat'], drone: ['Combat drone', 'flat'], dodge: ['Dodge chance', 'pct'], ammoSave: ['Ammo save chance', 'pct'], frenzy: ['Kill frenzy', 'pct'], execute: ['Execute threshold', 'pct'],
   meleeArcPct: ['Swing arc', 'pct'], reachPct: ['Melee reach', 'pct'], firstShot: ['First-shot damage', 'pct'], closeDmg: ['Close-range damage', 'pct'], farDmg: ['Long-range damage', 'pct'], eliteDmgPct: ['Damage vs elites/bosses', 'pct'],
+  akimbo: ['Akimbo training', 'flat'], dualRate: ['Dual-wield fire rate', 'pct'], dualCrit: ['Dual-wield crit chance', 'pct'], twinRate: ['Twin-blade attack speed', 'pct'], quickDraw: ['Quick draw', 'flat'],
   medkitPct: ['Medkit healing', 'pct'], stunChance: ['Stun chance', 'pct'], moveShoot: ['Accuracy while moving', 'pct'], shockwave: ['Melee shockwave', 'flat'],
 };
 

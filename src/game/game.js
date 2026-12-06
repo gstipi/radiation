@@ -110,12 +110,12 @@ export class Game {
     this.initRunSystems();
     const P = this.player, kit = KITS.find((k) => k.id === kitId) || KITS[0];
     const rng = new RNG(seed ^ 0x5eed);
-    const ws = kit.weapons === 'rare' ? [0, 1].map(() => { const pool = Object.values(WEAPONS).filter((w) => w.minLvl <= 4 && !w.hidden); return rng.pick(pool).id; }) : kit.weapons;
-    ws.forEach((id, i) => P.setWeapon(i, makeWeapon(rng, id, 1, kit.weapons === 'rare' ? 2 : 0)));
+    const pool = (melee) => Object.values(WEAPONS).filter((w) => w.minLvl <= 4 && !w.hidden && (w.family === 'melee') === melee);
+    const ws = kit.weapons === 'rare' ? [rng.pick(pool(false)).id, rng.pick(pool(true)).id] : kit.weapons;
+    this.placeWeapons(ws.map((id) => makeWeapon(rng, id, 1, kit.weapons === 'rare' ? 2 : 0)));
     if (kit.perks) Object.assign(P.perks, kit.perks);
     for (const k in AMMO) P.ammo[k] = Math.round(AMMO[k].start * (P.wr.some((w) => w && w.ammo === k) ? 1 : 0.15));
     P.recalc(true);
-    P.active = P.wr[0] && !P.wr[0].melee ? 0 : 1;
     const life = Save.life(); life.runs++; Save.saveLife(life);
     this.world.ensureAround(0, 0);
     this.renderer.snap(0, 0, 0);
@@ -123,6 +123,16 @@ export class Game {
     const go = () => { this.screens.hide(); this.hud.show(true); this.state = 'play'; this.hud.toast('Find the Epicenter. Follow the ☢ arrow.', '#9aff40', 5); this.persist(); };
     if (!this.settings.seenIntro) { this.settings.seenIntro = true; this.saveSettings(); this.state = 'intro'; this.screens.intro(go); }
     else go();
+  }
+
+  // Put weapons into the first fitting slot of the right set (ranged/melee, one/two-handed); extras go to the backpack.
+  placeWeapons(items) {
+    const inv = this.inventory, P = this.player;
+    for (const it of items) {
+      if (!it) continue;
+      const s = inv.slotsFor(it).find((sl) => !inv.slotItem(sl) && !inv.lockedBy(sl));
+      if (s) inv.setSlot(s, it); else P.backpack.push(it);
+    }
   }
 
   continueRun() {
@@ -133,9 +143,11 @@ export class Game {
     this.initRunSystems();
     const P = this.player;
     setUid(d.uid || 1);
-    Object.assign(P, { x: d.p.x, z: d.p.z, level: d.p.level, xp: d.p.xp, perks: d.p.perks, rad: d.p.rad, meds: d.p.meds, antirad: d.p.antirad, scrap: d.p.scrap, caps: d.p.caps, grenades: d.p.grenades, kills: d.p.kills, active: d.p.active });
+    Object.assign(P, { x: d.p.x, z: d.p.z, level: d.p.level, xp: d.p.xp, perks: d.p.perks, rad: d.p.rad, meds: d.p.meds, antirad: d.p.antirad, scrap: d.p.scrap, caps: d.p.caps, grenades: d.p.grenades, kills: d.p.kills });
     P.ammo = { ...P.ammo, ...d.p.ammo };
-    P.weapons = d.p.weapons; P.equip = d.p.equip; P.backpack = d.p.backpack;
+    P.equip = d.p.equip; P.backpack = d.p.backpack;
+    if (d.p.weapons.length === 4) P.weapons = d.p.weapons;
+    else { P.weapons = [null, null, null, null]; this.placeWeapons(d.p.weapons); } // migrate 2-slot saves
     for (const w of P.weapons) if (w) w.reloadT = 0;
     P.recalc(true);
     P.hp = Math.min(P.maxHp, d.p.hp);
@@ -154,7 +166,7 @@ export class Game {
     const strip = (it) => (it ? { ...it, reloadT: 0 } : null);
     Save.saveRun({
       v: 1, seed: this.seed, diff: this.diffId, kit: this.kitId, time: this.time, maxDist: this.maxDist, won: this.won, bossesKilled: this.bossesKilled, uid: nextUid(),
-      p: { x: this.inDungeon ? this.dungeon.E.x : P.x, z: this.inDungeon ? this.dungeon.E.z + 2.5 : P.z, hp: P.hp, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, active: P.active, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
+      p: { x: this.inDungeon ? this.dungeon.E.x : P.x, z: this.inDungeon ? this.dungeon.E.z + 2.5 : P.z, hp: P.hp, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
       sys: Object.fromEntries(this.systems.filter((s) => s.save).map((s) => [s.name, s.save()])),
     });
   }
@@ -338,7 +350,9 @@ export class Game {
   levelUp() {
     const P = this.player;
     const fam = {};
-    for (const w of P.wr) if (w) fam[w.family] = (fam[w.family] || 0) + (w === P.wr[P.active] ? 1.2 : 0.8);
+    P.wr.forEach((w, i) => { if (w) fam[w.family] = (fam[w.family] || 0) + ((i < 2) === (P.mode === 'ranged') ? 1.2 : 0.8); });
+    if (P.dualR) fam.dual = 1.2;
+    if (P.dualM) fam.dualmelee = 1.2;
     const offers = rollPerks(this.rng, P.perks, P.level, fam);
     if (!offers.length) { P.pendingLevels = 0; return; }
     this.state = 'levelup'; this.input.endJoy();

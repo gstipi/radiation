@@ -387,10 +387,11 @@ export function buildPlayer() {
     }
   }));
   const weaponSlot = new THREE.Group(); weaponSlot.position.set(0.1, -0.2, 0.42); arms.add(weaponSlot);
+  const weaponSlotL = new THREE.Group(); weaponSlotL.position.set(-0.14, -0.2, 0.42); arms.add(weaponSlotL); // off-hand (dual wield)
   // x-ray silhouette so the player stays visible behind buildings
   const xray = new THREE.MeshBasicMaterial({ color: 0xffd080, transparent: true, opacity: 0.35, depthFunc: THREE.GreaterDepth, depthWrite: false });
   const sil = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.1, 3, 8), xray); sil.position.y = 0.85; sil.renderOrder = 10; root.add(sil);
-  return { root, body, legL, legR, arms, weaponSlot, mat };
+  return { root, body, legL, legR, arms, weaponSlot, weaponSlotL, mat };
 }
 
 // --- Weapon models ---
@@ -402,6 +403,7 @@ export function buildWeaponMesh(w, mat) {
     case 'pistol':
       g.add('box', { z: 0.08, y: 0.02, sx: 0.08, sy: 0.1, sz: L * 0.7 }, c); barrel(0.08, L * 0.6);
       g.add('box', { y: -0.1, z: -0.04, sx: 0.07, sy: 0.18, sz: 0.1, rx: 0.3 }, c2); g.add('cyl12', { z: 0.02, y: 0.0, sx: 0.12, sy: 0.12, sz: 0.12, rx: Math.PI / 2 }, 0x4a4a4a);
+      if (m.mag) g.add('box', { y: -0.26, z: 0.0, sx: 0.05, sy: 0.22, sz: 0.07, rx: 0.15 }, 0x1a1a1a);
       break;
     case 'rifle':
       g.add('box', { z: L * 0.2, sx: 0.08, sy: 0.12, sz: L * 0.75 }, c); barrel(L * 0.45, L * 0.55);
@@ -424,6 +426,7 @@ export function buildWeaponMesh(w, mat) {
     case 'blade': g.add('cyl8', { z: 0.08, sx: 0.06, sy: 0.25, sz: 0.06, rx: Math.PI / 2 }, c2); g.add('box', { z: 0.21, sx: 0.16, sy: 0.04, sz: 0.04 }, 0x5a5a5a); g.add('box', { z: 0.24 + L / 2, y: 0.02, sx: 0.02, sy: 0.12, sz: L }, c); g.add('cone4', { z: 0.24 + L, y: 0.02, sx: 0.02, sy: 0.15, sz: 0.12, rx: Math.PI / 2 }, c); break;
     case 'blunt': g.add('cyl8', { z: 0, sx: 0.07, sy: L, sz: 0.07, rx: Math.PI / 2 }, c2); g.add(m.head > 0.25 ? 'box' : 'cyl12', { z: L, sx: m.head ?? 0.25, sy: m.head ?? 0.25, sz: (m.head ?? 0.25) * 1.4, rx: m.head > 0.25 ? 0 : Math.PI / 2 }, c); break;
     case 'chainsaw': g.add('box', { sx: 0.2, sy: 0.25, sz: 0.4 }, 0xb08020); g.add('box', { z: 0.2 + L / 2, sx: 0.05, sy: 0.16, sz: L }, c); for (let i = 0; i < 8; i++) g.add('box', { z: 0.25 + (i / 8) * L, y: 0.09, sx: 0.06, sy: 0.03, sz: 0.04 }, 0x5a5a5a); break;
+    case 'hatchet': g.add('cyl8', { z: 0.05, sx: 0.06, sy: L, sz: 0.06, rx: Math.PI / 2 }, c2); g.add('box', { z: L * 0.92, y: 0.08, sx: 0.04, sy: 0.22, sz: 0.16 }, c); g.add('box', { z: L * 0.92, y: 0.19, sx: 0.035, sy: 0.04, sz: 0.24 }, 0xd0d0d8); break;
     case 'fist': g.add('ico2', { z: 0.05, sx: 0.3, sy: 0.3, sz: 0.38 }, c); g.add('cyl12', { z: -0.12, y: 0.15, sx: 0.12, sy: 0.35, sz: 0.12, rx: Math.PI / 2 }, c2); for (let i = 0; i < 4; i++) g.add('box', { x: (i - 1.5) * 0.07, z: 0.24, sx: 0.05, sy: 0.08, sz: 0.06 }, 0x8a8a8a); break;
     case 'spear': g.add('cyl8', { z: 0.2, sx: 0.05, sy: L, sz: 0.05, rx: Math.PI / 2 }, c2); g.add('cone4', { z: 0.2 + L, sx: 0.1, sy: 0.32, sz: 0.1, rx: Math.PI / 2 }, c); g.add('box', { z: 0.15 + L, sx: 0.07, sy: 0.07, sz: 0.1 }, 0x8a3a2a); break;
     case 'tesla': g.add('box', { z: 0.1, sx: 0.12, sy: 0.14, sz: L }, c); for (let i = 0; i < 3; i++) g.add('torus', { z: 0.1 + i * 0.15, s: 0.35 }, 0x60c0ff, 0, 1.4); g.add('sphere12', { z: 0.1 + L / 2 + 0.05, s: 0.1 }, 0xa0e0ff, 0, 2); break;
@@ -431,6 +434,7 @@ export function buildWeaponMesh(w, mat) {
   }
   const mesh = new THREE.Mesh(g.build(), mat);
   mesh.castShadow = true;
+  if (m.small) mesh.scale.setScalar(0.72);
   return mesh;
 }
 

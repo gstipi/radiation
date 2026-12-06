@@ -49,8 +49,12 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .toast.out { opacity: 0; transform: translateY(-8px); }
 @keyframes tin { from { opacity: 0; transform: translateY(8px); } }
 .weaponpanel { position: absolute; left: calc(58px + var(--safe-l)); top: calc(66px + var(--safe-t)); min-width: 120px; max-width: min(46vw, 230px); background: rgba(10, 8, 6, 0.6); border: 1px solid var(--line); border-radius: 4px; padding: 5px 9px; text-align: left; cursor: pointer; }
+.wmode { font-size: 9px; letter-spacing: 0.14em; color: var(--amber); margin-bottom: 2px; }
+.whand { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 8px; }
+.whand + .whand { margin-top: 3px; padding-top: 3px; border-top: 1px solid var(--line); }
+.whand .wreload { grid-column: 1 / -1; }
 .wname { font-size: 11px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wammo { font-size: 13px; font-weight: 700; }
+.wammo { font-size: 11px; font-weight: 700; white-space: nowrap; }
 .wreload { height: 2px; background: rgba(255,255,255,0.1); margin-top: 2px; }
 .wreload div { height: 100%; background: var(--amber); width: 0; }
 .wnext { font-size: 9px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
@@ -153,7 +157,8 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .sect { display: flex; justify-content: space-between; align-items: baseline; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin-top: 2px; }
 .sect span { letter-spacing: 0.04em; color: var(--ink); }
 .grid { display: grid; grid-template-columns: repeat(8, var(--tile)); gap: var(--gap); }
-.grid.equip { grid-template-columns: repeat(6, var(--tile)); }
+.grid.equip { grid-template-columns: repeat(8, var(--tile)); }
+.tile.locked { opacity: 0.5; cursor: default; } .tile.locked .ico { color: rgba(232, 224, 208, 0.3); }
 .tile { --rc: rgba(232, 224, 208, 0.18); position: relative; width: var(--tile); height: var(--tile); box-sizing: border-box; background: rgba(40, 35, 26, 0.92); border: 1.5px solid var(--rc); border-radius: 5px; display: flex; align-items: center; justify-content: center; cursor: pointer; overflow: hidden; box-shadow: inset 0 -3px 0 color-mix(in srgb, var(--rc) 35%, transparent); }
 .tile.empty { background: rgba(28, 24, 18, 0.55); border-style: dashed; box-shadow: none; }
 .tile.empty .ico { color: rgba(232, 224, 208, 0.18); }

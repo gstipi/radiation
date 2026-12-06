@@ -10,14 +10,15 @@ Everything is procedural: low-poly meshes, terrain, biomes, enemies, loot, sound
 - **Move:** drag anywhere on the left side of the screen (floating joystick), or use WASD / arrow keys.
 - **Aim and fire:** automatic. Your survivor targets the nearest visible enemy.
 - **Dash** (`Space`): short invulnerable dodge. **Grenade** (`Q`) and **Medkit** (`E`) are on the right.
-- **Swap weapon:** tap the weapon panel (`R`). **Inventory:** tap the level badge (`Tab` / `I`). **Interact:** the prompt button (`F`).
+- **Weapons:** carry a ranged set (one two-handed gun or two one-handed guns, dual-wielded) and a melee set (one weapon or two one-handed blades). The survivor switches sets automatically: melee when enemies are in reach and the blades are worth it (or the guns are empty or reloading), ranged otherwise. Leave the melee slots empty to always shoot.
+- **Inventory:** tap the level badge or the weapon panel (`Tab` / `I`). **Interact:** the prompt button (`F`).
 - Follow the green ☢ arrow to the **Epicenter**, about 2.8 km away. Danger grows with distance.
 
 ## Features
 - 9 biomes: Dusty Suburbs, Dead Forest, Ruined City, Toxic Swamp, Salt Flats, Scrapyard, Ash Tundra, Mutant Overgrowth, The Crater.
 - 24 enemy types in 4 factions (Mutants, Raiders, Machines, Ghouls), elites with affixes, and roaming Alphas.
 - 7 bosses with phased attack patterns: boss lairs, plus THE RADIANT at the Epicenter. Endless mode after victory.
-- 29 weapons in 4 playstyles (Gunslinger, Marksman, Brawler, Demolitionist/Engineer), plus 47 perks.
+- 36 weapons in 4 playstyles (Gunslinger, Marksman, Brawler, Demolitionist/Engineer), one- and two-handed, with dual wielding and automatic melee/ranged switching; 51 perks including Akimbo, Gun Kata, Twin Blades and Quick Draw.
 - ARPG loot: rarities, affixes, legendaries, armor/helmet/trinkets, scrapping and crafting.
 - Light survival: radiation, medkits, Rad-X and ammo types.
 - Day/night cycle and weather: dust storms, acid rain, blizzards, rad storms.

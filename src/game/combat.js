@@ -157,6 +157,7 @@ export class Combat {
       if (R.next() < cc) { crit = true; dmg *= w ? w.critDmg : 1.5 + S.critDmg; }
     }
     if (S.firstShot && e.hp >= e.maxHp) dmg *= 1 + S.firstShot;
+    if (P.drawBonusT > 0 && !o.dot && w) { dmg *= 1 + 0.4 * S.quickDraw; P.drawBonusT = 0; } // Quick Draw: first hit after a switch
     const dist = Math.hypot(e.x - P.x, e.z - P.z);
     if (S.closeDmg && dist < 4) dmg *= 1 + S.closeDmg;
     if (S.farDmg && dist > 12) dmg *= 1 + S.farDmg;

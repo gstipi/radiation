@@ -27,6 +27,11 @@ export const PERKS = [
   { id: 'runngun', name: 'Run & Gun', tags: ['gun'], max: 2, mods: { moveShoot: 0.5, speedPct: 0.04 }, desc: 'Tighter spread while moving, +4% speed' },
   { id: 'thrift', name: 'Thrifty', tags: ['gun', 'demo', 'sniper'], max: 3, mods: { ammoSave: 0.12 }, desc: '12% chance to not use ammo' },
   { id: 'shock', name: 'Tesla Rounds', tags: ['gun', 'demo'], max: 3, minLvl: 6, mods: { shockChance: 0.08 }, desc: '8% chance to chain lightning' },
+  // Dual wielding & weapon handling
+  { id: 'akimbo', name: 'Akimbo', tags: ['dual'], max: 3, mods: { akimbo: 1, dualRate: 0.08 }, desc: 'Removes the dual-wield penalty, +8% fire rate while dual wielding' },
+  { id: 'gunkata', name: 'Gun Kata', tags: ['dual'], max: 3, minLvl: 4, mods: { dualCrit: 0.05, moveShoot: 0.2 }, desc: '+5% crit while dual wielding, tighter spread on the move' },
+  { id: 'twinblades', name: 'Twin Blades', tags: ['dualmelee'], max: 3, mods: { twinRate: 0.12 }, desc: '+12% attack speed and more bleed with two blades' },
+  { id: 'quickdraw', name: 'Quick Draw', tags: ['general'], max: 2, minLvl: 3, mods: { quickDraw: 1 }, desc: 'Instant melee/ranged switching; the first hit after a switch deals +40% damage' },
   // Marksman
   { id: 'sniper', name: 'Marksman', tags: ['sniper'], max: 5, mods: { sniperPct: 0.14 }, desc: '+14% rifle damage' },
   { id: 'pierce', name: 'Penetrator', tags: ['sniper', 'gun'], max: 3, mods: { pierce: 1 }, desc: '+1 pierce' },

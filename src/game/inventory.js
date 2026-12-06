@@ -4,8 +4,12 @@ import { WEAPONS, FAMILIES, AMMO } from './weapons.js';
 import { fmtStat, STAT_LABELS } from './stats.js';
 import { MAX_MEDS, MAX_ANTIRAD } from './player.js';
 
-export const SLOT_NAMES = { w0: 'Weapon I', w1: 'Weapon II', armor: 'Armor', helmet: 'Helmet', trinket1: 'Trinket I', trinket2: 'Trinket II' };
-const SLOT_ICON = { w0: '⌐', w1: '⌐', armor: '▣', helmet: '◓', trinket1: '✦', trinket2: '✦' };
+export const SLOT_NAMES = { r1: 'Main gun', r2: 'Off-hand gun', m1: 'Main melee', m2: 'Off-hand melee', armor: 'Armor', helmet: 'Helmet', trinket1: 'Trinket I', trinket2: 'Trinket II' };
+const SLOT_ICON = { r1: '⌐', r2: '⌐', m1: '⚔', m2: '⚔', armor: '▣', helmet: '◓', trinket1: '✦', trinket2: '✦' };
+const WSLOT = { r1: 0, r2: 1, m1: 2, m2: 3 };
+const isWeaponSlot = (s) => s in WSLOT;
+const isMeleeItem = (it) => WEAPONS[it.base].family === 'melee';
+const handsOf = (it) => WEAPONS[it.base].hands;
 const KIND_ICON = { weapon: '⌐', armor: '▣', helmet: '◓', trinket: '✦' };
 
 export const RECIPES = [
@@ -18,18 +22,46 @@ export const RECIPES = [
 export class Inventory {
   constructor(game) { this.g = game; this.sel = null; }
 
-  slotItem(slot) { const P = this.g.player; return slot === 'w0' ? P.weapons[0] : slot === 'w1' ? P.weapons[1] : P.equip[slot]; }
+  slotItem(slot) { const P = this.g.player; return isWeaponSlot(slot) ? P.weapons[WSLOT[slot]] : P.equip[slot]; }
   setSlot(slot, it) {
     const P = this.g.player;
-    if (slot === 'w0' || slot === 'w1') return P.setWeapon(slot === 'w0' ? 0 : 1, it);
+    if (isWeaponSlot(slot)) return P.setWeapon(WSLOT[slot], it);
     const old = P.equip[slot]; P.equip[slot] = it; P.recalc(); return old;
   }
-  slotsFor(it) { return it.kind === 'weapon' ? ['w0', 'w1'] : it.kind === 'trinket' ? ['trinket1', 'trinket2'] : [it.kind]; }
+  slotsFor(it) {
+    if (it.kind === 'weapon') { const m = isMeleeItem(it); return handsOf(it) === 2 ? [m ? 'm1' : 'r1'] : m ? ['m1', 'm2'] : ['r1', 'r2']; }
+    return it.kind === 'trinket' ? ['trinket1', 'trinket2'] : [it.kind];
+  }
+  // off-hand slot locked by a two-handed main weapon?
+  lockedBy(slot) { const P = this.g.player; return (slot === 'r2' && P.isTwoHanded(0)) || (slot === 'm2' && P.isTwoHanded(2)); }
+  equipLabel(it, s) {
+    const m = s[0] === 'm' ? 'Melee' : 'Gun';
+    return handsOf(it) === 2 ? `${m} · both hands` : `${m} · ${s.endsWith('1') ? 'main hand' : 'off hand'}`;
+  }
+  // Equip from the backpack (index bpIdx) into slot; anything displaced goes back to the backpack.
+  equip(slot, it, bpIdx = -1) {
+    const g = this.g, P = g.player;
+    const displaced = [];
+    if (this.slotItem(slot)) displaced.push(slot);
+    if (isWeaponSlot(slot)) {
+      const off = slot === 'r1' ? 'r2' : slot === 'm1' ? 'm2' : null, main = slot === 'r2' ? 'r1' : slot === 'm2' ? 'm1' : null;
+      if (off && handsOf(it) === 2 && this.slotItem(off)) displaced.push(off);            // two-handed clears the off hand
+      if (main && this.slotItem(main) && handsOf(this.slotItem(main)) === 2) displaced.push(main); // off hand next to a 2H main
+    }
+    const free = P.backpackMax - P.backpack.length + (bpIdx >= 0 ? 1 : 0);
+    if (displaced.length > free) { g.hud.toast('Not enough backpack space to swap', '#ff8060'); g.audio.play('deny'); return false; }
+    if (bpIdx >= 0) P.backpack.splice(bpIdx, 1);
+    const olds = displaced.map((s) => this.slotItem(s));
+    for (const s of displaced) this.setSlot(s, null);
+    this.setSlot(slot, it);
+    P.backpack.push(...olds);
+    return true;
+  }
 
   pickup(it) {
     const g = this.g, P = g.player;
     // auto-equip into an empty slot
-    for (const s of this.slotsFor(it)) if (!this.slotItem(s)) { this.setSlot(s, it); this.announce(it, 'Equipped'); return true; }
+    for (const s of this.slotsFor(it)) if (!this.slotItem(s) && !this.lockedBy(s)) { this.setSlot(s, it); this.announce(it, 'Equipped'); return true; }
     if (P.backpack.length >= P.backpackMax) {
       if (!this._fullWarn || performance.now() - this._fullWarn > 3000) { g.hud.toast('Backpack full — scrap something', '#ff8060'); this._fullWarn = performance.now(); }
       return false;
@@ -56,16 +88,18 @@ export class Inventory {
   // One tile style for every slot. Empty equipment slots show a faint slot icon + name.
   itemTile(it, id, slotName) {
     const sel = this.sel === id ? ' sel' : '';
+    if (!it && this.lockedBy(id)) return `<div class="tile empty locked" data-id="${id}"><span class="ico">✕</span><span class="lbl">2-handed</span></div>`;
     if (!it) return `<div class="tile empty${sel}" data-id="${id}"><span class="ico">${slotName ? SLOT_ICON[id] || '' : ''}</span>${slotName ? `<span class="lbl">${slotName}</span>` : ''}</div>`;
     const r = RARITY[it.rarity];
     const better = id.startsWith('b') && this.slotsFor(it).some((s) => !this.slotItem(s) || itemPower(it) > itemPower(this.slotItem(s)) * 1.05);
-    const active = (id === 'w0' && this.g.player.active === 0) || (id === 'w1' && this.g.player.active === 1);
-    return `<div class="tile${sel}${active ? ' active' : ''}" data-id="${id}" style="--rc:${r.color}"><span class="ico">${KIND_ICON[it.kind]}</span><span class="lv">${it.ilvl}</span>${better ? '<span class="up">▲</span>' : ''}<span class="lbl">${slotName || it.name}</span></div>`;
+    const P = this.g.player, active = (P.mode === 'ranged' && (id === 'r1' || id === 'r2')) || (P.mode === 'melee' && (id === 'm1' || id === 'm2'));
+    const icon = it.kind === 'weapon' && isMeleeItem(it) ? '⚔' : KIND_ICON[it.kind];
+    return `<div class="tile${sel}${active ? ' active' : ''}" data-id="${id}" style="--rc:${r.color}"><span class="ico">${icon}</span><span class="lv">${it.ilvl}</span>${better ? '<span class="up">▲</span>' : ''}<span class="lbl">${slotName || it.name}</span></div>`;
   }
 
   render() {
     const P = this.g.player;
-    const slots = ['w0', 'w1', 'armor', 'helmet', 'trinket1', 'trinket2'];
+    const slots = ['r1', 'r2', 'm1', 'm2', 'armor', 'helmet', 'trinket1', 'trinket2'];
     let h = `<div class="inv"><div class="invhead"><div class="ttl">Inventory <span>Lv ${P.level}</span></div><div class="res">⚙ ${P.scrap} <em>scrap</em> · ¢ ${P.caps} <em>caps</em></div><button class="btn close" data-act="close" aria-label="Close">✕</button></div>`;
     h += `<div class="invbody"><div class="invleft">`;
     h += `<div class="sect">Equipped</div><div class="grid equip">${slots.map((s) => this.itemTile(this.slotItem(s), s, this.slotItem(s) ? null : SLOT_NAMES[s])).join('')}</div>`;
@@ -95,7 +129,7 @@ export class Inventory {
 
   describe(it) {
     const r = RARITY[it.rarity];
-    let h = `<div class="iname" style="color:${r.color}">${it.name}</div><div class="isub">${r.name} ${it.kind === 'weapon' ? FAMILIES[WEAPONS[it.base].family].name + ' weapon' : it.kind} · item level ${it.ilvl}</div>`;
+    let h = `<div class="iname" style="color:${r.color}">${it.name}</div><div class="isub">${r.name} ${it.kind === 'weapon' ? FAMILIES[WEAPONS[it.base].family].name + ' · ' + (handsOf(it) === 2 ? 'two-handed' : 'one-handed') : it.kind} · item level ${it.ilvl}</div>`;
     if (it.kind === 'weapon') {
       const w = weaponRuntime(it, this.g.player.S), b = WEAPONS[it.base];
       const dps = w.dmg * w.pellets * w.projectiles * w.rate * (1 + w.crit * (w.critDmg - 1));
@@ -121,7 +155,7 @@ export class Inventory {
     if (id.startsWith('b')) {
       const slots = this.slotsFor(it);
       for (const s of slots) { const cur = this.slotItem(s); if (cur) h += `<div class="card cmp"><div class="cmpttl">${SLOT_NAMES[s]} · equipped</div>${this.describe(cur)}</div>`; }
-      h += `</div><div class="btnrow">${slots.map((s) => `<button class="btn primary" data-act="equip" data-slot="${s}">Equip · ${SLOT_NAMES[s]}</button>`).join('')}</div>`;
+      h += `</div><div class="btnrow">${slots.map((s) => `<button class="btn primary" data-act="equip" data-slot="${s}">${it.kind === 'weapon' ? this.equipLabel(it, s) : 'Equip · ' + SLOT_NAMES[s]}</button>`).join('')}</div>`;
       h += `<div class="btnrow"><button class="btn warn" data-act="scrap">Scrap <b>+${scrapValue(it)}⚙</b></button><button class="btn ghost" data-act="drop">Drop</button></div>`;
     } else {
       h += `</div><div class="btnrow"><button class="btn" data-act="unequip">Unequip</button><button class="btn warn" data-act="scrap">Scrap <b>+${scrapValue(it)}⚙</b></button></div>`;
@@ -133,6 +167,7 @@ export class Inventory {
     const root = document.querySelector('#scr-inventory'), g = this.g, P = g.player;
     root.querySelectorAll('.tile').forEach((t) => t.addEventListener('click', () => {
       const id = t.dataset.id;
+      if (t.classList.contains('locked')) return;
       const it = id.startsWith('b') ? P.backpack[+id.slice(1)] : this.slotItem(id);
       this.sel = it && this.sel !== id ? id : null; g.audio.play('ui'); this.refresh();
     }));
@@ -143,9 +178,9 @@ export class Inventory {
       g.audio.play('ui');
       switch (act) {
         case 'close': g.closeInventory(); return;
-        case 'equip': { P.backpack.splice(idx, 1); const old = this.setSlot(b.dataset.slot, it); if (old) P.backpack.splice(idx, 0, old); this.sel = null; break; }
-        case 'unequip': { if (P.backpack.length >= P.backpackMax) { g.hud.toast('Backpack full', '#ff8060'); break; } if ((id === 'w0' || id === 'w1') && !P.weapons[id === 'w0' ? 1 : 0]) { g.hud.toast('Keep at least one weapon', '#ff8060'); break; } P.backpack.push(it); this.setSlot(id, null); if (!P.weapons[P.active]) P.active = 1 - P.active; this.sel = null; break; }
-        case 'scrap': { if (!fromBp && (id === 'w0' || id === 'w1') && !P.weapons[id === 'w0' ? 1 : 0]) { g.hud.toast('Keep at least one weapon', '#ff8060'); break; } P.scrap += scrapValue(it); if (fromBp) P.backpack.splice(idx, 1); else { this.setSlot(id, null); if (!P.weapons[P.active]) P.active = 1 - P.active; } this.sel = null; break; }
+        case 'equip': { if (this.equip(b.dataset.slot, it, idx)) this.sel = null; break; }
+        case 'unequip': { if (P.backpack.length >= P.backpackMax) { g.hud.toast('Backpack full', '#ff8060'); break; } if (isWeaponSlot(id) && P.weapons.filter(Boolean).length <= 1) { g.hud.toast('Keep at least one weapon', '#ff8060'); break; } P.backpack.push(it); this.setSlot(id, null); this.sel = null; break; }
+        case 'scrap': { if (!fromBp && isWeaponSlot(id) && P.weapons.filter(Boolean).length <= 1) { g.hud.toast('Keep at least one weapon', '#ff8060'); break; } P.scrap += scrapValue(it); if (fromBp) P.backpack.splice(idx, 1); else this.setSlot(id, null); this.sel = null; break; }
         case 'drop': { P.backpack.splice(idx, 1); g.pickups.add('item', P.x + 1.2, P.z + 1.2, 1, { item: it, t: -2 }); this.sel = null; break; }
         case 'antirad': P.useAntirad(); break;
         case 'medkit': P.useMedkit(); break;

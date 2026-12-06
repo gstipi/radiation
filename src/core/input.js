@@ -17,7 +17,7 @@ export class Input {
     window.addEventListener('keydown', (e) => {
       if (e.repeat) return;
       this.keys.add(e.code);
-      const map = { Space: 'dash', ShiftLeft: 'dash', KeyQ: 'grenade', KeyE: 'medkit', KeyR: 'swap', KeyF: 'interact', Tab: 'inventory', KeyI: 'inventory', Escape: 'pause', KeyP: 'pause', KeyM: 'map' };
+      const map = { Space: 'dash', ShiftLeft: 'dash', KeyQ: 'grenade', KeyE: 'medkit', KeyF: 'interact', Tab: 'inventory', KeyI: 'inventory', Escape: 'pause', KeyP: 'pause', KeyM: 'map' };
       if (map[e.code]) { this.pressed.add(map[e.code]); e.preventDefault(); }
     });
     window.addEventListener('keyup', (e) => this.keys.delete(e.code));

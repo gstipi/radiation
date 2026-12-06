@@ -28,7 +28,9 @@ export class HUD {
   <div class="bossbar hidden"><div class="bossname"></div><div class="bosstrack"><div class="bossfill"></div></div></div>
   <div class="toasts"></div>
   <div class="weaponpanel hud-interactive" id="btnSwap">
-    <div class="wname"></div><div class="wammo"></div><div class="wreload"><div></div></div>
+    <div class="wmode"></div>
+    <div class="whand" id="wh0"><div class="wname"></div><div class="wammo"></div><div class="wreload"><div></div></div></div>
+    <div class="whand" id="wh1"><div class="wname"></div><div class="wammo"></div><div class="wreload"><div></div></div></div>
     <div class="wnext"></div>
   </div>
   <div class="actions">
@@ -44,7 +46,7 @@ export class HUD {
     tap('#btnDash', () => game.input.press('dash'));
     tap('#btnNade', () => game.input.press('grenade'));
     tap('#btnMed', () => game.input.press('medkit'));
-    tap('#btnSwap', () => game.input.press('swap'));
+    tap('#btnSwap', () => game.input.press('inventory'));
     tap('#btnPause', () => game.input.press('pause'));
     tap('#btnInv', () => game.input.press('inventory'));
     tap('#btnInteract', () => game.input.press('interact'));
@@ -78,19 +80,21 @@ export class HUD {
     // XP
     $('.xpfill', el).style.width = (P.xp / xpForLevel(P.level) * 100).toFixed(1) + '%';
     this.set('lvl', $('#lvlNum', el), String(P.level));
-    // weapon
-    const it = P.weapon, w = P.curRuntime();
-    const wn = $('.wname', el);
-    this.set('wn', wn, w.name);
-    if (it) wn.style.color = RARITY[it.rarity].color; else wn.style.color = '#b8b4a8';
-    let ammo = '';
-    if (it && !w.melee && w === P.wr[P.active]) ammo = `${it.magAmmo} / ${P.ammo[w.ammo]} ${AMMO[w.ammo].icon}`;
-    else if (w.melee) ammo = 'melee';
-    this.set('wa', $('.wammo', el), ammo);
-    const rl = it && it.reloadT > 0 ? 1 - it.reloadT / w.reload : 0;
-    $('.wreload div', el).style.width = (rl * 100) + '%';
-    const other = P.weapons[1 - P.active];
-    this.set('wx', $('.wnext', el), other ? '⇄ ' + other.name : '');
+    // weapon panel: active set (one row per hand) + the standby set
+    const melee = P.mode === 'melee', act = melee ? [2, 3] : [0, 1], other = melee ? [0, 1] : [2, 3];
+    const hands = act.filter((i) => P.weapons[i]);
+    this.set('wm', $('.wmode', el), melee ? '⚔ MELEE' : (P.dualR ? '⌐⌐ DUAL' : '⌐ RANGED'));
+    for (let k = 0; k < 2; k++) {
+      const row = $('#wh' + k, el), i = hands[k];
+      row.style.display = k === 0 || i !== undefined ? '' : 'none';
+      const it = i !== undefined ? P.weapons[i] : null, w = it ? P.wr[i] : P.fistsR;
+      this.set('wn' + k, $('.wname', row), w.name);
+      $('.wname', row).style.color = it ? RARITY[it.rarity].color : '#b8b4a8';
+      this.set('wa' + k, $('.wammo', row), it && !w.melee ? `${it.magAmmo} / ${P.ammo[w.ammo]} ${AMMO[w.ammo].icon}` : '');
+      $('.wreload div', row).style.width = (it && it.reloadT > 0 ? (1 - it.reloadT / w.reload) * 100 : 0) + '%';
+    }
+    const stand = other.filter((i) => P.weapons[i]).map((i) => P.weapons[i].name);
+    this.set('wx', $('.wnext', el), stand.length ? (melee ? '⌐ ' : '⚔ ') + stand.join(' + ') : '');
     // buttons
     this.set('med', $('#btnMed .cnt', el), String(P.meds));
     this.set('nade', $('#btnNade .cnt', el), String(P.grenades));

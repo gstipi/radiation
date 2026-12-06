@@ -22,7 +22,7 @@ export const KITS = [
   { id: 'scav', name: 'Scavenger', desc: 'Pipe Pistol + Lead Pipe', weapons: ['pipePistol', 'leadPipe'], test: () => true },
   { id: 'hunter', name: 'Hunter', desc: 'Hunting Rifle + Machete', weapons: ['huntingRifle', 'machete'], unlock: 'Travel 500 m from home', test: (l) => l.bestDist >= 500 },
   { id: 'bruiser', name: 'Bruiser', desc: 'Spiked Bat + Sawed-off, +20 health', weapons: ['spikedBat', 'sawedOff'], perks: { tough: 1 }, unlock: 'Kill 750 creatures (lifetime)', test: (l) => l.totalKills >= 750 },
-  { id: 'sapper', name: 'Sapper', desc: 'Sawed-off + Pipe Pistol, Auto-Turret perk', weapons: ['sawedOff', 'pipePistol'], perks: { turret: 1 }, unlock: 'Reach level 10', test: (l) => l.bestLevel >= 10 },
-  { id: 'gunslinger', name: 'Gunslinger', desc: 'Revolver + Rattler SMG', weapons: ['revolver', 'smg'], unlock: 'Defeat a boss', test: (l) => l.bosses >= 1 },
-  { id: 'veteran', name: 'Veteran', desc: 'Two random rare weapons', weapons: 'rare', unlock: 'Defeat the Radiant', test: (l) => l.wins >= 1 },
+  { id: 'sapper', name: 'Sapper', desc: 'Dual Sawed-off + Hand Flamer, Hatchet, Auto-Turret perk', weapons: ['sawedOff', 'handFlamer', 'hatchet'], perks: { turret: 1 }, unlock: 'Reach level 10', test: (l) => l.bestLevel >= 10 },
+  { id: 'gunslinger', name: 'Gunslinger', desc: 'Dual Revolver + Rattler SMG, Combat Knife', weapons: ['revolver', 'smg', 'combatKnife'], unlock: 'Defeat a boss', test: (l) => l.bosses >= 1 },
+  { id: 'veteran', name: 'Veteran', desc: 'A random rare gun and melee weapon', weapons: 'rare', unlock: 'Defeat the Radiant', test: (l) => l.wins >= 1 },
 ];
