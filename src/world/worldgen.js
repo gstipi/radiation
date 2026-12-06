@@ -69,17 +69,34 @@ export class WorldGen {
   }
   biome(x, z) { return this.biomeAt(x, z).a; }
 
-  // Road mask 0..1 (1 = center of road)
+  // Road fields: signed normalised distance (|v| = 1 at the carriageway edge) to each road network —
+  // a: country roads, b: highways, gx/gz: city street grid lines along z / along x (99 outside cities).
+  // Tangents (ta*, tb*) are given where the road is near. Shading picks the nearest field per pixel,
+  // which keeps intersections clean.
+  roadFields(x, z, city, out = this._rf || (this._rf = {})) {
+    const fa = 0.0032, fb = 0.0021, wa = 0.021, wb = 0.019, e = 0.6;
+    const na = this.nRoadA(x * fa, z * fa), nb = this.nRoadB(x * fb + 50, z * fb);
+    out.a = na / wa; out.b = nb / wb; out.tax = 1; out.taz = 0; out.tbx = 1; out.tbz = 0;
+    if (Math.abs(out.a) < 1.8) { const gx = this.nRoadA((x + e) * fa, z * fa) - this.nRoadA((x - e) * fa, z * fa), gz = this.nRoadA(x * fa, (z + e) * fa) - this.nRoadA(x * fa, (z - e) * fa), l = Math.hypot(gx, gz) || 1; out.tax = -gz / l; out.taz = gx / l; }
+    if (Math.abs(out.b) < 1.8) { const gx = this.nRoadB((x + e) * fb + 50, z * fb) - this.nRoadB((x - e) * fb + 50, z * fb), gz = this.nRoadB(x * fb + 50, (z + e) * fb) - this.nRoadB(x * fb + 50, (z - e) * fb), l = Math.hypot(gx, gz) || 1; out.tbx = -gz / l; out.tbz = gx / l; }
+    if (city) { const mx = ((x % 56) + 56) % 56, mz = ((z % 56) + 56) % 56; out.gx = (mx <= 28 ? mx : mx - 56) / 3.5; out.gz = (mz <= 28 ? mz : mz - 56) / 3.5; }
+    else { out.gx = 99; out.gz = 99; }
+    return out;
+  }
+  // Nearest-road summary: d (unsigned), kind 0 country / 1 highway / 2 city, cross near junctions
+  roadInfo(x, z, city, out = this._ro || (this._ro = {})) {
+    const f = this.roadFields(x, z, city), da = Math.abs(f.a), db = Math.abs(f.b), dg = Math.min(Math.abs(f.gx), Math.abs(f.gz));
+    out.d = da; out.kind = 0;
+    if (db < out.d) { out.d = db; out.kind = 1; }
+    if (dg < out.d) { out.d = dg; out.kind = 2; }
+    out.cross = (da < 1.3) + (db < 1.3) + (Math.abs(f.gx) < 1.45) + (Math.abs(f.gz) < 1.45) >= 2 ? 1 : 0;
+    return out;
+  }
+
+  // Road mask 0..1 (1 = on the carriageway) — used for prop placement, terrain flattening and the minimap
   road(x, z, biomeId) {
-    const ra = Math.abs(this.nRoadA(x * 0.0032, z * 0.0032));
-    const rb = Math.abs(this.nRoadB(x * 0.0021 + 50, z * 0.0021));
-    let m = Math.max(1 - smoothstep(0.012, 0.024, ra), 1 - smoothstep(0.01, 0.02, rb));
-    if (biomeId && BIOMES[biomeId].grid) {
-      const gx = Math.abs(((x % 56) + 56) % 56 - 28), gz = Math.abs(((z % 56) + 56) % 56 - 28);
-      const g = Math.max(smoothstep(24.5, 26, gx), smoothstep(24.5, 26, gz));
-      m = Math.max(m, g);
-    }
-    return m;
+    const r = this.roadInfo(x, z, !!(biomeId && BIOMES[biomeId].grid));
+    return 1 - smoothstep(0.75, r.kind === 2 ? 1.4 : 1.05, r.d);
   }
 
   pool(x, z, biomeId) {

@@ -4,7 +4,7 @@ import { RNG, hash2 } from '../core/rng.js';
 import { GeoBuilder } from '../render/geo.js';
 import { BIOMES } from './biomes.js';
 import { PROPS, PROP_SIZE, BIG_PROPS } from './props.js';
-import { hexToRgb, mixColor, clamp } from '../core/math.js';
+import { hexToRgb, mixColor, clamp, smoothstep } from '../core/math.js';
 
 export const CHUNK = 32;
 const N = 16; // terrain segments per chunk side
@@ -22,6 +22,7 @@ export class World {
 
     this.terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: detailTexture() });
     this.terrainMat.color.setScalar(1.12);
+    this.roadMat = roadMaterial(detailTexture(), blotchTexture());
     this.liquidU = { uTime: { value: 0 } };
     this.liquidMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.78, depthWrite: false });
     this.liquidMat.onBeforeCompile = (sh) => {
@@ -103,7 +104,8 @@ export class World {
     const meta = chunk;
 
     // --- terrain ---
-    const V = N + 1, hs = new Float32Array(V * V), cols = new Array(V * V), pools = new Float32Array(V * V);
+    const V = N + 1, hs = new Float32Array(V * V), cols = new Array(V * V), pools = new Float32Array(V * V), vb = new Array(V * V);
+    let roadNear = false;
     const b = { a: null, b: null, t: 0 };
     for (let iz = 0; iz < V; iz++) for (let ix = 0; ix < V; ix++) {
       const x = x0 + ix * step, z = z0 + iz * step;
@@ -115,8 +117,11 @@ export class World {
       if (n2 > 0.55) { ca = mixColor(ca, hexToRgb(A.ground2), 0.6); cb = mixColor(cb, hexToRgb(B.ground2), 0.6); }
       let c = mixColor(ca, cb, b.t);
       let h = gen.height(x, z);
-      const rd = gen.road(x, z, b.a);
-      if (rd > 0) { c = mixColor(c, hexToRgb(A.road), rd * 0.9); h *= 1 - rd * 0.7; }
+      const ri = gen.roadInfo(x, z, !!A.grid);
+      if (ri.d < 1.9) roadNear = true;
+      const rd = 1 - smoothstep(0.7, ri.kind === 2 ? 1.6 : 1.25, ri.d); // gravel bed under the road surface
+      if (rd > 0) { c = mixColor(c, mixColor(c, hexToRgb(A.road), 0.5), rd * 0.55); h *= 1 - rd * 0.7; }
+      vb[iz * V + ix] = b.a;
       const p = gen.pool(x, z, b.a);
       if (p > 0) { c = mixColor(c, hexToRgb(A.pool).map((v) => v * 0.55), p); h -= p * 0.35; }
       hs[iz * V + ix] = h; cols[iz * V + ix] = c; pools[iz * V + ix] = p > 0 ? p : 0;
@@ -138,6 +143,8 @@ export class World {
         lg.addTris([xa, hs[i00] + lift, za, xa, hs[i01] + lift, zb, xb, hs[i11] + lift, zb, xa, hs[i00] + lift, za, xb, hs[i11] + lift, zb, xb, hs[i10] + lift, za], lc);
       }
     }
+    // --- road surface: 1 m grid laid exactly on the terrain facets, shaded per pixel ---
+    if (roadNear) { const rm = this.buildRoads(x0, z0, hs, vb, V, step); if (rm) chunk.meshes.push(rm); }
     const terrain = new THREE.Mesh(tg.build(), this.terrainMat);
     terrain.receiveShadow = true;
     terrain.matrixAutoUpdate = false;
@@ -180,7 +187,8 @@ export class World {
     for (let i = 0; i < 70; i++) {
       const x = x0 + rng.float(0, CHUNK), z = z0 + rng.float(0, CHUNK);
       const bid = gen.biome(x, z), B = BIOMES[bid];
-      if (gen.road(x, z, bid) > 0.4 || gen.pool(x, z, bid) > 0.2) continue;
+      const onRoad = gen.road(x, z, bid);
+      if ((onRoad > 0.4 && !rng.chance(0.18)) || gen.pool(x, z, bid) > 0.2) continue;
       const y = gen.height(x, z);
       sg.aoBase = y - 0.05;
       const roll = rng.next();
@@ -213,6 +221,61 @@ export class World {
     this.chunks.set(k, chunk);
     if (this.onLoad) this.onLoad(chunk, rng);
     return chunk;
+  }
+
+  buildRoads(x0, z0, hs, vb, V, step) {
+    const gen = this.gen, R = 32, S = R + 1, N4 = S * S;
+    const F = new Float32Array(N4 * 4), TT = new Float32Array(N4 * 4), Hh = new Float32Array(N4), DM = new Float32Array(N4), CT = new Uint8Array(N4), tint = new Float32Array(N4 * 3);
+    const c = new THREE.Color();
+    // exact terrain facet height (matches the triangulation used for the terrain mesh)
+    const facetH = (lx, lz) => {
+      const ix = Math.min(V - 2, Math.floor(lx / step)), iz = Math.min(V - 2, Math.floor(lz / step));
+      const fx = lx / step - ix, fz = lz / step - iz, i00 = iz * V + ix, h00 = hs[i00], h10 = hs[i00 + 1], h01 = hs[i00 + V], h11 = hs[i00 + V + 1];
+      if ((ix + iz) & 1) return fz >= fx ? h00 + (h11 - h01) * fx + (h01 - h00) * fz : h00 + (h10 - h00) * fx + (h11 - h10) * fz;
+      return fx + fz <= 1 ? h00 + (h10 - h00) * fx + (h01 - h00) * fz : h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
+    };
+    let any = false;
+    for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      const k = j * S + i, B = BIOMES[vb[Math.min(V - 1, Math.round(j / 2)) * V + Math.min(V - 1, Math.round(i / 2))]];
+      const f = gen.roadFields(x0 + i, z0 + j, !!B.grid);
+      F[k * 4] = f.a; F[k * 4 + 1] = f.b; F[k * 4 + 2] = f.gx; F[k * 4 + 3] = f.gz;
+      TT[k * 4] = f.tax; TT[k * 4 + 1] = f.taz; TT[k * 4 + 2] = f.tbx; TT[k * 4 + 3] = f.tbz;
+      const dRoad = Math.min(Math.abs(f.a), Math.abs(f.b)), dCity = Math.min(Math.abs(f.gx), Math.abs(f.gz));
+      DM[k] = Math.min(dRoad, dCity / 1.42); CT[k] = dCity < 1.6 ? 1 : 0; // normalised so 1 = outer edge of whatever is drawn
+      Hh[k] = facetH(i, j);
+      c.setHex(B.ground[0]); tint[k * 3] = c.r; tint[k * 3 + 1] = c.g; tint[k * 3 + 2] = c.b;
+      if (DM[k] < 1.1) any = true;
+    }
+    if (!any) return null;
+    const pos = [], nrm = [], fld = [], tan = [], tn = [];
+    const lift = 0.035;
+    const push = (i, j) => { const k = j * S + i; pos.push(x0 + i, Hh[k] + lift, z0 + j); for (let q = 0; q < 4; q++) { fld.push(F[k * 4 + q]); tan.push(TT[k * 4 + q]); } tn.push(tint[k * 3], tint[k * 3 + 1], tint[k * 3 + 2]); };
+    const tri = (a, b, d) => { // flat facet normal per triangle
+      const ha = Hh[a[1] * S + a[0]], hb = Hh[b[1] * S + b[0]], hc = Hh[d[1] * S + d[0]];
+      const ux = b[0] - a[0], uy = hb - ha, uz = b[1] - a[1], vx = d[0] - a[0], vy = hc - ha, vz = d[1] - a[1];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; if (ny < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      push(a[0], a[1]); push(b[0], b[1]); push(d[0], d[1]); for (let q = 0; q < 3; q++) nrm.push(nx / l, ny / l, nz / l);
+    };
+    for (let j = 0; j < R; j++) for (let i = 0; i < R; i++) {
+      const k = j * S + i;
+      if (Math.min(DM[k], DM[k + 1], DM[k + S], DM[k + S + 1]) > 1.06) continue;
+      // split each 1 m cell along the same diagonal as the 2 m terrain facet it sits in
+      const flip = ((i >> 1) + (j >> 1)) & 1, li = i & 1, lj = j & 1;
+      if (flip ? li === lj : li !== lj) { tri([i, j], [i, j + 1], [i + 1, j + 1]); tri([i, j], [i + 1, j + 1], [i + 1, j]); }
+      else { tri([i, j], [i, j + 1], [i + 1, j]); tri([i + 1, j], [i, j + 1], [i + 1, j + 1]); }
+    }
+    if (!pos.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    g.setAttribute('aF', new THREE.Float32BufferAttribute(fld, 4));
+    g.setAttribute('aT', new THREE.Float32BufferAttribute(tan, 4));
+    g.setAttribute('aTint', new THREE.Float32BufferAttribute(tn, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((pos.length / 3) * 2), 2));
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, this.roadMat);
+    m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = 1;
+    return m;
   }
 
   _cellsAround(x, z, r, fn) {
@@ -280,6 +343,98 @@ export class World {
     for (const h of c.hazards) { const d = Math.hypot(x - h.x, z - h.z); if (d < h.r) r += h.rad * (1 - d / h.r); }
     return r;
   }
+}
+
+// Per-pixel road shading: asphalt grain, patches, tyre wear, cracks, markings, shoulders,
+// curbs and sidewalks, plus sand/snow/moss drifting in from the surrounding biome.
+function roadMaterial(tex, blot) {
+  const m = new THREE.MeshLambertMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uBlot = { value: blot };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aF; attribute vec4 aT; attribute vec3 aTint; varying vec4 vF; varying vec4 vT; varying vec3 vTint; varying vec3 vRW;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvF = aF; vT = aT; vTint = aTint; vRW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec4 vF; varying vec4 vT; varying vec3 vTint; varying vec3 vRW; uniform sampler2D uBlot;
+vec3 L(vec3 c) { return pow(c, vec3(2.2)); }`)
+      .replace('#include <map_fragment>', `
+  // nearest road field per pixel (country, highway, city x, city z)
+  float dA = abs(vF.x), dB = abs(vF.y), dX = abs(vF.z), dZ = abs(vF.w);
+  float d = dA, kind = 0.0; vec2 T = vT.xy;
+  if (dB < d) { d = dB; kind = 1.0; T = vT.zw; }
+  float dC = min(dX, dZ);
+  if (dC < d) { d = dC; kind = 2.0; T = dX < dZ ? vec2(0.0, 1.0) : vec2(1.0, 0.0); }
+  float near = step(dA, 1.25) + step(dB, 1.25) + step(dX, 1.4) + step(dZ, 1.4);
+  bool crossing = near > 1.5;
+  float tl = length(T); T = tl > 0.001 ? T / tl : vec2(1.0, 0.0);
+  vec2 P = vRW.xz;
+  float g1 = texture2D(map, P * 0.23).r;                       // fine grain + hairline cracks
+  float b2 = texture2D(uBlot, P * 0.055 + 0.31).r;             // smooth mid-scale variation
+  float b3 = texture2D(uBlot, P * 0.017 + 0.77).r;             // smooth large-scale variation
+  float along = dot(P, T);
+  vec3 asphalt = L(vec3(0.34, 0.335, 0.33)) * (0.82 + 0.26 * g1) * (0.88 + 0.24 * b2);
+  if (kind > 0.5 && kind < 1.5) asphalt *= 0.86;
+  asphalt = mix(asphalt, asphalt * vec3(0.74, 0.75, 0.78), smoothstep(0.64, 0.68, b3) * (1.0 - smoothstep(0.88, 0.94, d))); // patched asphalt
+  asphalt *= 1.0 - 0.16 * (1.0 - smoothstep(0.0, 0.14, abs(d - 0.5)));                     // darker tyre tracks
+  asphalt *= 0.86 + 0.14 * smoothstep(0.4, 0.62, g1);                                          // grit
+  // crack network: thin contour lines of the smooth noise, denser where the road is in worse shape
+  float decay = smoothstep(0.35, 0.65, b3);
+  float crack = (1.0 - smoothstep(0.0, 0.012, abs(b2 - 0.5))) * decay + (1.0 - smoothstep(0.0, 0.008, abs(texture2D(uBlot, P * 0.13 + 0.5).r - 0.5))) * decay * 0.7;
+  asphalt *= 1.0 - 0.55 * clamp(crack, 0.0, 1.0);
+  // potholes with a slightly raised, lighter rim
+  float ph = texture2D(uBlot, P * 0.09 + 0.13).r * 0.6 + b3 * 0.4;
+  asphalt = mix(asphalt, asphalt * 1.25, smoothstep(0.7, 0.72, ph) * (1.0 - smoothstep(0.73, 0.75, ph)));
+  asphalt = mix(asphalt, L(vec3(0.12, 0.11, 0.1)), smoothstep(0.735, 0.76, ph) * step(d, 0.85));
+  vec3 col = asphalt;
+  float worn = smoothstep(0.45, 0.8, b2) * 0.6, paint = 0.0; vec3 pc = L(vec3(0.9, 0.88, 0.8));
+  if (!crossing) {
+    if (kind < 0.5) paint = (1.0 - smoothstep(0.025, 0.045, d)) * step(0.55, fract(along / 6.0));
+    else if (kind < 1.5) {
+      paint = 1.0 - smoothstep(0.015, 0.028, abs(d - 0.05)); pc = L(vec3(0.9, 0.68, 0.22));
+      float e = 1.0 - smoothstep(0.016, 0.03, abs(d - 0.86)); if (e > paint) { paint = e; pc = L(vec3(0.9, 0.9, 0.86)); }
+    } else paint = (1.0 - smoothstep(0.03, 0.055, d)) * step(0.5, fract(along / 4.0));
+  }
+  col = mix(col, pc * (0.82 + 0.22 * g1), paint * (1.0 - worn));
+  float alpha;
+  if (kind > 1.5) {
+    vec3 conc = L(vec3(0.58, 0.57, 0.54)) * (0.8 + 0.26 * g1);
+    vec2 tp = fract(P / 1.6); float seam = step(0.93, max(tp.x, tp.y));
+    vec3 walk = conc * (1.0 - 0.28 * seam) * (0.88 + 0.2 * b2);
+    float curb = smoothstep(0.97, 1.0, d) * (1.0 - smoothstep(1.06, 1.09, d));
+    if (d > 0.985) col = mix(walk, conc * 1.22, curb);
+    col *= 1.0 - 0.3 * smoothstep(0.95, 0.985, d) * (1.0 - smoothstep(0.985, 1.0, d));        // gutter
+    alpha = 1.0 - smoothstep(1.37, 1.44, d);
+    alpha *= 1.0 - smoothstep(0.7, 0.73, b3) * step(1.08, d);                                  // broken sidewalk
+  } else {
+    col = mix(col, vTint * (0.66 + 0.26 * g1), smoothstep(0.9, 0.98, d) * 0.75);                 // gravel shoulder
+    alpha = 1.0 - smoothstep(0.95, 1.03, d + (b2 - 0.5) * 0.1);                                    // crumbling edge
+  }
+  col = mix(col, vTint * (0.84 + 0.2 * g1), smoothstep(0.7, 0.86, b3 * 0.75 + b2 * 0.25 + d * 0.12) * 0.55); // sand / snow / moss drifts
+  diffuseColor.rgb *= col;
+  diffuseColor.a *= alpha;
+`);
+  };
+  m.customProgramCacheKey = () => 'road';
+  return m;
+}
+
+// smooth tileable value noise (soft light/dark blobs) for large-scale variation
+let _blot = null;
+function blotchTexture() {
+  if (_blot) return _blot;
+  const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d');
+  x.fillStyle = 'rgb(128,128,128)'; x.fillRect(0, 0, S, S);
+  for (let i = 0; i < 90; i++) {
+    const px = Math.random() * S, py = Math.random() * S, r = 6 + Math.random() * 22, v = Math.random() < 0.5 ? 255 : 0;
+    for (const ox of [-S, 0, S]) for (const oy of [-S, 0, S]) {
+      const g = x.createRadialGradient(px + ox, py + oy, 0, px + ox, py + oy, r);
+      g.addColorStop(0, `rgba(${v},${v},${v},0.22)`); g.addColorStop(1, `rgba(${v},${v},${v},0)`);
+      x.fillStyle = g; x.fillRect(px + ox - r, py + oy - r, r * 2, r * 2);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return (_blot = t);
 }
 
 // tileable grayscale grain for the ground (multiplied over vertex colors)
