@@ -8,6 +8,8 @@ import { randomItem } from '../game/loot.js';
 import { InstPool } from '../render/instancer.js';
 import { simpleGeo } from '../render/models.js';
 import { fmtDist } from '../core/math.js';
+import { TEX } from '../render/textures.js';
+import { texLayer } from './props.js';
 
 const REG = 270, T = 2, ORIGIN = 200000, WALL_H = 1.8;
 const NAMES = ['Vault', 'Shelter', 'Bunker', 'Silo', 'Facility', 'Depot'];
@@ -132,7 +134,7 @@ export class Bunkers {
     g.world.group.visible = false;
     const dgen = new DungeonGen(this.overGen, E.lvl, E);
     const dw = new DungeonWorld(g.renderer.scene, dgen, g.renderer.q, L);
-    const tg = new GeoBuilder({ uv: true }), wg = new GeoBuilder({ aoBase: 0, aoH: 1.6, aoMin: 0.5 }), glow = new GeoBuilder();
+    const tg = new GeoBuilder({ tex: true, texDefault: TEX.gSlab }), wg = new GeoBuilder({ aoBase: 0, aoH: 1.6, aoMin: 0.5, tex: true, texOf: texLayer, texDefault: TEX.concrete }), glow = new GeoBuilder();
     const wx = (x) => ORIGIN + x * T, wz = (z) => ORIGIN + z * T;
     const at = (x, z) => (x >= 0 && z >= 0 && x < L.W && z < L.W ? L.tiles[z * L.W + x] : 0);
     for (let z = -1; z <= L.W; z++) for (let x = -1; x <= L.W; x++) {

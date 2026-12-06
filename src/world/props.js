@@ -1,6 +1,7 @@
 // Procedural prop builders. Each adds geometry to `gb` (lit) or `glow` (unlit/emissive)
 // and pushes colliders: {t:'c',x,z,r} circles or {t:'b',x,z,hw,hd} axis-aligned boxes.
 import * as THREE from 'three';
+import { TEX } from '../render/textures.js';
 const PI = Math.PI, H = PI / 2;
 const _up = new THREE.Vector3(0, 1, 0), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _eu = new THREE.Euler();
 // tapered branch/trunk segment from a to b (bottom radius r)
@@ -19,6 +20,35 @@ const C = {
   sand: 0xc8a878, ice: 0xa8d8f0, jungle: 0x2a6a30, jungleLight: 0x4a9a40, cactus: 0x5a7a3a,
 };
 export const PROP_COLORS = C;
+
+// Surface texture layer for a prop colour: exact or near palette matches (shaded variants of a
+// palette colour still match); anything else gets the generic grime layer. t.tex overrides.
+const TEX_PAL = [
+  [[C.brick, C.brickDark, 0x7a7468], TEX.brick], [[C.wood, C.woodDark, 0x7a6040, 0x6a5a40, 0x5a4a32, 0x9a8460, 0x8a7458, 0x7a6448], TEX.wood],
+  [[C.concrete, C.concreteDark, 0x6a6a70, 0x55534c, 0x4a4842], TEX.concrete],
+  [[C.metal, C.metalDark, C.rust, C.rustDark, 0x5a6a70, 0x7a3a30, 0x4a5a4a, 0x8a8a7a, 0x3a4a6a, 0x6a5a48, 0x8a8c88, 0x5a5a58, 0x7a7a78, 0x6a6a68, 0x9a9a92, 0x4a5a3a], TEX.metal],
+  [[C.bark, C.barkDark, C.barkPale, 0x3a3020, 0x5a4a38], TEX.bark],
+  [[C.rock, C.rockDark, 0xa08868, 0x8a9098], TEX.rock],
+  [[C.pine, C.pineDark, 0x3a4a30, 0x2a3824, C.leafDead, 0x5a5030, C.jungle, C.jungleLight, C.swamp, 0x445230, 0x6a6238, 0x5a6058, 0x5a5a32], TEX.leaf],
+];
+const _texCache = new Map();
+export function texLayer(hex) {
+  let l = _texCache.get(hex);
+  if (l !== undefined) return l;
+  l = -1; let best = 30;
+  const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
+  for (const [cols, layer] of TEX_PAL) for (const c of cols) {
+    const d = Math.abs(r - ((c >> 16) & 255)) + Math.abs(g - ((c >> 8) & 255)) + Math.abs(b - (c & 255));
+    // allow darker shades of the same hue (shade() variants): compare normalised colour too
+    const sc = (r + g + b) / Math.max(1, ((c >> 16) & 255) + ((c >> 8) & 255) + (c & 255));
+    const dn = sc > 0.55 && sc < 1.25 ? Math.abs(r - ((c >> 16) & 255) * sc) + Math.abs(g - ((c >> 8) & 255) * sc) + Math.abs(b - (c & 255) * sc) : 999;
+    const dd = Math.min(d, dn * 1.2);
+    if (dd < best) { best = dd; l = layer; }
+  }
+  if (_texCache.size > 4000) _texCache.clear();
+  _texCache.set(hex, l);
+  return l;
+}
 
 // Leaf / needle litter and twigs around a trunk (detail mesh).
 function litter(D, x, y, z, r, b, rad, n) {
@@ -82,8 +112,8 @@ export const PROPS = {
   rock(gb, g, x, y, z, r, b, col) {
     const s = r.float(0.6, 2.2), base = b.id === 'desert' ? 0xa08868 : b.id === 'tundra' ? 0x8a9098 : b.id === 'crater' ? 0x4a4842 : C.rock;
     const sx = s * r.float(0.8, 1.4), sy = s * r.float(0.5, 0.85), sz = s * r.float(0.8, 1.3), ry = r.float(0, 6);
-    gb.add('ico1', { x, y: y + sy * 0.3, z, sx, sy, sz, ry, rx: r.float(-0.2, 0.2), warp: s * 0.14 }, base, 0.08);
-    if (s > 1.1 && r.chance(0.6)) gb.add('ico1', { x: x + sx * 0.45, y: y + sy * 0.1, z: z + sz * 0.2, s: s * 0.45, ry, warp: s * 0.08 }, base, 0.1);
+    gb.add('ico1', { x, y: y + sy * 0.3, z, sx, sy, sz, ry, rx: r.float(-0.2, 0.2), warp: s * 0.14, tex: TEX.rock }, base, 0.08);
+    if (s > 1.1 && r.chance(0.6)) gb.add('ico1', { x: x + sx * 0.45, y: y + sy * 0.1, z: z + sz * 0.2, s: s * 0.45, ry, warp: s * 0.08, tex: TEX.rock }, base, 0.1);
     if (b.snow) gb.add('ico1', { x, y: y + sy * 0.62, z, sx: sx * 0.85, sy: sy * 0.25, sz: sz * 0.85, ry, warp: s * 0.05 }, C.snow, 0.02);
     else if ((b.id === 'forest' || b.id === 'swamp' || b.id === 'jungle') && r.chance(0.6)) gb.add('ico1', { x, y: y + sy * 0.58, z, sx: sx * 0.75, sy: sy * 0.22, sz: sz * 0.75, ry, warp: s * 0.06 }, C.moss, 0.1);
     if (s > 1) col.push({ t: 'c', x, z, r: s * 0.5 });
@@ -311,9 +341,9 @@ export const PROPS = {
   },
   mesa(gb, g, x, y, z, r, b, col) {
     const w = r.float(4, 8), d = r.float(4, 8), h = r.float(3, 6);
-    gb.add('boxb', { x, y: y - 0.2, z, sx: w, sy: h, sz: d }, 0xb08a62, 0.06);
-    gb.add('boxb', { x, y: y + h - 0.2, z, sx: w * 0.8, sy: h * 0.35, sz: d * 0.8 }, 0xa07a52, 0.06);
-    gb.add('boxb', { x: x + w * 0.4, y: y - 0.2, z: z + d * 0.4, sx: w * 0.4, sy: h * 0.6, sz: d * 0.4 }, 0xb89470, 0.06);
+    gb.add('boxb', { x, y: y - 0.2, z, sx: w, sy: h, sz: d , tex: TEX.rock }, 0xb08a62, 0.06);
+    gb.add('boxb', { x, y: y + h - 0.2, z, sx: w * 0.8, sy: h * 0.35, sz: d * 0.8 , tex: TEX.rock }, 0xa07a52, 0.06);
+    gb.add('boxb', { x: x + w * 0.4, y: y - 0.2, z: z + d * 0.4, sx: w * 0.4, sy: h * 0.6, sz: d * 0.4 , tex: TEX.rock }, 0xb89470, 0.06);
     col.push({ t: 'b', x, z, hw: w / 2, hd: d / 2 });
     col.push({ t: 'c', x: x + w * 0.4, z: z + d * 0.4, r: Math.min(w, d) * 0.25 });
   },
@@ -495,7 +525,7 @@ function building(gb, g, x, y, z, r, b, col, w, d, h, c, roof, opts = {}) {
           if (k % 2 === 0) D.add('box', { x: along ? x + u : x + side * span / 4, y: y + h + rise / 2, z: along ? z + side * span / 4 : z + u, sx: along ? 0.1 : span / 2 / Math.cos(pitch), sy: 0.1, sz: along ? span / 2 / Math.cos(pitch) : 0.1, rx: along ? side * pitch : 0, rz: along ? 0 : -side * pitch }, C.woodDark);
           continue;
         }
-        gb.add('box', { x: along ? x + u : x + side * span / 4, y: y + h + rise / 2 + 0.05, z: along ? z + side * span / 4 : z + u, sx: along ? len / n - 0.03 : span / 2 / Math.cos(pitch) + 0.3, sy: 0.08, sz: along ? span / 2 / Math.cos(pitch) + 0.3 : len / n - 0.03, rx: along ? side * pitch : 0, rz: along ? 0 : -side * pitch }, roofC, 0.12);
+        gb.add('box', { x: along ? x + u : x + side * span / 4, y: y + h + rise / 2 + 0.05, z: along ? z + side * span / 4 : z + u, sx: along ? len / n - 0.03 : span / 2 / Math.cos(pitch) + 0.3, sy: 0.08, sz: along ? span / 2 / Math.cos(pitch) + 0.3 : len / n - 0.03, rx: along ? side * pitch : 0, rz: along ? 0 : -side * pitch, tex: TEX.wood }, roofC, 0.12);
       }
     }
     D.add('box', { x, y: y + h + rise, z, sx: along ? len : 0.14, sy: 0.14, sz: along ? 0.14 : len }, C.woodDark); // ridge beam

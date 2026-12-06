@@ -3,6 +3,7 @@
 // Optional extras: limb tags for vertex-shader animation, baked ambient occlusion,
 // organic vertex displacement and UVs.
 import * as THREE from 'three';
+import { TEX_SCALE } from './textures.js';
 
 const templates = {};
 function makeTemplate(geo, smooth = false) {
@@ -74,6 +75,7 @@ function T(name) {
   return (templates[name] = makeTemplate(g, smooth));
 }
 
+const _tq = new Float64Array(9);
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _nm = new THREE.Matrix3(), _pv = new THREE.Vector3();
 
 // deterministic hash → [-1,1] so shared vertices displace identically (no cracks)
@@ -87,6 +89,8 @@ export class GeoBuilder {
   constructor(opts = {}) {
     this.pos = []; this.nrm = []; this.col = []; this.uvs = []; this.lim = []; this.piv = []; this.count = 0;
     this.anim = !!opts.anim; this.withUv = !!opts.uv;
+    // surface texture coords (aTx = u, v, layer): projected along the primitive's own axes, per face
+    this.withTex = !!opts.tex; this.texOf = opts.texOf || null; this.texDefault = opts.texDefault ?? 0; this.txs = [];
     this.aoBase = opts.aoBase; this.aoH = opts.aoH ?? 1.2; this.aoMin = opts.aoMin ?? 0.55;
   }
   // add(template, {x,y,z, sx,sy,sz, rx,ry,rz, parent, limb, px,py,pz, warp}, color, jitter, emissive)
@@ -107,6 +111,7 @@ export class GeoBuilder {
     if (this.anim) { _pv.set(t.px ?? t.x ?? 0, t.py ?? t.y ?? 0, t.pz ?? t.z ?? 0); if (t.parent) _pv.applyMatrix4(t.parent); }
     const ao = this.aoBase !== undefined && !emissive, warp = t.warp || 0;
     const e = _m.elements, ne = _nm.elements, P = tp.pos, N = tp.nrm, UV = tp.uv;
+    const p0 = this.pos.length;
     for (let i = 0, j = 0; i < P.length; i += 3, j += 2) {
       const x = P[i], y = P[i + 1], z = P[i + 2];
       let wx = e[0] * x + e[4] * y + e[8] * z + e[12], wy = e[1] * x + e[5] * y + e[9] * z + e[13], wz = e[2] * x + e[6] * y + e[10] * z + e[14];
@@ -122,8 +127,33 @@ export class GeoBuilder {
       if (this.withUv) this.uvs.push(UV[j], UV[j + 1]);
       if (this.anim) { this.lim.push(limb); this.piv.push(_pv.x, _pv.y, _pv.z); }
     }
+    if (this.withTex) this._tex(e, p0, t.tex ?? this.layerFor(color));
     this.count++;
     return this;
+  }
+  layerFor(color) {
+    if (!this.texOf || Array.isArray(color)) return this.texDefault;
+    const l = this.texOf(color); return l < 0 ? this.texDefault : l;
+  }
+  // Per face: express the world vertices in the primitive's rotated frame, pick the
+  // axis the face normal is closest to and project onto the other two (v = up on walls). Each
+  // face is shifted by a whole number of tiles to keep the numbers small for mediump GPUs.
+  _tex(e, p0, layer) {
+    const sc = TEX_SCALE[layer] ?? 0.5, W = this.pos, end = W.length, txs = this.txs;
+    const l0 = Math.hypot(e[0], e[1], e[2]) || 1, l1 = Math.hypot(e[4], e[5], e[6]) || 1, l2 = Math.hypot(e[8], e[9], e[10]) || 1;
+    const a0 = e[0] / l0, a1 = e[1] / l0, a2 = e[2] / l0, b0 = e[4] / l1, b1 = e[5] / l1, b2 = e[6] / l1, c0 = e[8] / l2, c1 = e[9] / l2, c2 = e[10] / l2;
+    const q = _tq;
+    for (let i = p0; i < end; i += 9) {
+      for (let k = 0; k < 9; k += 3) {
+        const wx = W[i + k], wy = W[i + k + 1], wz = W[i + k + 2];
+        q[k] = wx * a0 + wy * a1 + wz * a2; q[k + 1] = wx * b0 + wy * b1 + wz * b2; q[k + 2] = wx * c0 + wy * c1 + wz * c2;
+      }
+      const ux = q[3] - q[0], uy = q[4] - q[1], uz = q[5] - q[2], vx = q[6] - q[0], vy = q[7] - q[1], vz = q[8] - q[2];
+      const nx = Math.abs(uy * vz - uz * vy), ny = Math.abs(uz * vx - ux * vz), nz = Math.abs(ux * vy - uy * vx);
+      const xd = nx >= ny && nx >= nz, a = xd ? 2 : 0, b = xd || nz >= ny ? 1 : 2; // (u, v) components
+      const u0 = Math.floor(q[a] * sc), v0 = Math.floor(q[b] * sc);
+      txs.push(q[a] * sc - u0, q[b] * sc - v0, layer, q[3 + a] * sc - u0, q[3 + b] * sc - v0, layer, q[6 + a] * sc - u0, q[6 + b] * sc - v0, layer);
+    }
   }
   // add raw triangles (positions array, flat color); optional planar uv scale
   addTris(positions, color, uvScale = 0) {
@@ -136,6 +166,7 @@ export class GeoBuilder {
       for (let k = 0; k < 9; k += 3) {
         this.pos.push(positions[i + k], positions[i + k + 1], positions[i + k + 2]); this.nrm.push(nx, ny, nz); this.col.push(r, g, b);
         if (this.withUv) this.uvs.push(positions[i + k] * uvScale, positions[i + k + 2] * uvScale);
+        if (this.withTex) { const sc = TEX_SCALE[this.texDefault] ?? 0.5; this.txs.push(positions[i + k] * sc - Math.floor(positions[i] * sc), positions[i + k + 2] * sc - Math.floor(positions[i + 2] * sc), this.texDefault); }
         if (this.anim) { this.lim.push(0); this.piv.push(0, 0, 0); }
       }
     }
@@ -147,6 +178,7 @@ export class GeoBuilder {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     if (this.withUv) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
+    if (this.withTex) g.setAttribute('aTx', new THREE.Float32BufferAttribute(this.txs, 3));
     if (this.anim) { g.setAttribute('aLimb', new THREE.Float32BufferAttribute(this.lim, 1)); g.setAttribute('aPivot', new THREE.Float32BufferAttribute(this.piv, 3)); }
     g.computeBoundingSphere();
     return g;

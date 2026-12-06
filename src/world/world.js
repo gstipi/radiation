@@ -3,12 +3,15 @@ import * as THREE from 'three';
 import { RNG, hash2 } from '../core/rng.js';
 import { GeoBuilder } from '../render/geo.js';
 import { BIOMES } from './biomes.js';
-import { PROPS, PROP_SIZE, BIG_PROPS, ROADSIDE } from './props.js';
+import { PROPS, PROP_SIZE, BIG_PROPS, ROADSIDE, texLayer } from './props.js';
+import { TEX, TEX_GLSL, surfaceTextures } from '../render/textures.js';
 import { hexToRgb, mixColor, clamp, smoothstep } from '../core/math.js';
 
 export const CHUNK = 32;
 const N = 16; // terrain segments per chunk side
 const CELL = 8;
+// ground surface texture per biome (layers of the surface texture array)
+const GROUND_TEX = { suburbs: TEX.gDirt, forest: TEX.gForest, city: TEX.gSlab, swamp: TEX.gMud, desert: TEX.gSand, industrial: TEX.gSlab, tundra: TEX.gSnow, jungle: TEX.gJungle, crater: TEX.gAsh, bunker: TEX.gSlab };
 
 export class World {
   constructor(scene, gen, quality) {
@@ -20,8 +23,17 @@ export class World {
     this.group = new THREE.Group(); scene.add(this.group);
     this.extraBuilders = []; // hooks (POIs etc): fn(chunk, rng, gb, glow, colliders, meta)
 
-    this.terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true, map: detailTexture() });
-    this.terrainMat.color.setScalar(1.12);
+    // terrain: two biome ground layers per triangle (aTx = u, v, layer A; aTw = layer B, weight of B)
+    const surf = surfaceTextures();
+    this.terrainMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.terrainMat.color.setScalar(0.97);
+    this.terrainMat.onBeforeCompile = (sh) => {
+      sh.uniforms.uTexArr = { value: surf };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aTx; attribute vec2 aTw; varying vec3 vTx; varying vec2 vTw;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvTx = aTx; vTw = aTw;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTx; varying vec2 vTw;\n' + TEX_GLSL)
+        .replace('#include <color_fragment>', '#include <color_fragment>\n  vec3 gA = surf(vTx); diffuseColor.rgb *= vTw.y > 0.003 ? mix(gA, surf(vec3(vTx.xy, vTw.x)), vTw.y) : gA;');
+    };
     this.roadMat = roadMaterial(detailTexture(), blotchTexture());
     this.liquidU = { uTime: { value: 0 } };
     this.liquidMat = poolMaterial(this.liquidU);
@@ -31,6 +43,10 @@ export class World {
     this.cutU = { uPlayer: { value: new THREE.Vector3() }, uCamDir: { value: new THREE.Vector3(1, 1.15, 1).normalize() }, uCutR: { value: 3.2 } };
     const cutout = (sh) => {
       Object.assign(sh.uniforms, this.cutU);
+      // surface textures (aTx from GeoBuilder: u, v, layer)
+      sh.uniforms.uTexArr = { value: surf };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aTx; varying vec3 vTx;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTx = aTx;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTx;\n' + TEX_GLSL).replace('#include <color_fragment>', '#include <color_fragment>\n  diffuseColor.rgb *= surf(vTx);');
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;')
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;\nuniform vec3 uPlayer; uniform vec3 uCamDir; uniform float uCutR;')
@@ -98,6 +114,7 @@ export class World {
 
     // --- terrain ---
     const V = N + 1, hs = new Float32Array(V * V), cols = new Array(V * V), pools = new Float32Array(V * V), vb = new Array(V * V);
+    const gla = new Uint8Array(V * V), glb = new Uint8Array(V * V), glt = new Float32Array(V * V);
     let roadNear = false, poolAny = false;
     const b = { a: null, b: null, t: 0 };
     for (let iz = 0; iz < V; iz++) for (let ix = 0; ix < V; ix++) {
@@ -115,6 +132,7 @@ export class World {
       const rd = 1 - smoothstep(0.7, ri.kind === 2 ? 1.6 : 1.25, ri.d); // gravel bed under the road surface
       if (rd > 0) { c = mixColor(c, mixColor(c, hexToRgb(A.road), 0.5), rd * 0.55); h *= 1 - rd * 0.7; }
       vb[iz * V + ix] = b.a;
+      gla[iz * V + ix] = GROUND_TEX[b.a] ?? TEX.gDirt; glb[iz * V + ix] = GROUND_TEX[b.b] ?? TEX.gDirt; glt[iz * V + ix] = b.t;
       const pn = gen.poolN(x, z);
       if (pn > -0.1) { // basin: dark mud under the liquid (the pool shader draws the soft wet rim), dug in
         const wet = smoothstep(-0.04, 0.03, pn), dep = smoothstep(-0.01, 0.13, pn);
@@ -122,7 +140,24 @@ export class World {
       }
       hs[iz * V + ix] = h; cols[iz * V + ix] = c; pools[iz * V + ix] = pn;
     }
-    const tg = new GeoBuilder({ uv: true });
+    const tg = new GeoBuilder();
+    const txA = [], twA = [], wsum = new Float32Array(16);
+    // ground layers for one triangle: the two layers with the most weight over its corners,
+    // then each corner's share of the second one (same pair on both sides of an edge => seamless)
+    const groundTri = (ia, ib, ic, px) => {
+      wsum.fill(0);
+      for (const i of [ia, ib, ic]) { wsum[gla[i]] += 1 - glt[i]; wsum[glb[i]] += glt[i]; }
+      let A = 0, B = -1;
+      for (let l = 1; l < 16; l++) if (wsum[l] > wsum[A]) A = l;
+      for (let l = 0; l < 16; l++) if (l !== A && wsum[l] > 0 && (B < 0 || wsum[l] > wsum[B])) B = l;
+      if (B < 0) B = A;
+      if (B < A) { const t = A; A = B; B = t; }
+      let k = 0;
+      for (const i of [ia, ib, ic]) {
+        const wa = (gla[i] === A ? 1 - glt[i] : 0) + (glb[i] === A ? glt[i] : 0), wb = (gla[i] === B ? 1 - glt[i] : 0) + (glb[i] === B ? glt[i] : 0);
+        txA.push((px[k * 3] - x0) * 0.25, (px[k * 3 + 2] - z0) * 0.25, A); twA.push(B, A === B || wa + wb <= 0 ? 0 : wb / (wa + wb)); k++;
+      }
+    };
     for (let iz = 0; iz < N; iz++) for (let ix = 0; ix < N; ix++) {
       const i00 = iz * V + ix, i10 = i00 + 1, i01 = i00 + V, i11 = i01 + 1;
       const xa = x0 + ix * step, xb = xa + step, za = z0 + iz * step, zb = za + step;
@@ -131,11 +166,14 @@ export class World {
       const t2 = flip ? [xa, hs[i00], za, xb, hs[i11], zb, xb, hs[i10], za] : [xb, hs[i10], za, xa, hs[i01], zb, xb, hs[i11], zb];
       const c1 = flip ? avg3(cols[i00], cols[i01], cols[i11]) : avg3(cols[i00], cols[i01], cols[i10]);
       const c2 = flip ? avg3(cols[i00], cols[i11], cols[i10]) : avg3(cols[i10], cols[i01], cols[i11]);
-      tg.addTris(t1, c1, 0.2); tg.addTris(t2, c2, 0.2);
+      tg.addTris(t1, c1); tg.addTris(t2, c2);
+      if (flip) { groundTri(i00, i01, i11, t1); groundTri(i00, i11, i10, t2); } else { groundTri(i00, i01, i10, t1); groundTri(i10, i01, i11, t2); }
     }
     // --- road surface: 1 m grid laid exactly on the terrain facets, shaded per pixel ---
     if (roadNear) { const rm = this.buildRoads(x0, z0, hs, vb, V, step); if (rm) chunk.meshes.push(rm); }
-    const terrain = new THREE.Mesh(tg.build(), this.terrainMat);
+    const tgeo = tg.build();
+    tgeo.setAttribute('aTx', new THREE.Float32BufferAttribute(txA, 3)); tgeo.setAttribute('aTw', new THREE.Float32BufferAttribute(twA, 2));
+    const terrain = new THREE.Mesh(tgeo, this.terrainMat);
     terrain.receiveShadow = true;
     terrain.matrixAutoUpdate = false;
     chunk.meshes.push(terrain);
@@ -143,7 +181,7 @@ export class World {
     if (poolAny) { const pm = this.buildPools(x0, z0, hs, V, step); if (pm) chunk.meshes.push(pm); }
 
     // --- props ---
-    const gb = new GeoBuilder({ aoBase: 0, aoH: 1.6, aoMin: 0.58 }), glow = new GeoBuilder();
+    const gb = new GeoBuilder({ aoBase: 0, aoH: 1.6, aoMin: 0.58, tex: true, texOf: texLayer }), glow = new GeoBuilder();
     const placed = [];
     const centerB = gen.biome(x0 + CHUNK / 2, z0 + CHUNK / 2);
     const dens = BIOMES[centerB].density;
@@ -151,7 +189,7 @@ export class World {
     const startClear = 14;
 
     // small non-shadow details (frames, furniture, litter) go to the scatter builder via gb.detail
-    const sg = new GeoBuilder({ aoBase: 0, aoH: 0.5, aoMin: 0.5 });
+    const sg = new GeoBuilder({ aoBase: 0, aoH: 0.5, aoMin: 0.5, tex: true, texOf: texLayer });
     gb.detail = sg;
     // extra builders (POIs) first so they reserve space
     for (const fn of this.extraBuilders) fn(chunk, rng, gb, glow, chunk.colliders, placed);

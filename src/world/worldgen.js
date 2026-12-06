@@ -106,7 +106,8 @@ export class WorldGen {
     const pa = BIOMES[b.a].pools ? 1 - b.t : 0, pb = BIOMES[b.b].pools ? b.t : 0, w = pa + pb;
     if (w <= 0) return -1;
     let n = this.nPool(x * 0.03, z * 0.03) + this.nDetail(x * 0.09, z * 0.09) * 0.25 - 0.47 - (1 - w) * 0.6;
-    if (n > -0.12) { const ri = this.roadInfo(x, z, false); n -= 0.22 * (1 - smoothstep(1.1, 2.6, ri.d)); }
+    // roads are banks: the field is capped so the shore stays clear of the carriageway and shoulder
+    if (n > -0.12) { const ri = this.roadInfo(x, z, false); n = Math.min(n, (ri.d - 1.7) * 0.12); }
     return n;
   }
   // 0..1 pool mask used for gameplay (radiation, placement, minimap); the biome argument is ignored
