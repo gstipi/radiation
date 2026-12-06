@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { buildPlayer, buildWeaponMesh } from '../render/models.js';
 import { computeStats } from './stats.js';
 import { perkMods } from './perks.js';
-import { itemMods, weaponRuntime, nextUid } from './loot.js';
+import { itemMods, weaponRuntime, nextUid, RARITY } from './loot.js';
 import { AMMO, WEAPONS } from './weapons.js';
 import { fx as R } from '../core/rng.js';
 
@@ -58,6 +58,7 @@ export class Player {
     this.S.regen += this.g.diff.regen || 0;
     this.baseMaxHp = this.S.maxHpTotal;
     this.wr = this.weapons.map((w) => (w ? weaponRuntime(w, this.S) : null));
+    this.updateLook();
     this.fistsR = weaponRuntime(FISTS, this.S);
     // dual wielding: mild spread/reload penalty (removed by Akimbo) plus dual-wield perk bonuses
     this.dualR = !!(this.wr[R1] && this.wr[R2]); this.dualM = !!(this.wr[M1] && this.wr[M2]);
@@ -88,6 +89,13 @@ export class Player {
   curRuntime() { const h = this.activeHands(); return h.length ? this.wr[h[0]] : this.fistsR; }
 
   // Low-level slot assignment. Keeps sets tidy: an off hand is only used next to a one-handed main weapon.
+  // Outfit follows the worn armor and helmet; rare-or-better pieces show an accent in their colour.
+  updateLook() {
+    const a = this.equip.armor, h = this.equip.helmet;
+    const acc = (it) => (it && it.rarity >= 2 ? new THREE.Color(RARITY[it.rarity].color).getHex() : null);
+    this.rig.setLook({ armor: a ? a.base : 'none', helmet: h ? h.base : 'none', accA: acc(a), accH: acc(h) });
+  }
+
   setWeapon(slot, item) {
     const old = this.weapons[slot];
     this.weapons[slot] = item;

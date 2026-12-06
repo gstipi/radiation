@@ -15,7 +15,7 @@ export class Renderer {
     this.settings = settings;
     this.q = QUALITY[settings.quality === 'auto' ? 'medium' : settings.quality] || QUALITY.medium;
     this.qName = settings.quality === 'auto' ? 'medium' : settings.quality;
-    this.r = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
+    this.r = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: true }); // stencil: player x-ray
     this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.pr));
     this.r.shadowMap.enabled = this.q.shadows;
     this.r.shadowMap.type = THREE.PCFShadowMap;

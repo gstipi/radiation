@@ -358,71 +358,210 @@ export function buildEnemyGeometry(model, pal = {}) {
 }
 
 // --- Player rig ---
+// The rig's meshes are rebuilt from the worn armor and helmet (rig.setLook). Each armor sets the
+// clothes of legs, torso and arms plus its own pieces (plates, pouches, struts); each helmet sets
+// the head. Rare-or-better gear adds an accent stripe in its rarity colour.
+const SKIN = 0xb08a6a, HAIR = 0x3a2a1e;
+const ARMOR_LOOK = {
+  none: { shirt: 0x6a6450, sleeve: 0x6a6450, pants: 0x3e3c32, boots: 0x2a221c, bareArms: true },
+  rags: { shirt: 0x7a6e58, sleeve: 0x6e6450, pants: 0x4a4436, boots: 0x2a221c, wraps: 0x9a8e74 },
+  leather: { shirt: 0x5a4030, sleeve: 0x5a4030, pants: 0x3e3c32, boots: 0x2a221c, coat: 0x52392a, leatherCoat: true },
+  scrap: { shirt: 0x4a4436, sleeve: 0x4a4436, pants: 0x3e3a30, boots: 0x2a221c, plates: [0x7a4a2a, 0x6a6a6e, 0x8a7a3a], scrap: true },
+  kevlar: { shirt: 0x4a4a42, sleeve: 0x4a4a42, pants: 0x3a3c34, boots: 0x1e1e1a, vest: 0x2e3428, kneePad: 0x2a2e26 },
+  hazmat: { shirt: 0xb89a2a, sleeve: 0xb89a2a, pants: 0xb89a2a, boots: 0x1a1a1a, gloves: 0x1a1a1a, bulky: 1.12, hazmat: true },
+  combat: { shirt: 0x3a3e34, sleeve: 0x3a3e34, pants: 0x3a3e34, boots: 0x1e1e1a, plate: 0x4a5444, kneePad: 0x3a4236, thighPlate: 0x4a5444, pauldron: 0x4a5444, bulky: 1.06 },
+  exo: { shirt: 0x2e2e2a, sleeve: 0x2e2e2a, pants: 0x2e2e2a, boots: 0x1e1e1a, frame: 0x6a6a70, exo: true },
+};
+const CL = TEX.cloth, LE = TEX.leather, GE = TEX.gear, SK = TEX.skin;
+
+function playerLegs(A) {
+  return (g) => {
+    const w = A.bulky || 1;
+    seg(g, [0, 0, 0], [0, -0.38, 0.04], 0.1 * w, A.pants, { tex: CL });
+    g.add('box', { x: -0.08 * w, y: -0.2, z: 0.02, sx: 0.06, sy: 0.14, sz: 0.12, tex: CL }, A.pants === 0xb89a2a ? 0x9a8020 : 0x34322a); // pocket
+    seg(g, [0, -0.38, 0.04], [0, -0.7, 0], 0.085 * w, A.pants, { tex: CL });
+    if (A.kneePad) g.add('sphere', { y: -0.39, z: 0.1, sx: 0.17, sy: 0.16, sz: 0.1, tex: GE }, A.kneePad);
+    if (A.thighPlate) g.add('box', { x: -0.02, y: -0.2, z: 0.09, sx: 0.17, sy: 0.24, sz: 0.05, rx: -0.08, tex: GE }, A.thighPlate);
+    if (A.wraps) for (let i = 0; i < 3; i++) g.add('cyl8', { y: -0.5 - i * 0.07, sx: 0.19, sy: 0.04, sz: 0.19, rz: (i - 1) * 0.15, tex: CL }, A.wraps);
+    if (A.scrap) g.add('box', { x: -0.03, y: -0.5, z: 0.09, sx: 0.16, sy: 0.2, sz: 0.04, rz: 0.12, tex: GE }, A.plates[1]);
+    if (A.exo) { // struts along the outside of the leg, knee servo
+      for (const [y0, y1] of [[0.02, -0.38], [-0.38, -0.72]]) g.add('box', { x: 0.11, y: (y0 + y1) / 2, z: 0.01, sx: 0.04, sy: y0 - y1, sz: 0.05, tex: GE }, A.frame);
+      g.add('cyl12', { x: 0.12, y: -0.38, z: 0.03, sx: 0.12, sy: 0.06, sz: 0.12, rz: Math.PI / 2, tex: GE }, 0x4a4a50);
+      g.add('cyl12', { x: 0.155, y: -0.38, z: 0.03, sx: 0.06, sy: 0.01, sz: 0.06, rz: Math.PI / 2 }, 0x60d0ff, 0, 1.8);
+    }
+    const bh = A.hazmat ? 0.3 : 0.22;
+    g.add('cyl12', { y: -0.8, sx: 0.2, sy: bh, sz: 0.22, tex: LE }, A.boots); // boot shaft
+    g.add('boxb', { y: -0.82, z: 0.06, sx: 0.2, sy: 0.12, sz: 0.34, tex: LE }, A.boots === 0x1a1a1a ? 0x161616 : 0x221a14);
+    g.add('box', { y: -0.81, z: 0.06, sx: 0.21, sy: 0.03, sz: 0.35, tex: LE }, 0x141010); // sole
+  };
+}
+
+function playerHead(g, A, helmet, acc) {
+  const hy = 1.6, covered = helmet === 'mask' || helmet === 'riot' || helmet === 'nv';
+  g.add('cyl8', { y: 1.38, sx: 0.16, sy: 0.12, sz: 0.16, tex: A.hazmat ? CL : SK }, A.hazmat ? A.shirt : SKIN); // neck
+  if (!covered) { // face
+    g.add('sphere12', { y: hy, sx: 0.3, sy: 0.34, sz: 0.31, tex: SK }, SKIN);
+    g.add('box', { y: hy - 0.12, z: 0.07, sx: 0.18, sy: 0.08, sz: 0.16, tex: SK }, 0xa07a5c); // jaw / stubble
+    for (const s of [-1, 1]) g.add('box', { x: s * 0.06, y: hy + 0.03, z: 0.15, sx: 0.04, sy: 0.025, sz: 0.02 }, 0x1a1410); // eyes
+  }
+  if (A.hazmat && !covered) { // suit hood with a clear visor
+    g.add('sphere12', { y: hy + 0.01, sx: 0.38, sy: 0.4, sz: 0.38, tex: CL }, A.shirt);
+    g.add('box', { y: hy, z: 0.16, sx: 0.24, sy: 0.18, sz: 0.06 }, 0x4a6a6a);
+  }
+  switch (helmet) {
+    case 'cap':
+      g.add('hemi', { y: hy + 0.01, sx: 0.34, sy: 0.42, sz: 0.35, tex: CL }, 0x5a5a3a);
+      g.add('box', { y: hy + 0.06, z: 0.2, sx: 0.26, sy: 0.025, sz: 0.16, rx: -0.12, tex: CL }, 0x4a4a30);
+      break;
+    case 'mask': // hood + gas mask with glowing lenses and filter
+      g.add('sphere12', { y: hy, sx: 0.36, sy: 0.38, sz: 0.38, tex: CL }, 0x6a6a5a);
+      g.add('hemi', { y: hy + 0.04, sx: 0.4, sy: 0.32, sz: 0.4, tex: CL }, 0x5e5e4e);
+      g.add('sphere12', { y: hy - 0.04, z: 0.12, sx: 0.28, sy: 0.26, sz: 0.2, tex: LE }, 0x2a2a2a);
+      for (const s of [-1, 1]) { g.add('cyl12', { x: s * 0.08, y: hy + 0.02, z: 0.2, sx: 0.12, sy: 0.04, sz: 0.12, rx: Math.PI / 2, tex: GE }, 0x6a6a6a); g.add('cyl12', { x: s * 0.08, y: hy + 0.02, z: 0.22, sx: 0.09, sy: 0.02, sz: 0.09, rx: Math.PI / 2 }, 0xffc040, 0, 1.7); }
+      g.add('cyl12', { y: hy - 0.15, z: 0.28, sx: 0.15, sy: 0.12, sz: 0.15, rx: Math.PI / 2 - 0.3, tex: GE }, 0x3a3a3a);
+      g.add('cyl12', { y: hy - 0.17, z: 0.34, sx: 0.11, sy: 0.02, sz: 0.11, rx: Math.PI / 2 - 0.3, tex: GE }, 0x8a8a6a);
+      break;
+    case 'hardhat':
+      g.add('hemi', { y: hy + 0.04, sx: 0.37, sy: 0.44, sz: 0.39, tex: GE }, 0xc8a020);
+      g.add('cyl12', { y: hy + 0.05, sx: 0.46, sy: 0.025, sz: 0.48, tex: GE }, 0xb89018);
+      g.add('box', { y: hy + 0.24, sx: 0.05, sy: 0.05, sz: 0.3, tex: GE }, 0xb89018); // ridge
+      break;
+    case 'goggles': // shaggy hair, goggles over the eyes, scarf over the mouth
+      g.add('hemi', { y: hy, sx: 0.33, sy: 0.42, sz: 0.34, tex: TEX.fur }, HAIR);
+      g.add('cyl12', { y: hy + 0.04, sx: 0.32, sy: 0.05, sz: 0.33, tex: LE }, 0x2a2018); // strap
+      for (const s of [-1, 1]) { g.add('cyl12', { x: s * 0.07, y: hy + 0.04, z: 0.15, sx: 0.1, sy: 0.06, sz: 0.1, rx: Math.PI / 2, tex: GE }, 0x5a4a3a); g.add('cyl12', { x: s * 0.07, y: hy + 0.04, z: 0.18, sx: 0.075, sy: 0.01, sz: 0.075, rx: Math.PI / 2 }, 0xff9a40, 0, 1.5); }
+      g.add('box', { y: hy - 0.1, z: 0.09, sx: 0.3, sy: 0.12, sz: 0.2, tex: CL }, 0x7a3a2a); // scarf
+      break;
+    case 'riot': // full helmet, dark visor, neck guard
+      g.add('sphere12', { y: hy + 0.02, sx: 0.37, sy: 0.38, sz: 0.39, tex: GE }, 0x23262a);
+      g.add('box', { y: hy, z: 0.17, sx: 0.3, sy: 0.18, sz: 0.06, rx: -0.1 }, 0x1a2a38);
+      g.add('box', { y: hy - 0.16, z: -0.1, sx: 0.34, sy: 0.12, sz: 0.12, rx: 0.3, tex: GE }, 0x23262a);
+      g.add('box', { y: hy + 0.2, z: 0.05, sx: 0.06, sy: 0.04, sz: 0.3, tex: GE }, 0x33363a);
+      break;
+    case 'nv': // combat helm with a night-vision mount and green tubes
+      g.add('sphere12', { y: hy, sx: 0.34, sy: 0.36, sz: 0.36, tex: CL }, 0x3a3a32); // balaclava
+      g.add('hemi', { y: hy + 0.06, sx: 0.39, sy: 0.3, sz: 0.41, tex: GE }, 0x4a5240);
+      g.add('box', { y: hy + 0.14, z: 0.2, sx: 0.1, sy: 0.06, sz: 0.06, tex: GE }, 0x2a2a2a);
+      for (const s of [-1, 1]) { g.add('cyl12', { x: s * 0.06, y: hy + 0.05, z: 0.25, sx: 0.08, sy: 0.12, sz: 0.08, rx: Math.PI / 2, tex: GE }, 0x2a2a2a); g.add('cyl12', { x: s * 0.06, y: hy + 0.05, z: 0.315, sx: 0.06, sy: 0.01, sz: 0.06, rx: Math.PI / 2 }, 0x60ff70, 0, 2); }
+      break;
+    default: // bare head: short hair
+      if (!A.hazmat) { g.add('hemi', { y: hy, sx: 0.33, sy: 0.42, sz: 0.34, tex: TEX.fur }, HAIR); g.add('box', { y: hy - 0.04, z: 0.08, sx: 0.3, sy: 0.1, sz: 0.2, tex: CL }, 0x5a5048); } // bandana
+  }
+  if (acc != null && helmet !== 'none') g.add('box', { y: hy + 0.12, z: 0.17, sx: 0.06, sy: 0.06, sz: 0.04 }, acc, 0, 1.3); // rarity badge
+}
+
+function playerTorso(A, helmet, accA, accH) {
+  return (g) => {
+    const w = A.bulky || 1;
+    g.add('taperUp', { y: 0.66, sx: 0.4 * w, sy: 0.22, sz: 0.28 * w, tex: CL }, A.pants);
+    g.add('taper', { y: 0.82, sx: 0.54 * w, sy: 0.6, sz: 0.33 * w, tex: A.leatherCoat ? LE : CL }, A.shirt, 0.03);
+    if (A.leatherCoat) { g.add('taperUp', { y: 0.5, sx: 0.62, sy: 0.42, sz: 0.38, tex: LE }, A.coat); g.add('box', { y: 1.36, z: -0.02, sx: 0.5, sy: 0.12, sz: 0.36, tex: LE }, A.coat); } // tails + collar
+    if (A.wraps) {
+      for (let i = 0; i < 4; i++) g.add('box', { y: 0.95 + i * 0.1, sx: 0.57, sy: 0.05, sz: 0.36, rz: (i % 2 ? 0.25 : -0.2), tex: CL }, A.wraps);
+      g.add('torus', { y: 1.38, sx: 0.5, sy: 0.5, sz: 0.9, rx: Math.PI / 2, tex: CL }, 0x8a5a3a); // scarf
+      g.add('box', { x: 0.12, y: 0.78, z: 0.17, sx: 0.14, sy: 0.12, sz: 0.02, tex: CL }, 0x5a5a48); // patch
+    }
+    if (A.vest) {
+      g.add('boxb', { y: 0.84, sx: 0.58, sy: 0.5, sz: 0.38, tex: CL }, A.vest);
+      for (let i = 0; i < 3; i++) g.add('boxb', { x: (i - 1) * 0.13, y: 0.86, z: 0.19, sx: 0.11, sy: 0.15, sz: 0.06, tex: CL }, 0x3a4232); // mag pouches
+      g.add('box', { y: 1.34, sx: 0.46, sy: 0.06, sz: 0.36, tex: CL }, A.vest);
+    }
+    if (A.scrap) { // mismatched plates: hubcap, road-sign pauldron, sheet metal
+      g.add('box', { x: -0.06, y: 1.08, z: 0.17, sx: 0.32, sy: 0.24, sz: 0.04, rz: 0.12, tex: GE }, A.plates[1]);
+      g.add('box', { x: 0.1, y: 0.86, z: 0.17, sx: 0.26, sy: 0.2, sz: 0.04, rz: -0.18, tex: GE }, A.plates[0]);
+      g.add('cyl12', { x: 0.13, y: 1.12, z: 0.2, sx: 0.16, sy: 0.02, sz: 0.16, rx: Math.PI / 2, tex: GE }, 0x8a8a8a);
+      g.add('cyl8', { x: -0.33, y: 1.38, sx: 0.34, sy: 0.04, sz: 0.34, rz: 0.4, tex: GE }, A.plates[2]); // road-sign pauldron
+      g.add('box', { y: 0.97, z: 0.2, sx: 0.5, sy: 0.02, sz: 0.02, tex: LE }, 0x2a2218);
+    }
+    if (A.plate) { // combat plate: chest, abdomen bands, groin guard
+      g.add('boxb', { y: 0.98, z: 0.02, sx: 0.6, sy: 0.4, sz: 0.42, tex: GE }, A.plate);
+      g.add('box', { y: 1.18, z: 0.22, sx: 0.4, sy: 0.04, sz: 0.04, tex: GE }, 0x5a6454);
+      for (let i = 0; i < 2; i++) g.add('box', { y: 0.86 - i * 0.09, z: 0.04, sx: 0.5 - i * 0.04, sy: 0.08, sz: 0.38, tex: GE }, 0x424a3c);
+      g.add('box', { y: 0.62, z: 0.15, sx: 0.22, sy: 0.16, sz: 0.04, rx: 0.1, tex: GE }, A.plate);
+    }
+    if (A.hazmat) { g.add('box', { y: 1.0, z: 0.185, sx: 0.04, sy: 0.6, sz: 0.01 }, 0x3a3a3a); g.add('cyl12', { y: 1.0, z: -0.32, sx: 0.22, sy: 0.5, sz: 0.22, tex: GE }, 0x8a8a8a); } // zip, air tank
+    if (A.exo) { // spine, hip ring, chest harness, power cell
+      g.add('box', { y: 1.0, z: -0.2, sx: 0.08, sy: 0.75, sz: 0.06, tex: GE }, A.frame);
+      g.add('cyl12', { y: 0.76, sx: 0.5, sy: 0.06, sz: 0.36, tex: GE }, A.frame);
+      for (const s of [-1, 1]) g.add('box', { x: s * 0.14, y: 1.05, z: 0.18, sx: 0.05, sy: 0.5, sz: 0.03, rz: s * 0.2, tex: GE }, A.frame);
+      g.add('cyl12', { y: 1.05, z: -0.48, sx: 0.2, sy: 0.4, sz: 0.2, tex: GE }, 0x4a4a50);
+      g.add('cyl12', { y: 1.26, z: -0.48, sx: 0.12, sy: 0.02, sz: 0.12 }, 0x60d0ff, 0, 2);
+    }
+    // belt with shells, bandolier strap
+    g.add('box', { y: 0.86, sx: 0.44 * w, sy: 0.07, sz: 0.36 * w, tex: LE }, 0x2a2218);
+    g.add('box', { x: 0.12, y: 0.86, z: 0.18 * w, sx: 0.08, sy: 0.08, sz: 0.04, tex: GE }, 0x9a8a5a);
+    if (!A.plate && !A.vest) {
+      g.add('box', { y: 1.12, sx: 0.62 * w, sy: 0.08, sz: 0.38 * w, rz: 0.55, tex: LE }, 0x3a2a20);
+      for (let i = 0; i < 3; i++) g.add('box', { x: -0.08 + i * 0.08, y: 1.0 + i * 0.05, z: 0.17 * w, sx: 0.05, sy: 0.1, sz: 0.04, rz: 0.55, tex: GE }, 0xb08a30);
+    }
+    // backpack, bedroll, canteen, radio
+    const bz = -0.3 * w - (A.hazmat ? 0.1 : 0);
+    g.add('boxb', { y: 0.82, z: bz, sx: 0.46, sy: 0.55, sz: 0.26, tex: CL }, 0x4a4030, 0.03);
+    g.add('box', { y: 1.0, z: bz - 0.14, sx: 0.36, sy: 0.2, sz: 0.06, tex: CL }, 0x3a3226);
+    seg(g, [-0.26, 1.42, bz - 0.02], [0.26, 1.42, bz - 0.02], 0.09, 0x6a5a3a, { tex: CL });
+    g.add('cyl8', { x: 0.27, y: 0.78, z: bz + 0.02, sx: 0.12, sy: 0.32, sz: 0.12, tex: GE }, 0x5a6a4a);
+    g.add('box', { x: -0.26, y: 1.38, z: bz + 0.12, sx: 0.04, sy: 0.6, sz: 0.04, rz: -0.15, tex: GE }, 0x2a2a2a);
+    if (accA != null) g.add('box', { x: -0.18, y: 1.12, z: 0.19 * w, sx: 0.12, sy: 0.05, sz: 0.02 }, accA, 0, 1.3); // rarity stripe
+    playerHead(g, A, helmet, accH);
+  };
+}
+
+function playerArms(A, accA) {
+  return (g) => {
+    const w = A.bulky || 1;
+    for (const s of [-1, 1]) {
+      g.add('sphere12', { x: s * 0.31, y: 0.06, s: 0.2 * w, tex: A.leatherCoat ? LE : CL }, A.sleeve);
+      seg(g, [s * 0.31, 0.04, 0], [s * 0.3, -0.2, 0.18], 0.075 * w, A.sleeve, { tex: A.leatherCoat ? LE : CL });
+      seg(g, [s * 0.3, -0.2, 0.18], [s * 0.12, -0.2, 0.42], 0.065 * w, A.bareArms ? SKIN : A.sleeve, { tex: A.bareArms ? SK : A.leatherCoat ? LE : CL });
+      g.add('sphere12', { x: s * 0.11, y: -0.2, z: 0.44, s: 0.13 * w, tex: A.bareArms ? SK : LE }, A.gloves ?? (A.bareArms ? SKIN : 0x3a2e24));
+      if (A.wraps) for (let i = 0; i < 2; i++) g.add('cyl8', { x: s * (0.24 - i * 0.07), y: -0.2, z: 0.26 + i * 0.07, sx: 0.15, sy: 0.04, sz: 0.15, rx: Math.PI / 2, ry: s * 0.9, tex: CL }, A.wraps);
+      if (A.pauldron) { g.add('sphere12', { x: s * 0.34, y: 0.12, sx: 0.3, sy: 0.18, sz: 0.3, tex: GE }, A.pauldron); g.add('box', { x: s * 0.33, y: -0.12, z: 0.06, sx: 0.12, sy: 0.18, sz: 0.14, rx: -0.4, tex: GE }, A.pauldron); }
+      if (A.scrap && s > 0) g.add('box', { x: 0.27, y: -0.2, z: 0.3, sx: 0.12, sy: 0.12, sz: 0.2, ry: 0.9, tex: GE }, A.plates[0]); // bracer
+      if (A.exo) { g.add('box', { x: s * 0.4, y: -0.08, z: 0.08, sx: 0.03, sy: 0.04, sz: 0.36, rx: -0.5, tex: GE }, A.frame); g.add('cyl12', { x: s * 0.36, y: 0.06, sx: 0.14, sy: 0.08, sz: 0.14, rz: Math.PI / 2, tex: GE }, 0x4a4a50); }
+      if (A.kneePad) g.add('sphere', { x: s * 0.3, y: -0.2, z: 0.2, sx: 0.12, sy: 0.12, sz: 0.1, tex: GE }, A.kneePad); // elbow pads
+    }
+    if (accA != null) g.add('cyl8', { x: -0.31, y: -0.07, z: 0.08, sx: 0.17 * w, sy: 0.05, sz: 0.17 * w, rx: 0.5 }, accA, 0, 1.2); // armband
+  };
+}
+
 export function buildPlayer() {
   const root = new THREE.Group();
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = patchSurface;
-  // surface layers of the outfit by colour: fabric (pants, duster, pack, hood), leather (boots,
-  // belt, straps, gloves, mask), metal (buckle, shells, canteen, lens rims, filter)
-  const LEATHER = new Set([0x2a221c, 0x221a14, 0x141010, 0x2a2218, 0x3a2a20, 0x3a2e24, 0x2a2a2a, 0x3a3226]);
-  const GEAR = new Set([0x9a8a5a, 0xb08a30, 0x5a6a4a, 0x6a6a6a, 0x3a3a3a, 0x8a8a6a]);
-  const playerTex = (hex) => (LEATHER.has(hex) ? TEX.leather : GEAR.has(hex) ? TEX.gear : TEX.cloth);
-  const mk = (fn) => { const g = new GeoBuilder({ aoBase: 0, aoH: 1.1, aoMin: 0.65, tex: true, texOf: playerTex }); fn(g); const m = new THREE.Mesh(g.build(), mat); m.castShadow = true; return m; };
+  const mk = (fn) => { const g = new GeoBuilder({ aoBase: 0, aoH: 1.1, aoMin: 0.65, tex: true, texDefault: TEX.cloth }); fn(g); const m = new THREE.Mesh(g.build(), mat); m.castShadow = true; return m; };
   const body = new THREE.Group(); root.add(body);
   const legL = new THREE.Group(), legR = new THREE.Group();
   legL.position.set(-0.14, 0.82, 0); legR.position.set(0.14, 0.82, 0);
-  const leg = (g) => {
-    seg(g, [0, 0, 0], [0, -0.38, 0.04], 0.1, 0x3e3c32); // thigh (cargo pants)
-    g.add('box', { x: -0.08, y: -0.2, z: 0.02, sx: 0.06, sy: 0.14, sz: 0.12 }, 0x34322a); // pocket
-    seg(g, [0, -0.38, 0.04], [0, -0.7, 0], 0.085, 0x3e3c32);
-    g.add('cyl12', { y: -0.8, sx: 0.2, sy: 0.22, sz: 0.22 }, 0x2a221c); // boot shaft
-    g.add('boxb', { y: -0.82, z: 0.06, sx: 0.2, sy: 0.12, sz: 0.34 }, 0x221a14);
-    g.add('box', { y: -0.81, z: 0.06, sx: 0.21, sy: 0.03, sz: 0.35 }, 0x141010); // sole
-  };
-  legL.add(mk(leg)); legR.add(mk(leg));
   body.add(legL, legR);
-  const torso = mk((g) => {
-    g.add('taperUp', { y: 0.66, sx: 0.4, sy: 0.22, sz: 0.28 }, 0x3e3c32);
-    g.add('taper', { y: 0.82, sx: 0.56, sy: 0.6, sz: 0.34 }, 0x5a5238, 0.03); // duster jacket
-    g.add('taperUp', { y: 0.55, sx: 0.62, sy: 0.4, sz: 0.38 }, 0x524a32); // coat tails
-    g.add('box', { y: 0.86, sx: 0.44, sy: 0.07, sz: 0.36 }, 0x2a2218); // belt
-    g.add('box', { x: 0.12, y: 0.86, z: 0.18, sx: 0.08, sy: 0.08, sz: 0.04 }, 0x9a8a5a); // buckle
-    g.add('box', { y: 1.12, z: 0, sx: 0.62, sy: 0.08, sz: 0.38, rz: 0.55 }, 0x3a2a20); // strap
-    for (let i = 0; i < 3; i++) g.add('box', { x: -0.08 + i * 0.08, y: 1.0 + i * 0.05, z: 0.17, sx: 0.05, sy: 0.1, sz: 0.04, rz: 0.55 }, 0xb08a30); // shells
-    // backpack
-    g.add('boxb', { y: 0.82, z: -0.3, sx: 0.46, sy: 0.55, sz: 0.26 }, 0x4a4030, 0.03);
-    g.add('box', { y: 1.0, z: -0.44, sx: 0.36, sy: 0.2, sz: 0.06 }, 0x3a3226);
-    seg(g, [-0.26, 1.42, -0.32], [0.26, 1.42, -0.32], 0.09, 0x6a5a3a); // bedroll
-    g.add('cyl8', { x: 0.27, y: 0.78, z: -0.28, sx: 0.12, sy: 0.32, sz: 0.12 }, 0x5a6a4a); // canteen
-    g.add('box', { x: -0.26, y: 1.38, z: -0.18, sx: 0.04, sy: 0.6, sz: 0.04, rz: -0.15 }, 0x2a2a2a); // radio antenna
-    // head: hood + gas mask
-    g.add('cyl8', { y: 1.38, sx: 0.16, sy: 0.12, sz: 0.16 }, 0x4a4436);
-    g.add('sphere12', { y: 1.6, z: 0, sx: 0.36, sy: 0.38, sz: 0.38 }, 0x6a6a5a); // hood
-    g.add('hemi', { y: 1.64, z: 0, sx: 0.4, sy: 0.32, sz: 0.4 }, 0x5e5e4e);
-    g.add('sphere12', { y: 1.56, z: 0.12, sx: 0.28, sy: 0.26, sz: 0.2 }, 0x2a2a2a); // mask
-    for (const s of [-1, 1]) {
-      g.add('cyl12', { x: s * 0.08, y: 1.62, z: 0.2, sx: 0.12, sy: 0.04, sz: 0.12, rx: Math.PI / 2 }, 0x6a6a6a); // lens rims
-      g.add('cyl12', { x: s * 0.08, y: 1.62, z: 0.22, sx: 0.09, sy: 0.02, sz: 0.09, rx: Math.PI / 2 }, 0xffc040, 0, 1.7);
-    }
-    g.add('cyl12', { y: 1.45, z: 0.28, sx: 0.15, sy: 0.12, sz: 0.15, rx: Math.PI / 2 - 0.3 }, 0x3a3a3a); // filter
-    g.add('cyl12', { y: 1.43, z: 0.34, sx: 0.11, sy: 0.02, sz: 0.11, rx: Math.PI / 2 - 0.3 }, 0x8a8a6a);
-  });
-  body.add(torso);
+  const torsoSlot = new THREE.Group(); body.add(torsoSlot);
   const arms = new THREE.Group(); arms.position.set(0, 1.25, 0.05); body.add(arms);
-  arms.add(mk((g) => {
-    for (const s of [-1, 1]) {
-      g.add('sphere12', { x: s * 0.31, y: 0.06, s: 0.2 }, 0x5a5238);
-      seg(g, [s * 0.31, 0.04, 0], [s * 0.3, -0.2, 0.18], 0.075, 0x5a5238);
-      seg(g, [s * 0.3, -0.2, 0.18], [s * 0.12, -0.2, 0.42], 0.065, 0x5a5238);
-      g.add('sphere12', { x: s * 0.11, y: -0.2, z: 0.44, s: 0.13 }, 0x3a2e24); // gloves
-    }
-  }));
   const weaponSlot = new THREE.Group(); weaponSlot.position.set(0.1, -0.2, 0.42); arms.add(weaponSlot);
   const weaponSlotL = new THREE.Group(); weaponSlotL.position.set(-0.14, -0.2, 0.42); arms.add(weaponSlotL); // off-hand (dual wield)
-  // x-ray silhouette so the player stays visible behind buildings
-  const xray = new THREE.MeshBasicMaterial({ color: 0xffd080, transparent: true, opacity: 0.35, depthFunc: THREE.GreaterDepth, depthWrite: false });
+  // x-ray silhouette so the player stays visible behind buildings: the player's meshes write
+  // stencil 1 wherever they are visible, and the silhouette (GreaterDepth = behind something) is
+  // only drawn where they did not, i.e. where the world hides the player, never over the player.
+  Object.assign(mat, { stencilWrite: true, stencilRef: 1, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp });
+  const xray = new THREE.MeshBasicMaterial({ color: 0xffd080, transparent: true, opacity: 0.35, depthFunc: THREE.GreaterDepth, depthWrite: false,
+    stencilWrite: true, stencilRef: 1, stencilFunc: THREE.NotEqualStencilFunc, stencilFail: THREE.KeepStencilOp, stencilZFail: THREE.KeepStencilOp, stencilZPass: THREE.KeepStencilOp });
   const sil = new THREE.Mesh(new THREE.CapsuleGeometry(0.3, 1.1, 3, 8), xray); sil.position.y = 0.85; sil.renderOrder = 10; root.add(sil);
-  return { root, body, legL, legR, arms, weaponSlot, weaponSlotL, mat };
+  const rig = { root, body, legL, legR, arms, weaponSlot, weaponSlotL, mat, look: null };
+  const parts = [];
+  // look = { armor: base id | 'none', helmet: base id | 'none', accA, accH: rarity colours or null }
+  rig.setLook = (look) => {
+    const key = `${look.armor}|${look.helmet}|${look.accA}|${look.accH}`;
+    if (rig.look === key) return false;
+    rig.look = key;
+    for (const m of parts) { m.parent?.remove(m); m.geometry.dispose(); }
+    parts.length = 0;
+    const A = ARMOR_LOOK[look.armor] || ARMOR_LOOK.none;
+    const add = (grp, m) => { grp.add(m); parts.push(m); };
+    add(legL, mk(playerLegs(A))); add(legR, mk(playerLegs(A)));
+    add(torsoSlot, mk(playerTorso(A, look.helmet || 'none', look.accA, look.accH)));
+    add(arms, mk(playerArms(A, look.accA)));
+    return true;
+  };
+  rig.setLook({ armor: 'none', helmet: 'none', accA: null, accH: null });
+  return rig;
 }
 
 // --- Weapon models ---
