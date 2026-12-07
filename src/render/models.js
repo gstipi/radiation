@@ -362,15 +362,18 @@ export function buildEnemyGeometry(model, pal = {}) {
 // clothes of legs, torso and arms plus its own pieces (plates, pouches, struts); each helmet sets
 // the head. Rare-or-better gear adds an accent stripe in its rarity colour.
 const SKIN = 0xb08a6a, HAIR = 0x3a2a1e;
+// Each armor has its own dominant colour so it reads at game zoom (the player is ~20 px wide):
+// none = washed-blue shirt and jeans, rags = pale wraps, leather = red-brown duster, scrap = rust
+// and sign-yellow plates, kevlar = black vest, hazmat = yellow, combat = olive plate, exo = steel.
 const ARMOR_LOOK = {
-  none: { shirt: 0x6a6450, sleeve: 0x6a6450, pants: 0x3e3c32, boots: 0x2a221c, bareArms: true },
-  rags: { shirt: 0x7a6e58, sleeve: 0x6e6450, pants: 0x4a4436, boots: 0x2a221c, wraps: 0x9a8e74 },
-  leather: { shirt: 0x5a4030, sleeve: 0x5a4030, pants: 0x3e3c32, boots: 0x2a221c, coat: 0x52392a, leatherCoat: true },
-  scrap: { shirt: 0x4a4436, sleeve: 0x4a4436, pants: 0x3e3a30, boots: 0x2a221c, plates: [0x7a4a2a, 0x6a6a6e, 0x8a7a3a], scrap: true },
-  kevlar: { shirt: 0x4a4a42, sleeve: 0x4a4a42, pants: 0x3a3c34, boots: 0x1e1e1a, vest: 0x2e3428, kneePad: 0x2a2e26 },
-  hazmat: { shirt: 0xb89a2a, sleeve: 0xb89a2a, pants: 0xb89a2a, boots: 0x1a1a1a, gloves: 0x1a1a1a, bulky: 1.12, hazmat: true },
-  combat: { shirt: 0x3a3e34, sleeve: 0x3a3e34, pants: 0x3a3e34, boots: 0x1e1e1a, plate: 0x4a5444, kneePad: 0x3a4236, thighPlate: 0x4a5444, pauldron: 0x4a5444, bulky: 1.06 },
-  exo: { shirt: 0x2e2e2a, sleeve: 0x2e2e2a, pants: 0x2e2e2a, boots: 0x1e1e1a, frame: 0x6a6a70, exo: true },
+  none: { shirt: 0x5a6a7c, sleeve: 0x5a6a7c, pants: 0x46506a, boots: 0x2a221c, bareArms: true },
+  rags: { shirt: 0x9a8c70, sleeve: 0x8e826a, pants: 0x5a5040, boots: 0x2a221c, wraps: 0xc8bc9e },
+  leather: { shirt: 0x7a4a2a, sleeve: 0x7a4a2a, pants: 0x3e3c32, boots: 0x2a1a12, coat: 0x744222, leatherCoat: true },
+  scrap: { shirt: 0x4a4436, sleeve: 0x4a4436, pants: 0x3e3a30, boots: 0x2a221c, plates: [0xa85a26, 0x9a9aa0, 0xd0aa22], scrap: true },
+  kevlar: { shirt: 0x50627a, sleeve: 0x50627a, pants: 0x2e3238, boots: 0x1a1a1c, vest: 0x1c1e22, kneePad: 0x18191c },
+  hazmat: { shirt: 0xc8a42a, sleeve: 0xc8a42a, pants: 0xc8a42a, boots: 0x1a1a1a, gloves: 0x1a1a1a, bulky: 1.12, hazmat: true },
+  combat: { shirt: 0x3e4630, sleeve: 0x3e4630, pants: 0x3e4630, boots: 0x1e1e1a, plate: 0x62723e, kneePad: 0x4a5632, thighPlate: 0x62723e, pauldron: 0x62723e, bulky: 1.1 },
+  exo: { shirt: 0x26262a, sleeve: 0x26262a, pants: 0x26262a, boots: 0x1e1e1a, frame: 0xb0b0b8, exo: true },
 };
 const CL = TEX.cloth, LE = TEX.leather, GE = TEX.gear, SK = TEX.skin;
 
@@ -467,10 +470,11 @@ function playerTorso(A, helmet, accA, accH) {
       g.add('box', { y: 1.34, sx: 0.46, sy: 0.06, sz: 0.36, tex: CL }, A.vest);
     }
     if (A.scrap) { // mismatched plates: hubcap, road-sign pauldron, sheet metal
-      g.add('box', { x: -0.06, y: 1.08, z: 0.17, sx: 0.32, sy: 0.24, sz: 0.04, rz: 0.12, tex: GE }, A.plates[1]);
-      g.add('box', { x: 0.1, y: 0.86, z: 0.17, sx: 0.26, sy: 0.2, sz: 0.04, rz: -0.18, tex: GE }, A.plates[0]);
+      g.add('box', { x: -0.06, y: 1.08, z: 0.17, sx: 0.4, sy: 0.3, sz: 0.05, rz: 0.12, tex: GE }, A.plates[1]);
+      g.add('box', { x: 0.1, y: 0.84, z: 0.18, sx: 0.34, sy: 0.24, sz: 0.05, rz: -0.18, tex: GE }, A.plates[0]);
+      g.add('box', { x: 0.2, y: 1.2, z: 0.0, sx: 0.06, sy: 0.3, sz: 0.36, rz: -0.3, tex: GE }, A.plates[2]);
       g.add('cyl12', { x: 0.13, y: 1.12, z: 0.2, sx: 0.16, sy: 0.02, sz: 0.16, rx: Math.PI / 2, tex: GE }, 0x8a8a8a);
-      g.add('cyl8', { x: -0.33, y: 1.38, sx: 0.34, sy: 0.04, sz: 0.34, rz: 0.4, tex: GE }, A.plates[2]); // road-sign pauldron
+      g.add('cyl8', { x: -0.33, y: 1.38, sx: 0.44, sy: 0.05, sz: 0.44, rz: 0.4, tex: GE }, A.plates[2]); // road-sign pauldron
       g.add('box', { y: 0.97, z: 0.2, sx: 0.5, sy: 0.02, sz: 0.02, tex: LE }, 0x2a2218);
     }
     if (A.plate) { // combat plate: chest, abdomen bands, groin guard
@@ -515,9 +519,9 @@ function playerArms(A, accA) {
       seg(g, [s * 0.3, -0.2, 0.18], [s * 0.12, -0.2, 0.42], 0.065 * w, A.bareArms ? SKIN : A.sleeve, { tex: A.bareArms ? SK : A.leatherCoat ? LE : CL });
       g.add('sphere12', { x: s * 0.11, y: -0.2, z: 0.44, s: 0.13 * w, tex: A.bareArms ? SK : LE }, A.gloves ?? (A.bareArms ? SKIN : 0x3a2e24));
       if (A.wraps) for (let i = 0; i < 2; i++) g.add('cyl8', { x: s * (0.24 - i * 0.07), y: -0.2, z: 0.26 + i * 0.07, sx: 0.15, sy: 0.04, sz: 0.15, rx: Math.PI / 2, ry: s * 0.9, tex: CL }, A.wraps);
-      if (A.pauldron) { g.add('sphere12', { x: s * 0.34, y: 0.12, sx: 0.3, sy: 0.18, sz: 0.3, tex: GE }, A.pauldron); g.add('box', { x: s * 0.33, y: -0.12, z: 0.06, sx: 0.12, sy: 0.18, sz: 0.14, rx: -0.4, tex: GE }, A.pauldron); }
+      if (A.pauldron) { g.add('sphere12', { x: s * 0.36, y: 0.13, sx: 0.36, sy: 0.22, sz: 0.36, tex: GE }, A.pauldron); g.add('box', { x: s * 0.33, y: -0.12, z: 0.06, sx: 0.12, sy: 0.18, sz: 0.14, rx: -0.4, tex: GE }, A.pauldron); }
       if (A.scrap && s > 0) g.add('box', { x: 0.27, y: -0.2, z: 0.3, sx: 0.12, sy: 0.12, sz: 0.2, ry: 0.9, tex: GE }, A.plates[0]); // bracer
-      if (A.exo) { g.add('box', { x: s * 0.4, y: -0.08, z: 0.08, sx: 0.03, sy: 0.04, sz: 0.36, rx: -0.5, tex: GE }, A.frame); g.add('cyl12', { x: s * 0.36, y: 0.06, sx: 0.14, sy: 0.08, sz: 0.14, rz: Math.PI / 2, tex: GE }, 0x4a4a50); }
+      if (A.exo) { g.add('box', { x: s * 0.4, y: -0.08, z: 0.08, sx: 0.05, sy: 0.06, sz: 0.38, rx: -0.5, tex: GE }, A.frame); g.add('cyl12', { x: s * 0.4, y: 0.08, sx: 0.24, sy: 0.12, sz: 0.24, rz: Math.PI / 2, tex: GE }, A.frame); g.add('cyl12', { x: s * 0.465, y: 0.08, sx: 0.12, sy: 0.01, sz: 0.12, rz: Math.PI / 2 }, 0x60d0ff, 0, 1.8); }
       if (A.kneePad) g.add('sphere', { x: s * 0.3, y: -0.2, z: 0.2, sx: 0.12, sy: 0.12, sz: 0.1, tex: GE }, A.kneePad); // elbow pads
     }
     if (accA != null) g.add('cyl8', { x: -0.31, y: -0.07, z: 0.08, sx: 0.17 * w, sy: 0.05, sz: 0.17 * w, rx: 0.5 }, accA, 0, 1.2); // armband
