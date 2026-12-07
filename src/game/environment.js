@@ -22,7 +22,7 @@ export class Environment {
     this.reset();
     this.c = new THREE.Color(); this.night = new THREE.Color(0x0c1220); this.nightSky = new THREE.Color(0x404a70);
   }
-  reset() { this.dayT = 0.3; this.weather = null; this.wAmt = 0; this.wT = R.float(90, 200); this.dangerMul = 1; this.radBonus = 0; this.nightAmt = 0; }
+  reset() { this.dayT = 0.3; this.weather = null; this.wAmt = 0; this.wT = R.float(90, 200); this.dangerMul = 1; this.radBonus = 0; this.nightAmt = 0; this.outNight = 0; this._inside = undefined; }
   save() { return { dayT: this.dayT }; }
   load(d) { if (d) this.dayT = d.dayT; }
 
@@ -32,13 +32,17 @@ export class Environment {
   update(dt) {
     const g = this.g, P = g.player;
     this.dayT = (this.dayT + dt / DAY_LEN) % 1;
-    const day = this.dayAmt; this.nightAmt = 1 - day;
+    // The clock keeps running underground, but vaults have no day/night: nightAmt (lighting, night
+    // buff, danger, music and ambience) is 0 inside and only the outdoor clock advances.
+    this.outNight = 1 - this.dayAmt;
+    this.nightAmt = g.inDungeon ? 0 : this.outNight;
     this.dangerMul = 1 + 0.45 * this.nightAmt;
-    // night bonus: loot find buff
-    const wantBuff = this.nightAmt > 0.6;
+    // night bonus: loot find buff (silent when it changes because you entered or left a vault)
+    const wantBuff = this.nightAmt > 0.6, moved = this._inside !== undefined && this._inside !== !!g.inDungeon;
+    this._inside = !!g.inDungeon;
     const has = P.buffs.find((b) => b.id === 'night');
-    if (wantBuff && !has) { P.buffs.push({ id: 'night', t: 1e9, mods: { lootPct: 0.25, xpPct: 0.1 } }); P.recalc(); g.hud.toast('Night falls. The wastes grow bolder — and richer.', '#8aa0ff', 4); }
-    else if (!wantBuff && has) { P.buffs.splice(P.buffs.indexOf(has), 1); P.recalc(); g.hud.toast('Dawn breaks.', '#ffd890', 3); }
+    if (wantBuff && !has) { P.buffs.push({ id: 'night', t: 1e9, mods: { lootPct: 0.25, xpPct: 0.1 } }); P.recalc(); if (!moved) g.hud.toast('Night falls. The wastes grow bolder — and richer.', '#8aa0ff', 4); }
+    else if (!wantBuff && has) { P.buffs.splice(P.buffs.indexOf(has), 1); P.recalc(); if (!moved) g.hud.toast('Dawn breaks.', '#ffd890', 3); }
     this.lantern.position.set(P.x, P.y + 2.2, P.z);
     this.lantern.intensity = Math.max(this.nightAmt, g.inDungeon ? 0.9 : 0) * 14 * (0.95 + Math.random() * 0.05);
     // weather
@@ -99,6 +103,7 @@ export class Environment {
 
   atmosphere(a, dt) {
     const n = this.nightAmt, g = this.g;
+    if (g.inDungeon) return; // vault lighting is fixed: no night tint, no weather
     // night: darken and cool the palette
     a.fog.lerp(this.night, n * 0.85);
     a.sky.lerp(this.nightSky, n * 0.8);
