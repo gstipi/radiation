@@ -71,7 +71,7 @@ export class Enemies {
     for (const e of this.hash.query(x, z, range, _q)) {
       if (!e.alive || e.hidden || e.spawnT < 0.3) continue;
       const d = (e.x - x) ** 2 + (e.z - z) ** 2;
-      if (d < bd) { bd = d; best = e; }
+      if (d < bd && !(visible && this.g.world.lineBlocked(x, z, e.x, e.z))) { bd = d; best = e; }
     }
     return best;
   }

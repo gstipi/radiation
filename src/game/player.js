@@ -316,7 +316,7 @@ export class Player {
       if (d > range + e.r) continue;
       let score = d - (e === this.target ? 2 : 0) - (e.boss ? 3 : 0) - (e.state === 'windup' && e.def.behavior === 'explode' ? 3 : 0);
       if (score < bs) {
-        if (!melee && d > 2.5 && g.world.lineBlocked(this.x, this.z, e.x, e.z, 1.0)) continue;
+        if (!melee && d > 2.5 && g.world.lineBlocked(this.x, this.z, e.x, e.z)) continue;
         bs = score; best = e;
       }
     }

@@ -33,11 +33,11 @@ export class Combat {
     const n = w.projectiles, fan = n > 1 ? 0.12 : 0;
     const spreadMul = moving ? 1.25 - P.S.moveShoot * 0.6 : 1;
     if (w.proj === 'laser' || w.proj === 'rail') {
-      for (let i = 0; i < n; i++) this.hitscan(w, ox, oy, oz, ang + (i - (n - 1) / 2) * fan * 0.5);
+      for (let i = 0; i < n; i++) this.hitscan(w, ox, oy, oz, ang + (i - (n - 1) / 2) * fan * 0.5, P.x, P.z);
       return;
     }
     if (w.proj === 'arc') {
-      const t = target && target.alive ? target : g.enemies.nearest(ox, oz, w.range, true);
+      const t = target && target.alive && !g.world.lineBlocked(P.x, P.z, target.x, target.z) ? target : g.enemies.nearest(P.x, P.z, w.range, true);
       if (t) {
         this.g.fx.beam(ox, oy, oz, t.x, t.y + 1, t.z, 0x80d0ff, 0.12, 0.12);
         this.damage(t, w.dmg, { w, sx: ox, sz: oz, kind: 'shock' });
@@ -57,7 +57,7 @@ export class Combat {
         }
         const sp = w.speed * (w.proj === 'flame' ? R.float(0.85, 1.15) : 1);
         this.proj.push({
-          o: 'p', kind: w.proj, x: ox, y: oy, z: oz, vx: Math.sin(a) * sp, vz: Math.cos(a) * sp, vy: 0,
+          o: 'p', kind: w.proj, x: ox, y: oy, z: oz, lx: P.x, lz: P.z, vx: Math.sin(a) * sp, vz: Math.cos(a) * sp, vy: 0,
           life: (w.range / sp) * (w.proj === 'pellet' ? R.float(0.8, 1.05) : 1.02), age: 0, dmg: w.dmg, pierce: w.pierce, hit: null,
           r: w.proj === 'flame' ? 0.5 : w.proj === 'rocket' ? 0.4 : 0.25, w, blast: w.blast, sx: ox, sz: oz,
         });
@@ -65,11 +65,12 @@ export class Combat {
     }
   }
 
-  hitscan(w, ox, oy, oz, ang) {
+  hitscan(w, ox, oy, oz, ang, bx = ox, bz = oz) {
     const g = this.g, dx = Math.sin(ang), dz = Math.cos(ang);
     let len = w.range;
-    // walls stop beams
-    for (let t = 0.8; t < w.range; t += 0.6) if (g.world.pointBlocked(ox + dx * t, oz + dz * t)) { len = t; break; }
+    // walls stop beams: first the shooter's body to the muzzle (muzzle poking through a wall), then the beam
+    if (g.world.lineBlocked(bx, bz, ox, oz)) len = 0;
+    else { const t = g.world.segmentHit(ox, oz, ox + dx * len, oz + dz * len); if (t >= 0) len *= t; }
     const cand = g.enemies.hash.query(ox + dx * len / 2, oz + dz * len / 2, len / 2 + 2, _q);
     const hits = [];
     for (const e of cand) {
@@ -97,7 +98,7 @@ export class Combat {
     for (const e of this.g.enemies.hash.query(from.x, from.z, 5.5, _q)) {
       if (!e.alive || e.hidden || hitSet.has(e)) continue;
       const d = (e.x - from.x) ** 2 + (e.z - from.z) ** 2;
-      if (d < bd) { bd = d; best = e; }
+      if (d < bd && !this.g.world.lineBlocked(from.x, from.z, e.x, e.z)) { bd = d; best = e; } // no arcing through walls
     }
     if (!best) return;
     hitSet.add(best);
@@ -249,16 +250,23 @@ export class Combat {
       const mx = p.vx * dt, mz = p.vz * dt, md = Math.hypot(mx, mz);
       const steps = Math.max(1, Math.ceil(md / 0.45));
       for (let s = 0; s < steps && !dead; s++) {
+        const px0 = p.lx ?? p.x, pz0 = p.lz ?? p.z; p.lx = undefined;
         p.x += mx / steps; p.z += mz / steps;
         if (p.lob) { p.vy -= p.gY * dt / steps; p.y += p.vy * dt / steps; }
-        // walls
-        if (!p.lob && p.kind !== 'flame' && world.pointBlocked(p.x, p.z)) {
-          dead = true;
-          g.fx.burst(p.x - mx / steps, p.y, p.z - mz / steps, 3, 0xffd080, { glow: true, speed: 3, life: 0.2, size: 0.08 });
-          if (p.blast) this.explosion(p.x - mx / steps, p.z - mz / steps, p.blast, p.dmg, p.o, { w: p.w, src: p.src });
-          break;
+        // walls: exact swept test from the previous position (the first step starts at the shooter's body)
+        if (!p.lob) {
+          const th = world.segmentHit(px0, pz0, p.x, p.z);
+          if (th >= 0) {
+            dead = true;
+            const k = Math.max(0, th - 0.02), hx = px0 + (p.x - px0) * k, hz = pz0 + (p.z - pz0) * k;
+            p.x = hx; p.z = hz;
+            if (p.kind !== 'flame') {
+              g.fx.burst(hx, p.y, hz, 3, 0xffd080, { glow: true, speed: 3, life: 0.2, size: 0.08 });
+              if (p.blast) this.explosion(hx, hz, p.blast, p.dmg, p.o, { w: p.w, src: p.src });
+            }
+            break;
+          }
         }
-        if (p.kind === 'flame' && world.pointBlocked(p.x, p.z)) { dead = true; break; }
         if (p.lob) {
           const gh = world.gen.height(p.x, p.z);
           if (p.y <= gh + 0.1 && p.vy < 0) { dead = true; this.land(p); break; }

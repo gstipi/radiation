@@ -466,11 +466,41 @@ export class World {
     });
   }
 
-  lineBlocked(x0, z0, x1, z1, step = 0.8) {
-    const dx = x1 - x0, dz = z1 - z0, d = Math.hypot(dx, dz), n = Math.ceil(d / step);
-    for (let i = 1; i < n; i++) { const t = i / n; if (this.pointBlocked(x0 + dx * t, z0 + dz * t)) return true; }
-    return false;
+  // Exact segment test against static colliders: the fraction t (0..1) along (x0,z0)->(x1,z1) where
+  // it first enters a collider (0 if it starts inside one), or -1 if the path is clear. Point sampling
+  // missed thin walls (0.42 m) between samples; this cannot. No allocations (hot path for projectiles).
+  segmentHit(x0, z0, x1, z1, pad = 0) {
+    const dx = x1 - x0, dz = z1 - z0;
+    let best = 2;
+    const ax = Math.floor((Math.min(x0, x1) - pad - 1) / CELL), bx = Math.floor((Math.max(x0, x1) + pad + 1) / CELL);
+    const az = Math.floor((Math.min(z0, z1) - pad - 1) / CELL), bz = Math.floor((Math.max(z0, z1) + pad + 1) / CELL);
+    for (let ix = ax; ix <= bx; ix++) for (let iz = az; iz <= bz; iz++) {
+      const arr = this.cells.get((ix + 32768) * 65536 + (iz + 32768));
+      if (!arr) continue;
+      for (let i = 0; i < arr.length; i++) {
+        const c = arr[i];
+        let t;
+        if (c.t === 'c') {
+          const fx = x0 - c.x, fz = z0 - c.z, rr = c.r + pad, A = dx * dx + dz * dz, B = fx * dx + fz * dz, C = fx * fx + fz * fz - rr * rr;
+          if (C <= 0) t = 0;
+          else { if (A < 1e-9) continue; const disc = B * B - A * C; if (disc < 0) continue; t = (-B - Math.sqrt(disc)) / A; }
+        } else {
+          const hx = c.hw + pad, hz = c.hd + pad;
+          let t0 = 0, t1 = 1;
+          if (Math.abs(dx) < 1e-9) { if (Math.abs(x0 - c.x) > hx) continue; }
+          else { let ta = (c.x - hx - x0) / dx, tb = (c.x + hx - x0) / dx; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; }
+          if (Math.abs(dz) < 1e-9) { if (Math.abs(z0 - c.z) > hz) continue; }
+          else { let ta = (c.z - hz - z0) / dz, tb = (c.z + hz - z0) / dz; if (ta > tb) { const q = ta; ta = tb; tb = q; } if (ta > t0) t0 = ta; if (tb < t1) t1 = tb; }
+          if (t0 > t1) continue;
+          t = t0;
+        }
+        if (t >= 0 && t <= 1 && t < best) best = t;
+      }
+    }
+    return best <= 1 ? best : -1;
   }
+
+  lineBlocked(x0, z0, x1, z1) { return this.segmentHit(x0, z0, x1, z1) >= 0; }
 
   // Find a free spot near (x,z)
   findFree(x, z, r = 0.6, tries = 20, spread = 3, rng = Math.random) {
