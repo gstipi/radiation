@@ -8,7 +8,7 @@ import { AMMO, WEAPONS } from './weapons.js';
 import { fx as R } from '../core/rng.js';
 
 export const xpForLevel = (L) => Math.round(12 * Math.pow(L, 1.8) + 10);
-export const MAX_MEDS = 8, MAX_ANTIRAD = 6;
+export const MAX_MEDS = 5, MAX_ANTIRAD = 3;
 const FISTS = { uid: -1, kind: 'weapon', base: 'fists', ilvl: 1, rarity: 0, affixes: [], name: 'Bare Fists' };
 // Weapon slots: ranged main/off hand, melee main/off hand. A two-handed weapon in a main slot
 // leaves that set's off hand empty. The survivor switches sets automatically.
@@ -217,8 +217,9 @@ export class Player {
     if (this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + S.regen * dt);
     const env = world.gen.radAt(this.x, this.z) + world.hazardRad(this.x, this.z) + (g.env?.radBonus || 0);
     this.radRate = env * (1 - Math.min(0.9, S.radResist));
-    // the body slowly clears low-level exposure; only real hot spots accumulate
-    this.rad = Math.max(0, Math.min(1000, this.rad + (this.radRate - 0.35) * dt));
+    // the body clears low-level exposure: 0.35/s near the start, slowing to 0.2/s far out, so late hot zones build up
+    const far = Math.min(1, Math.max(0, ((this.g.gen.areaLevel?.(this.x, this.z) ?? 1) - 6) / 20));
+    this.rad = Math.max(0, Math.min(1000, this.rad + (this.radRate - (0.35 - 0.15 * far)) * dt));
     if (this.hp > this.maxHp) this.hp = this.maxHp;
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 1.5);
     // buffs

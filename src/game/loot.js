@@ -153,6 +153,12 @@ export function itemPower(it) {
   return (it.ilvl + 3) * RARITY[it.rarity].mult * (1 + it.affixes.length * 0.15);
 }
 export function itemValue(it) { return Math.round((5 + it.ilvl * 2) * Math.pow(2, it.rarity)); }
+// Scrap sink: raise an item's level by one (base stats scale with ilvl), up to the player's level.
+export function upgradeCost(it) { return Math.round((4 + it.ilvl * 1.5) * Math.pow(1.6, it.rarity)); }
+export function upgradeItem(it) { it.ilvl++; }
+// Caps sink (traders): reroll an item's affixes at its current level, keeping their number.
+export function reforgeCost(it) { return Math.round(itemValue(it) * 1.5 + 20); }
+export function reforgeItem(rng, it) { if (it.affixes.length) it.affixes = rollAffixes(rng, it.kind, it.affixes.length, it.ilvl); }
 export function scrapValue(it) { return Math.round((1 + it.ilvl * 0.3) * Math.pow(1.8, it.rarity)); }
 
 // Build combat-ready weapon stats from item + player stats

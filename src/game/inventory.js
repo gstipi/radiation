@@ -1,5 +1,5 @@
 // Inventory logic + UI: equipment slots, backpack, item cards, scrapping, crafting.
-import { RARITY, LEGENDARY, itemPower, scrapValue, weaponRuntime, itemMods } from './loot.js';
+import { RARITY, LEGENDARY, itemPower, scrapValue, weaponRuntime, itemMods, upgradeCost, upgradeItem } from './loot.js';
 import { WEAPONS, FAMILIES, AMMO } from './weapons.js';
 import { fmtStat, STAT_LABELS } from './stats.js';
 import { MAX_MEDS, MAX_ANTIRAD } from './player.js';
@@ -175,13 +175,15 @@ export class Inventory {
     const it = id.startsWith('b') ? P.backpack[+id.slice(1)] : this.slotItem(id);
     if (!it) return this.summary();
     let h = `<div class="cards2"><div class="card">${this.describe(it)}</div>`;
+    const upC = upgradeCost(it), upOk = it.ilvl < P.level && P.scrap >= upC;
+    const upBtn = `<button class="btn" data-act="upgrade" ${upOk ? '' : 'disabled'} title="${it.ilvl >= P.level ? 'Item level cannot exceed your level' : ''}">Upgrade iLvl ${it.ilvl}→${it.ilvl + 1} <b>${upC}⚙</b></button>`;
     if (id.startsWith('b')) {
       const slots = this.slotsFor(it);
       for (const s of slots) { const cur = this.slotItem(s); if (cur) h += `<div class="card cmp"><div class="cmpttl">${SLOT_NAMES[s]} · equipped</div>${this.describe(cur)}</div>`; }
       h += `</div><div class="btnrow">${slots.map((s) => `<button class="btn primary" data-act="equip" data-slot="${s}">${it.kind === 'weapon' ? this.equipLabel(it, s) : 'Equip · ' + SLOT_NAMES[s]}</button>`).join('')}</div>`;
-      h += `<div class="btnrow"><button class="btn warn" data-act="scrap">Scrap <b>+${scrapValue(it)}⚙</b></button><button class="btn ghost" data-act="drop">Drop</button></div>`;
+      h += `<div class="btnrow">${upBtn}<button class="btn warn" data-act="scrap">Scrap <b>+${scrapValue(it)}⚙</b></button><button class="btn ghost" data-act="drop">Drop</button></div>`;
     } else {
-      h += `</div><div class="btnrow"><button class="btn" data-act="unequip">Unequip</button><button class="btn warn" data-act="scrap">Scrap <b>+${scrapValue(it)}⚙</b></button></div>`;
+      h += `</div><div class="btnrow"><button class="btn" data-act="unequip">Unequip</button>${upBtn}<button class="btn warn" data-act="scrap">Scrap <b>+${scrapValue(it)}⚙</b></button></div>`;
     }
     return h;
   }
@@ -206,6 +208,7 @@ export class Inventory {
         case 'scrap': { if (!fromBp && isWeaponSlot(id) && P.weapons.filter(Boolean).length <= 1) { g.hud.toast('Keep at least one weapon', '#ff8060'); break; } P.scrap += scrapValue(it); if (fromBp) P.backpack.splice(idx, 1); else this.setSlot(id, null); this.sel = null; break; }
         case 'autoscrap': { const i = AUTO_SCRAP.findIndex((a) => a[0] === g.settings.autoScrap); g.settings.autoScrap = AUTO_SCRAP[(i + 1) % AUTO_SCRAP.length][0]; g.saveSettings(); break; }
         case 'scrapjunk': { const lim = this.scrapLimit(); let n = 0, v = 0; for (let k = P.backpack.length - 1; k >= 0; k--) if (this.isJunk(P.backpack[k], lim)) { v += scrapValue(P.backpack[k]); P.backpack.splice(k, 1); n++; } P.scrap += v; if (n) g.hud.toast(`Scrapped ${n} items (+${v}⚙)`, '#a09880'); this.sel = null; break; }
+        case 'upgrade': { const c = upgradeCost(it); if (it.ilvl < P.level && P.scrap >= c) { P.scrap -= c; upgradeItem(it); P.recalc(); g.audio.play('item'); } break; }
         case 'drop': { P.backpack.splice(idx, 1); g.pickups.add('item', P.x + 1.2, P.z + 1.2, 1, { item: it, t: -2 }); this.sel = null; break; }
         case 'antirad': P.useAntirad(); break;
         case 'medkit': P.useMedkit(); break;

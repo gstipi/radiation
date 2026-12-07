@@ -5,7 +5,7 @@ import { InstPool } from '../render/instancer.js';
 import { buildEnemyGeometry } from '../render/models.js';
 import { patchSurface } from '../render/textures.js';
 import { CHUNK } from './world.js';
-import { randomItem, itemValue, RARITY } from '../game/loot.js';
+import { randomItem, itemValue, RARITY, reforgeCost, reforgeItem } from '../game/loot.js';
 import { AMMO } from '../game/weapons.js';
 import { fmtDist } from '../core/math.js';
 import { RADIO } from '../game/lore.js';
@@ -185,8 +185,8 @@ export class Camps {
     } else if (this.tab === 'sell') {
       h += `<div class="sect">Backpack <span>${P.backpack.length} / ${P.backpackMax}</span></div><div class="grid">${Array.from({ length: P.backpackMax }, (_, i) => inv.itemTile(P.backpack[i], 'b' + i)).join('')}</div>`;
       const it = this.sel?.startsWith('b') ? P.backpack[+this.sel.slice(1)] : null;
-      if (it) h += `<div class="detail"><div class="card">${inv.describe(it)}</div><div class="btnrow"><button class="btn primary" data-act="sell">Sell <b>${itemValue(it)}¢</b></button></div></div>`;
-      else h += `<div class="detail"><div class="hint">Tap an item in your backpack to sell it.</div><div class="btnrow"><button class="btn" data-act="sellall">Sell all common & uncommon</button></div></div>`;
+      if (it) { const rc = this.price(C, reforgeCost(it)); h += `<div class="detail"><div class="card">${inv.describe(it)}</div><div class="btnrow"><button class="btn primary" data-act="sell">Sell <b>${itemValue(it)}¢</b></button><button class="btn" data-act="reforge" ${!it.affixes.length || P.caps < rc ? 'disabled' : ''} title="Reroll the item's bonuses">Reforge <b>${rc}¢</b></button></div></div>`; }
+      else h += `<div class="detail"><div class="hint">Tap an item in your backpack to sell it or reforge its bonuses.</div><div class="btnrow"><button class="btn" data-act="sellall">Sell all common & uncommon</button></div></div>`;
     } else if (this.tab === 'services') {
       const S = [
         ['med', '✚ Medkit', 25], ['antirad', '☢ Rad-X', 20], ['grenade', '✹ Grenade', 15], ['rest', '☾ Rest & heal', 18],
@@ -213,6 +213,7 @@ export class Camps {
         case 'close': g.resume(); return;
         case 'buy': { const i = +this.sel.slice(1), it = C.items[i], cost = this.price(C, itemValue(it) * 2.5); if (P.caps >= cost && P.backpack.length < P.backpackMax) { P.caps -= cost; P.backpack.push(it); C.items[i] = null; this.sel = null; g.audio.play('item'); } break; }
         case 'sell': { const i = +this.sel.slice(1), it = P.backpack[i]; P.caps += itemValue(it); P.backpack.splice(i, 1); this.sel = null; g.audio.play('pickup'); break; }
+        case 'reforge': { const it = P.backpack[+this.sel.slice(1)], c = this.price(C, reforgeCost(it)); if (it && it.affixes.length && P.caps >= c) { P.caps -= c; reforgeItem(g.lootRng, it); g.audio.play('item'); } break; }
         case 'sellall': { for (let i = P.backpack.length - 1; i >= 0; i--) if (P.backpack[i].rarity <= 1) { P.caps += itemValue(P.backpack[i]); P.backpack.splice(i, 1); } g.audio.play('pickup'); break; }
         case 'svc': {
           const id = b.dataset.id, cost = +b.dataset.cost; if (P.caps < cost) break;

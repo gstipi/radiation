@@ -9,12 +9,12 @@ export const FAMILIES = {
   demo: { name: 'Demolitionist', color: '#e08a30' },
 };
 export const AMMO = {
-  light: { name: 'Light rounds', icon: '•', start: 240, max: 600, drop: [12, 30] },
-  heavy: { name: 'Heavy rounds', icon: '▮', start: 30, max: 150, drop: [4, 9] },
-  shell: { name: 'Shells', icon: '◘', start: 30, max: 160, drop: [6, 12] },
-  explosive: { name: 'Explosives', icon: '✹', start: 8, max: 40, drop: [2, 4] },
-  fuel: { name: 'Fuel', icon: '♨', start: 120, max: 500, drop: [25, 50] },
-  cell: { name: 'Energy cells', icon: '⚡', start: 60, max: 300, drop: [12, 25] },
+  light: { name: 'Light rounds', icon: '•', start: 240, max: 360, drop: [12, 30] },
+  heavy: { name: 'Heavy rounds', icon: '▮', start: 30, max: 90, drop: [4, 9] },
+  shell: { name: 'Shells', icon: '◘', start: 30, max: 96, drop: [6, 12] },
+  explosive: { name: 'Explosives', icon: '✹', start: 8, max: 24, drop: [2, 4] },
+  fuel: { name: 'Fuel', icon: '♨', start: 120, max: 300, drop: [25, 50] },
+  cell: { name: 'Energy cells', icon: '⚡', start: 60, max: 180, drop: [12, 25] },
 };
 
 export const WEAPONS = {

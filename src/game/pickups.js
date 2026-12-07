@@ -52,9 +52,14 @@ export class Pickups {
       const it = randomItem(rng, lvl, luck + (e.elite ? 0.6 : 0) + (e.boss ? 1.5 : 0), { minRarity: e.boss ? 2 : e.elite ? 1 : 0 });
       this.add('item', e.x + R.float(-0.6, 0.6), e.z + R.float(-0.6, 0.6), 1, { item: it });
     }
-    if (rng.chance(0.27 * dm + (e.elite ? 0.5 : 0))) this.dropAmmo(e.x, e.z, rng);
-    if (rng.chance(0.015 + (e.elite ? 0.2 : 0) + (e.boss ? 1 : 0))) this.add('med', e.x, e.z, 1);
-    if (rng.chance(0.012 + (P.radRate > 1 ? 0.03 : 0) + (e.boss ? 1 : 0))) this.add('antirad', e.x, e.z, 1);
+    // Supplies taper with distance: full rates up to area ~6, about half by area 26+. Ammo also
+    // thins out while every equipped ammo type is mostly full, so reserves don't sit at the cap.
+    const taper = 1 - 0.5 * Math.min(1, Math.max(0, (lvl - 6) / 20));
+    const full = P.wr.some((w) => w && w.ammo) && P.wr.every((w) => !w || !w.ammo || P.ammo[w.ammo] >= AMMO[w.ammo].max * 0.75);
+    if (rng.chance((0.27 * dm * taper + (e.elite ? 0.5 : 0)) * (full ? 0.35 : 1))) this.dropAmmo(e.x, e.z, rng);
+    if (rng.chance(0.015 * taper + (e.elite ? 0.2 : 0) + (e.boss ? 1 : 0))) this.add('med', e.x, e.z, 1);
+    // Rad-X is need-based: scarce while clean, common once radiation has built up
+    if (rng.chance(0.004 + Math.min(0.04, Math.max(0, P.rad - 250) / 12000) + (P.radRate > 1 ? 0.01 : 0) + (e.boss ? 1 : 0))) this.add('antirad', e.x, e.z, 1);
     if (rng.chance(e.def.metal ? 0.35 : 0.1)) this.add('scrap', e.x, e.z, rng.int(1, 3) + Math.floor(lvl / 6));
     if (rng.chance(e.def.faction === 'raider' ? 0.35 : 0.08)) this.add('caps', e.x, e.z, rng.int(2, 6) + lvl);
   }
@@ -64,7 +69,7 @@ export class Pickups {
     // weighted toward ammo used by equipped weapons, and toward what's running low
     const types = Object.keys(AMMO);
     const used = new Set(P.wr.filter((w) => w && w.ammo).map((w) => w.ammo));
-    const t = rng.weighted(types, (k) => (used.has(k) ? 6 * (1.5 - P.ammo[k] / AMMO[k].max) : 0.5));
+    const t = rng.weighted(types, (k) => (used.has(k) ? 6 * Math.max(0.1, 1.5 - (P.ammo[k] / AMMO[k].max) * 1.4) : 0.3));
     const [a, b] = AMMO[t].drop;
     this.add('ammo', x, z, Math.round(rng.int(a, b) * (1 + P.level * 0.02)), { ammo: t });
   }

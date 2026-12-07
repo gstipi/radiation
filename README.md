@@ -19,8 +19,8 @@ Everything is procedural: low-poly meshes, terrain, biomes, enemies, loot, sound
 - 24 enemy types in 4 factions (Mutants, Raiders, Machines, Ghouls), elites with affixes, and roaming Alphas.
 - 7 bosses with phased attack patterns: boss lairs, plus THE RADIANT at the Epicenter. Endless mode after victory.
 - 36 weapons in 4 playstyles (Gunslinger, Marksman, Brawler, Demolitionist/Engineer), one- and two-handed, with dual wielding and automatic melee/ranged switching; 51 perks including Akimbo, Gun Kata, Twin Blades and Quick Draw.
-- ARPG loot: rarities, affixes, legendaries, armor/helmet/trinkets, scrapping and crafting.
-- Light survival: radiation, medkits, Rad-X and ammo types.
+- ARPG loot: rarities, affixes, legendaries, armor/helmet/trinkets, scrapping and crafting; spend scrap to upgrade an item's level (up to your own) and caps at traders to reforge its bonuses.
+- Light survival: radiation, medkits, Rad-X and ammo types. Supplies are generous near the start and tighten with distance; radiation builds up in the far hot zones.
 - Day/night cycle and weather: dust storms, acid rain, blizzards, rad storms.
 - Survivor camps with traders and bounties, bunker mini-dungeons with Wardens and vaults, and drivable buggies and motorbikes.
 - Generative music that intensifies in combat and boss fights, plus biome ambience.
