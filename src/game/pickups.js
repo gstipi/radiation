@@ -25,7 +25,7 @@ export class Pickups {
 
   add(kind, x, z, value = 1, extra = {}) {
     const y = this.g.world.gen.height(x, z);
-    const p = { kind, x, z, y, h: 0.6, vy: 3 + R.float(0, 2), vx: R.float(-1.5, 1.5), vz: R.float(-1.5, 1.5), value, t: 0, ...extra };
+    const p = { kind, x, z, y, h: 0.6, vy: 3 + R.float(0, 2), vx: R.float(-1.5, 1.5), vz: R.float(-1.5, 1.5), value, t: 0, ox: x, oz: z, ok: false, ...extra };
     if (kind === 'xp' && this.list.length > 350) { // merge into an existing orb
       const o = this.list.find((q) => q.kind === 'xp'); if (o) { o.value += value; return o; }
     }
@@ -80,11 +80,13 @@ export class Pickups {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const p = this.list[i];
       p.t += dt;
-      if (p.vy !== 0 || p.h > 0) { // pop physics
-        p.vy -= 18 * dt; p.h += p.vy * dt; p.x += p.vx * dt; p.z += p.vz * dt;
+      if (p.vy !== 0 || p.h > 0) { // pop physics: walls and props stop the sideways hop
+        p.vy -= 18 * dt; p.h += p.vy * dt;
+        const nx = p.x + p.vx * dt, nz = p.z + p.vz * dt;
+        if (g.world.pointBlocked(nx, nz, 0.15)) { p.vx = 0; p.vz = 0; } else { p.x = nx; p.z = nz; }
         if (p.h <= 0) { p.h = 0; p.vy = p.vy < -2 ? -p.vy * 0.3 : 0; p.vx *= 0.5; p.vz *= 0.5; if (p.vy === 0) { p.vx = 0; p.vz = 0; } }
         p.y = g.world.gen.height(p.x, p.z);
-      }
+      } else if (!p.ok) this.place(p);
       if (P.dead) continue;
       const dx = P.x - p.x, dz = P.z - p.z, d = Math.hypot(dx, dz);
       const auto = p.kind !== 'item';
@@ -102,6 +104,27 @@ export class Pickups {
       }
       if (p.t > 240 && p.kind !== 'item') { this.list[i] = this.list[this.list.length - 1]; this.list.pop(); }
     }
+  }
+
+  // Once a pickup has landed, make sure the player can reach it: if no player-sized spot is free at
+  // it (dropped into a rock, a bunker wall block, a car...), move it to the nearest free spot, preferring
+  // spots with a clear line back to where it dropped so it stays on the same side of a wall.
+  place(p) {
+    const W = this.g.world, pad = this.g.player.r + 0.05;
+    p.ok = true;
+    if (!W.pointBlocked(p.x, p.z, pad)) return;
+    const ox = p.ox ?? p.x, oz = p.oz ?? p.z;
+    let fb = null;
+    for (let rr = 0.3; rr <= 5; rr += 0.3) {
+      const n = Math.ceil(rr * 9);
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + rr, x = p.x + Math.sin(a) * rr, z = p.z + Math.cos(a) * rr;
+        if (W.pointBlocked(x, z, pad)) continue;
+        if (!W.lineBlocked(ox, oz, x, z)) { p.x = x; p.z = z; p.y = W.gen.height(x, z); return; }
+        if (!fb) fb = [x, z];
+      }
+    }
+    if (fb) { p.x = fb[0]; p.z = fb[1]; p.y = W.gen.height(fb[0], fb[1]); }
   }
 
   canTake(p) {

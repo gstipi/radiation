@@ -198,7 +198,7 @@ export class Bunkers {
     g.world = this.overWorld; g.gen = this.overGen; g.inDungeon = false; g.dungeon = null;
     g.world.group.visible = true;
     g.enemies.reset(); g.combat.reset();
-    if (this.savedPickups) { g.pickups.list = this.savedPickups.concat(g.pickups.list.filter((p) => p.kind === 'item').map((p) => ({ ...p, x: this.E.x + R.float(-1, 1), z: this.E.z + 2 + R.float(0, 1), y: g.gen.height(this.E.x, this.E.z) }))); this.savedPickups = null; }
+    if (this.savedPickups) { g.pickups.list = this.savedPickups.concat(g.pickups.list.filter((p) => p.kind === 'item').map((p) => ({ ...p, x: this.E.x + R.float(-1, 1), z: this.E.z + 2 + R.float(0, 1), ox: this.E.x, oz: this.E.z + 2.5, ok: false, y: g.gen.height(this.E.x, this.E.z) }))); this.savedPickups = null; }
     if (silent) return;
     const P = g.player; P.x = this.E.x; P.z = this.E.z + 2.5; P.y = g.gen.height(P.x, P.z);
     g.world.ensureAround(P.x, P.z);
