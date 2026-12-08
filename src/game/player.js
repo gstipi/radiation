@@ -153,7 +153,7 @@ export class Player {
     this.hurtFlash = Math.min(1, this.hurtFlash + 0.25 + dmg / this.maxHp * 2);
     if (!o.dot) {
       this.g.audio.play('hurt'); this.g.renderer.addShake(Math.min(0.6, 0.12 + dmg / this.maxHp * 2));
-      this.g.fx.burst(this.x, this.y + 1, this.z, 6 + Math.min(10, Math.round(dmg / 4)), 0x8a1a12, { speed: 3.5, life: 0.55, ground: this.y, stain: true });
+      this.g.fx.burst(this.x, this.y + 1, this.z, 4 + Math.min(6, Math.round(dmg / 6)), 0x8a1a12, { speed: 3.5, life: 0.55, ground: this.y, stain: true });
       this.lastHitBy = o.src?.name || (o.blast ? 'an explosion' : 'the wasteland');
     }
     this.g.overlay.number(this.x, this.y + 2, this.z, dmg, false, 'player');

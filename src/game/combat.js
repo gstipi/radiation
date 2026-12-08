@@ -118,7 +118,7 @@ export class Combat {
       let da = Math.atan2(dx, dz) - ang; da = Math.atan2(Math.sin(da), Math.cos(da));
       if (Math.abs(da) > arc / 2 && d > e.r + 0.6) continue;
       this.damage(e, w.dmg, { w, sx: x, sz: z, melee: true });
-      if (!e.def.metal) { const l = d || 1; g.fx.spray(e.x, e.y + 1.0 * (e.scale || 1), e.z, dx / l, dz / l, 8, e.blood ?? 0x7a1a12, e.y, 1.3); }
+      if (!e.def.metal) { const l = d || 1; g.fx.spray(e.x, e.y + 1.0 * (e.scale || 1), e.z, dx / l, dz / l, 5, e.blood ?? 0x7a1a12, e.y, 1.1); }
       hitAny = true;
     }
     // swoosh
@@ -294,7 +294,7 @@ export class Combat {
             const dmgMul = p.kind === 'flame' ? Math.max(0.4, 1 - p.age / p.life * 0.6) : 1;
             this.damage(e, p.dmg * dmgMul, { w: p.w, sx: p.sx, sz: p.sz, kind: p.kind === 'flame' ? 'burn' : undefined, quiet: p.kind === 'flame' });
             if (p.kind === 'flame' && R.next() < 0.5) { e.status.burn = 2.5; e.status.burnDps = Math.max(e.status.burnDps, p.dmg * 1.2); }
-            if (p.kind !== 'flame') { if (e.def.metal) g.fx.directional(p.x, p.y, p.z, p.vx, p.vz, 4, 0xffd080, { speed: 4.5, life: 0.4, size: 0.1, glow: true, ground: e.y }); else { const l = Math.hypot(p.vx, p.vz) || 1; g.fx.spray(p.x, p.y, p.z, p.vx / l, p.vz / l, 5 + Math.min(6, Math.round(p.dmg / 8)), e.blood ?? 0x7a1a12, e.y, Math.min(1.6, 0.7 + p.dmg / 40)); } }
+            if (p.kind !== 'flame') { if (e.def.metal) g.fx.directional(p.x, p.y, p.z, p.vx, p.vz, 4, 0xffd080, { speed: 4.5, life: 0.4, size: 0.1, glow: true, ground: e.y }); else { const l = Math.hypot(p.vx, p.vz) || 1; g.fx.spray(p.x, p.y, p.z, p.vx / l, p.vz / l, 3 + Math.min(4, Math.round(p.dmg / 10)), e.blood ?? 0x7a1a12, e.y, Math.min(1.4, 0.7 + p.dmg / 50)); } }
             (p.hit ||= new Set()).add(e);
             if (p.pierce-- <= 0) { dead = true; break; }
           }
