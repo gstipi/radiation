@@ -87,6 +87,8 @@ function billboardGeo() {
   return g;
 }
 
+function shade(hex, k) { return ((Math.min(255, ((hex >> 16) & 255) * k) << 16) | (Math.min(255, ((hex >> 8) & 255) * k) << 8) | Math.min(255, (hex & 255) * k)) >>> 0; }
+
 export class FX {
   constructor(scene, quality) {
     this.scene = scene; this.qmul = quality.particles ?? 1;
@@ -106,6 +108,12 @@ export class FX {
     this.ringPool = new InstPool(scene, ring, new THREE.MeshBasicMaterial({ ...add, side: THREE.DoubleSide }), 32);
     const fillDisc = new THREE.CircleGeometry(1, 40); fillDisc.rotateX(-Math.PI / 2);
     this.fillPool = new InstPool(scene, fillDisc, new THREE.MeshBasicMaterial({ ...add, opacity: 0.35 }), 32);
+    // gibs: tumbling chunks of flesh and bone (one lumpy geometry, scaled per instance)
+    const gibGeo = new THREE.IcosahedronGeometry(0.5, 0), gp = gibGeo.attributes.position;
+    for (let i = 0; i < gp.count; i++) { const k = 0.75 + ((Math.sin(i * 12.9898) * 43758.5453) % 1 + 1) % 1 * 0.5; gp.setXYZ(i, gp.getX(i) * k, gp.getY(i) * k, gp.getZ(i) * k); }
+    gibGeo.computeVertexNormals();
+    this.gibPool = new InstPool(scene, gibGeo, new THREE.MeshLambertMaterial(), 128);
+    this.gibs = [];
     this.glows = [];
     this.parts = []; this.decals = []; this.beams = []; this.flashes = []; this.rings = []; this.shadows = [];
     this.stainBudget = 20;
@@ -134,10 +142,38 @@ export class FX {
       this.particle(x, y, z, Math.sin(a) * s, R.float(0, 1) * up, Math.cos(a) * s, life * R.float(0.6, 1.2), size * R.float(0.6, 1.3), color, { glow, ground, stain });
     }
   }
-  // variant: 0-2 splatters (random), 3 scorch. opts.grow: seconds to spread out.
+  // variant: 0-2 splatters (random), 3 scorch. opts.grow: seconds to spread out; opts.ry/stretch: smears.
   decal(x, y, z, size, color, life = 25, opts = {}) {
-    if (this.decals.length > 150) this.decals.shift();
-    this.decals.push({ x, y: y + 0.03, z, s: size, c: color, life, max: life, ry: R.float(0, 6.28), sx: R.float(0.85, 1.15), v: opts.variant ?? R.int(0, 2), a: opts.alpha ?? 0.92, grow: opts.grow || 0, age: 0 });
+    if (this.decals.length > 260) this.decals.shift();
+    this.decals.push({ x, y: y + 0.03, z, s: size, c: color, life, max: life, ry: opts.ry ?? R.float(0, 6.28), sx: (opts.stretch || 1) * R.float(0.85, 1.15), v: opts.variant ?? R.int(0, 2), a: opts.alpha ?? 0.92, grow: opts.grow || 0, age: 0 });
+  }
+  // a chunk of flesh/bone/metal that tumbles, bounces, smears blood where it lands and lies there a while
+  gib(x, y, z, vx, vy, vz, size, color, ground, opts = {}) {
+    if (this.gibs.length >= 100 * this.qmul) this.gibs.shift();
+    this.gibs.push({ x, y, z, vx, vy, vz, s: size, c: color, ground, bone: !!opts.bone, stain: opts.stain !== false, blood: opts.blood ?? color, life: opts.life ?? R.float(9, 14), rx: R.float(0, 6), ry: R.float(0, 6), sp: R.float(6, 14), hit: false });
+  }
+  // gory death: chunks, bone shards, blood mist, a radial spray and a large splatter pool
+  gore(x, y, z, scale, color, dx = 0, dz = 0, ground = 0, metal = false) {
+    const n = Math.round((6 + scale * 4) * Math.min(1, this.qmul + 0.3)), base = Math.atan2(dx, dz), dir = dx || dz ? 1 : 0;
+    const flesh = [color, shade(color, 0.7), shade(color, 1.25), 0x5a1810];
+    for (let i = 0; i < n; i++) {
+      const a = dir ? base + R.float(-1.3, 1.3) : R.float(0, 6.28), s = R.float(2, 6.5) * Math.sqrt(scale);
+      this.gib(x + R.float(-0.2, 0.2), y + R.float(0.5, 1.1) * scale, z + R.float(-0.2, 0.2), Math.sin(a) * s, R.float(3, 7.5), Math.cos(a) * s, R.float(0.12, 0.26) * scale,
+        metal ? R.pick([0x5a5a5e, 0x3a3a3e, 0x7a6a4a]) : flesh[i % flesh.length], ground, { stain: !metal, blood: color });
+    }
+    if (!metal) {
+      for (let i = 0; i < 3; i++) { const a = R.float(0, 6.28), s = R.float(2, 5); this.gib(x, y + 0.8 * scale, z, Math.sin(a) * s, R.float(4, 7), Math.cos(a) * s, R.float(0.08, 0.12) * scale, 0xd8cfb8, ground, { bone: true, blood: color }); }
+      this.burst(x, y + 0.9 * scale, z, 22 + scale * 6, color, { speed: 6 * Math.sqrt(scale), up: 6, life: 0.9, size: 0.1 * scale, ground, stain: true });
+      this.burst(x, y + 0.9 * scale, z, 5, shade(color, 0.6), { speed: 1.5, up: 1.2, life: 1.2, size: 0.9 * scale, smoke: true });
+      this.decal(x, ground, z, (2.2 + R.float(0, 0.8)) * scale, color, 60, { grow: 0.35 });
+      this.decal(x + R.float(-0.8, 0.8), ground, z + R.float(-0.8, 0.8), 1.2 * scale, shade(color, 0.75), 60, { grow: 0.6 });
+    } else this.burst(x, y + 0.8, z, 10, 0xffc060, { glow: true, speed: 6, life: 0.4, size: 0.1 });
+  }
+  // hit spray: blood out of the entry side and through the exit side, plus a little mist
+  spray(x, y, z, dx, dz, n, color, ground, power = 1) {
+    this.directional(x, y, z, -dx, -dz, Math.ceil(n * 0.4), color, { speed: 3 * power, spread: 0.9, up: 2.2, life: 0.5, size: 0.08, ground, stain: true });
+    this.directional(x, y, z, dx, dz, n, color, { speed: 6.5 * power, spread: 0.45, up: 1.6, life: 0.6, size: 0.09, ground, stain: true });
+    if (R.next() < 0.35 * power) this.particle(x, y, z, dx * 0.08, 0.4, dz * 0.08, 0.7, 0.45 * power, shade(color, 0.7), { g: -0.3, drag: 2.5, smoke: true });
   }
   beam(x0, y0, z0, x1, y1, z1, color, width = 0.08, life = 0.08) { this.beams.push({ x0, y0, z0, x1, y1, z1, c: color, w: width, life, max: life }); }
   flash(x, y, z, size, color, life = 0.25) { this.flashes.push({ x, y, z, s: size, c: color, life, max: life }); }
@@ -161,7 +197,27 @@ export class FX {
 
   update(dt) {
     const c = this.c;
-    this.stainBudget = Math.min(25, this.stainBudget + dt * 30);
+    this.stainBudget = Math.min(40, this.stainBudget + dt * 45);
+    // gibs
+    this.gibPool.begin();
+    for (let i = this.gibs.length - 1; i >= 0; i--) {
+      const b = this.gibs[i];
+      b.life -= dt;
+      if (b.life <= 0) { this.gibs[i] = this.gibs[this.gibs.length - 1]; this.gibs.pop(); continue; }
+      if (!b.rest) {
+        b.vy -= 16 * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; b.rx += b.sp * dt; b.ry += b.sp * 0.7 * dt;
+        if (b.y < b.ground + b.s * 0.3) {
+          b.y = b.ground + b.s * 0.3;
+          if (!b.hit && b.stain && this.stainBudget >= 1) { this.stainBudget--; const sp = Math.hypot(b.vx, b.vz); this.decal(b.x, b.ground, b.z, R.float(0.3, 0.55) + b.s, b.blood, 40, { ry: Math.atan2(b.vx, b.vz) + Math.PI / 2, stretch: 1 + Math.min(1.6, sp * 0.3) }); }
+          b.hit = true; b.vy *= -0.25; b.vx *= 0.45; b.vz *= 0.45; b.sp *= 0.5;
+          if (Math.abs(b.vy) < 0.6 && Math.hypot(b.vx, b.vz) < 0.4) b.rest = true;
+        }
+      }
+      const k = Math.min(1, b.life), s = b.s * k;
+      c.setHex(b.c);
+      this.gibPool.push(b.x, b.y, b.z, b.ry, b.bone ? s * 0.45 : s, b.bone ? s * 0.45 : s * 0.75, b.bone ? s * 2.2 : s, c.r, c.g, c.b, b.rx, b.bone ? 0 : b.rx * 0.6);
+    }
+    this.gibPool.end();
     // particles
     this.partPool.begin(); this.glowPool.begin(); this.smokePool.begin();
     for (let i = this.parts.length - 1; i >= 0; i--) {
@@ -173,7 +229,7 @@ export class FX {
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       if (p.y < p.ground) {
         p.y = p.ground;
-        if (p.stain && !p.landed && this.stainBudget >= 1) { this.stainBudget--; this.decal(p.x, p.ground, p.z, R.float(0.18, 0.45), p.c, 16); p.life = Math.min(p.life, 0.05); }
+        if (p.stain && !p.landed && this.stainBudget >= 1) { this.stainBudget--; this.decal(p.x, p.ground, p.z, R.float(0.18, 0.5), p.c, 30); p.life = Math.min(p.life, 0.05); }
         p.landed = true; p.vy *= -0.3; p.vx *= 0.6; p.vz *= 0.6;
       }
       p.rot += dt * 5;
@@ -243,5 +299,5 @@ export class FX {
     S.length = 0;
     for (const l of this.lights) { if (l._t > 0) { l._t -= dt; l.intensity = l._max * Math.max(0, l._t / l._d); } else l.intensity = 0; }
   }
-  clear() { this.glows.length = 0; this.parts.length = 0; this.decals.length = 0; this.beams.length = 0; this.flashes.length = 0; this.rings.length = 0; }
+  clear() { this.gibs.length = 0; this.glows.length = 0; this.parts.length = 0; this.decals.length = 0; this.beams.length = 0; this.flashes.length = 0; this.rings.length = 0; }
 }

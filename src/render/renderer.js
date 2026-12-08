@@ -35,7 +35,7 @@ export class Renderer {
     this.zoom = this.zoomTarget = settings.zoom || 1;
     this.camera = new THREE.OrthographicCamera(-10, 10, 10, -10, 1, 220);
     this.target = new THREE.Vector3();
-    this.shake = 0;
+    this.shake = 0; this.kickX = 0; this.kickZ = 0;
 
     this.hemi = new THREE.HemisphereLight(0xd8c8a8, 0x4a3f30, 1.4);
     this.scene.add(this.hemi);
@@ -108,6 +108,8 @@ export class Renderer {
     this.target.x += (x - this.target.x) * k; this.target.y += (y - this.target.y) * k; this.target.z += (z - this.target.z) * k;
     let sx = 0, sz = 0;
     if (this.shake > 0) { sx = (Math.random() - 0.5) * this.shake; sz = (Math.random() - 0.5) * this.shake; this.shake = Math.max(0, this.shake - dt * 3.5); }
+    // recoil kick: a quick camera shove opposite the shot that springs back
+    if (this.kickX || this.kickZ) { const d = Math.exp(-dt * 16); this.kickX *= d; this.kickZ *= d; if (Math.abs(this.kickX) + Math.abs(this.kickZ) < 0.002) this.kickX = this.kickZ = 0; sx += this.kickX; sz += this.kickZ; }
     const t = this.target;
     this.camera.position.set(t.x + CAM_DIR.x * CAM_DIST + sx, t.y + CAM_DIR.y * CAM_DIST, t.z + CAM_DIR.z * CAM_DIST + sz);
     this.camera.lookAt(t.x + sx, t.y, t.z + sz);
@@ -119,6 +121,7 @@ export class Renderer {
     if (this.q.shadows && (this.frameN++ & 1) === 0) this.r.shadowMap.needsUpdate = true;
   }
   snap(x, y, z) { this.target.set(x, y, z); this.follow(x, y, z, 1); }
+  kick(dx, dz, amt) { if (this.settings.shake === false) return; this.kickX = Math.max(-0.4, Math.min(0.4, this.kickX - dx * amt)); this.kickZ = Math.max(-0.4, Math.min(0.4, this.kickZ - dz * amt)); }
   addShake(v) { if (this.settings.shake !== false) this.shake = Math.min(1.2, this.shake + v); }
 
   // world → screen pixels

@@ -274,6 +274,8 @@ export class Game {
     if (this.world?.liquidU) this.world.liquidU.uTime.value = this.clock;
     const R_ = this.renderer;
     if (this.simMode) return;
+    // hit-stop: briefly run the simulation at 12% speed (real time keeps counting down)
+    if (this.hitStop > 0) { this.hitStop -= dt; dt *= 0.12; this.frameDt = this.state === 'play' || this.state === 'dying' ? dt : 0; }
     if (this.state === 'play' || this.state === 'dying') this.update(dt);
     else if (this.state === 'title' || this.state === 'intro') {
       this.titleAng += dt * 0.02;

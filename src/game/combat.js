@@ -118,6 +118,7 @@ export class Combat {
       let da = Math.atan2(dx, dz) - ang; da = Math.atan2(Math.sin(da), Math.cos(da));
       if (Math.abs(da) > arc / 2 && d > e.r + 0.6) continue;
       this.damage(e, w.dmg, { w, sx: x, sz: z, melee: true });
+      if (!e.def.metal) { const l = d || 1; g.fx.spray(e.x, e.y + 1.0 * (e.scale || 1), e.z, dx / l, dz / l, 8, e.blood ?? 0x7a1a12, e.y, 1.3); }
       hitAny = true;
     }
     // swoosh
@@ -141,11 +142,18 @@ export class Combat {
     if (p.lob) {
       const P = this.g.player;
       const tx = P.x + P.vx * 0.4 + R.float(-1, 1), tz = P.z + P.vz * 0.4 + R.float(-1, 1);
+      if (p.blast) { // mortar shell: warn where it will land
+        const T = Math.max(0.5, Math.hypot(tx - e.x, tz - e.z) / p.speed);
+        this.g.fx.ring(tx, this.g.world.gen.height(tx, tz) + 0.1, tz, p.blast, 0xff3020, T, { fill: true });
+        this.lob('e', e.x, oy + 0.6, e.z, tx, tz, p.speed, { kind: 'eshell', dmg, color: p.color, size: p.size, blast: p.blast, src: e });
+        return;
+      }
       this.lob('e', e.x, oy, e.z, tx, tz, p.speed, { kind: 'acid', dmg, color: p.color, size: p.size, puddle: p.puddle, src: e });
       return;
     }
-    const sp = p.speed * (opts.speedMul || 1);
-    this.proj.push({ o: 'e', kind: p.rocket ? 'erocket' : 'eshot', x: e.x, y: oy, z: e.z, vx: Math.sin(ang) * sp, vz: Math.cos(ang) * sp, vy: 0, life: (def.range || 15) * 1.4 / sp, age: 0, dmg, r: p.size, color: p.color, blast: p.blast, src: e, homing: opts.homing || 0 });
+    const sp = p.speed * (opts.speedMul || 1) * (p.flame ? R.float(0.8, 1.2) : 1);
+    if (p.flame) ang += R.float(-0.12, 0.12);
+    this.proj.push({ o: 'e', kind: p.rocket ? 'erocket' : p.flame ? 'eflame' : 'eshot', flame: !!p.flame, x: e.x, y: oy, z: e.z, vx: Math.sin(ang) * sp, vz: Math.cos(ang) * sp, vy: 0, life: (def.range || 15) * 1.4 / sp, age: 0, dmg, r: p.size, color: p.color, blast: p.blast, src: e, homing: opts.homing || 0 });
   }
 
   // ---------- Damage pipeline ----------
@@ -175,6 +183,7 @@ export class Combat {
     dmg = Math.max(1, dmg);
     e.hp -= dmg;
     e.flash = 0.09;
+    if (!o.dot && !e.boss) e.flinch = Math.min(0.5, (e.flinch || 0) + 0.1 + Math.min(0.3, dmg / e.maxHp)); // jolt back on impact
     if (!o.dot) e.aggro = true;
     // knockback
     if (o.sx !== undefined && !o.dot) {
@@ -202,7 +211,11 @@ export class Combat {
     if (e.status.burn > 0 && o.kind !== 'burn' && R.next() < 0.1) g.fx.burst(e.x, e.y + 1, e.z, 1, 0xff8020, { glow: true, speed: 1, up: 2, life: 0.4 });
     // execute
     if (S.execute && !e.boss && e.hp > 0 && e.hp < e.maxHp * S.execute) { e.hp = 0; g.overlay.text(e.x, e.y + 2, e.z, 'EXECUTED', '#ff6040'); }
-    if (e.hp <= 0) g.enemies.kill(e, { w, crit, sx: o.sx, sz: o.sz });
+    if (e.hp <= 0) {
+      g.enemies.kill(e, { w, crit, sx: o.sx, sz: o.sz, over: -e.hp, blast: o.kind === 'blast', melee: o.melee });
+      // hit-stop: a few frames of slow motion on heavy or critical kills (rate-limited)
+      if (!o.dot && (crit || o.melee || (P.lastPunch || 0) > 0.8 || e.elite || e.boss) && g.clock - (this.lastStop || 0) > 0.5) { this.lastStop = g.clock; g.hitStop = Math.max(g.hitStop || 0, e.boss ? 0.25 : e.elite ? 0.1 : 0.05); }
+    }
     return dmg;
   }
 
@@ -281,7 +294,7 @@ export class Combat {
             const dmgMul = p.kind === 'flame' ? Math.max(0.4, 1 - p.age / p.life * 0.6) : 1;
             this.damage(e, p.dmg * dmgMul, { w: p.w, sx: p.sx, sz: p.sz, kind: p.kind === 'flame' ? 'burn' : undefined, quiet: p.kind === 'flame' });
             if (p.kind === 'flame' && R.next() < 0.5) { e.status.burn = 2.5; e.status.burnDps = Math.max(e.status.burnDps, p.dmg * 1.2); }
-            if (p.kind !== 'flame') g.fx.directional(p.x, p.y, p.z, p.vx, p.vz, e.def.metal ? 3 : 4, e.def.metal ? 0xffd080 : (e.blood ?? 0x7a1a12), { speed: 4.5, life: 0.5, size: e.def.metal ? 0.1 : 0.07, glow: e.def.metal, ground: e.y, stain: !e.def.metal });
+            if (p.kind !== 'flame') { if (e.def.metal) g.fx.directional(p.x, p.y, p.z, p.vx, p.vz, 4, 0xffd080, { speed: 4.5, life: 0.4, size: 0.1, glow: true, ground: e.y }); else { const l = Math.hypot(p.vx, p.vz) || 1; g.fx.spray(p.x, p.y, p.z, p.vx / l, p.vz / l, 5 + Math.min(6, Math.round(p.dmg / 8)), e.blood ?? 0x7a1a12, e.y, Math.min(1.6, 0.7 + p.dmg / 40)); } }
             (p.hit ||= new Set()).add(e);
             if (p.pierce-- <= 0) { dead = true; break; }
           }
@@ -292,6 +305,7 @@ export class Combat {
               dead = true;
               if (p.blast) this.explosion(p.x, p.z, p.blast, p.dmg, 'e', { src: p.src });
               else P.hurt(p.dmg, p.x - p.vx, p.z - p.vz, { src: p.src });
+              if (p.flame) P.ignite(p.dmg * 0.9, 2);
               g.fx.burst(p.x, p.y, p.z, 4, p.color ?? 0xff8040, { glow: true, speed: 3, life: 0.25, size: 0.1 });
             }
           }
@@ -301,6 +315,7 @@ export class Combat {
       if (!dead && p.age >= p.life && p.lob) this.land(p);
       // trails
       if (p.kind === 'rocket' || p.kind === 'erocket') g.fx.particle(p.x, p.y, p.z, R.float(-0.5, 0.5), R.float(0, 1), R.float(-0.5, 0.5), 0.9, 0.5, 0x8a8a8a, { g: -1, drag: 2, smoke: true });
+      if (p.kind === 'eflame' && R.next() < 0.5) g.fx.particle(p.x, p.y, p.z, R.float(-0.5, 0.5), R.float(0.5, 1.5), R.float(-0.5, 0.5), 0.35, 0.3, R.next() < 0.5 ? 0xff9030 : 0xffd060, { g: -2, glow: true });
       if (p.kind === 'acid' && R.next() < 0.3) g.fx.particle(p.x, p.y, p.z, 0, 0, 0, 0.3, 0.15, p.color, { g: 2, glow: true });
       if (dead || p.age >= p.life) { this.proj[i] = this.proj[this.proj.length - 1]; this.proj.pop(); }
     }

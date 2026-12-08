@@ -16,12 +16,13 @@ Everything is procedural: low-poly meshes, terrain, biomes, enemies, loot, sound
 
 ## Features
 - 9 biomes: Dusty Suburbs, Dead Forest, Ruined City, Toxic Swamp, Salt Flats, Scrapyard, Ash Tundra, Mutant Overgrowth, The Crater.
-- 24 enemy types in 4 factions (Mutants, Raiders, Machines, Ghouls), elites with affixes, and roaming Alphas.
+- 30 enemy types in 4 factions (Mutants, Raiders, Machines, Ghouls), elites with affixes, and roaming Alphas. Among them: crawling ghouls, rad wasp swarms, flamethrower Pyros that set you on fire, minigun Juggernauts, Shriekers that send nearby enemies into a frenzy, and Mortar Bots that shell you from range.
 - 7 bosses with phased attack patterns: boss lairs, plus THE RADIANT at the Epicenter. Endless mode after victory.
 - 36 weapons in 4 playstyles (Gunslinger, Marksman, Brawler, Demolitionist/Engineer), one- and two-handed, with dual wielding and automatic melee/ranged switching; 51 perks including Akimbo, Gun Kata, Twin Blades and Quick Draw.
 - ARPG loot: rarities, affixes, legendaries, armor/helmet/trinkets, scrapping and crafting; spend scrap to upgrade an item's level (up to your own) and caps at traders to reforge its bonuses.
 - Light survival: radiation, medkits, Rad-X and ammo types. Supplies are generous near the start and tighten with distance; radiation builds up in the far hot zones.
-- Day/night cycle and weather: dust storms, acid rain, blizzards, rad storms.
+- Day/night cycle (16 h of daylight, 8 h of night) and weather: dust storms, acid rain, blizzards, rad storms.
+- Heavy gore: hit sprays, gibs on overkills and explosions, bleeding corpses and wounded enemies leaving trails. Weapons kick: camera recoil, muzzle climb, ejected casings, enemy flinch and a brief hit-stop on heavy kills.
 - Survivor camps with traders and bounties, bunker mini-dungeons with Wardens and vaults, and drivable buggies and motorbikes.
 - Generative music that intensifies in combat and boss fights, plus biome ambience.
 - Permadeath with suspend-save, the Hall of the Dead, and unlockable starting kits.

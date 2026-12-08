@@ -45,6 +45,8 @@ function eyes(g, y, z, sep, size, color, parent, limb, pv) {
   for (const s of [-1, 1]) g.add('sphere', { x: s * sep, y, z, s: size, parent, limb, px: pv?.[0], py: pv?.[1], pz: pv?.[2] }, color, 0, 2.2);
 }
 
+function shadeHex(hex, k) { return ((Math.min(255, ((hex >> 16) & 255) * k) << 16) | (Math.min(255, ((hex >> 8) & 255) * k) << 8) | Math.min(255, (hex & 255) * k)) >>> 0; }
+
 // Detailed humanoid. Returns anchor info for attaching weapons/gear.
 function humanoid(g, o) {
   const { skin = 0x8a7a6a, cloth = 0x4a4038, pants = 0x3a3430, boots = 0x2a221c, h = 1, w = 1, hunch = 0, head = skin, eyeCol = null, armLen = 1, headScale = 1, belly = 0 } = o;
@@ -198,6 +200,81 @@ export const ENEMY_MODELS = {
     for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; g.add('cone4', { x: Math.sin(a) * 0.42, y: 1.6, z: Math.cos(a) * 0.42, sx: 0.09, sy: 0.38, sz: 0.09, rx: Math.cos(a) * 0.4, rz: -Math.sin(a) * 0.4 }, 0xe8e0d0); }
   },
   // ---------------- Raiders ----------------
+  // ---------------- Added roster ----------------
+  crawler(g, p) { // legless ghoul dragging itself on its arms, entrails trailing
+    const sk = p.a ?? 0x8a8a6a, T = TEX.skin;
+    seg(g, [0, 0.32, -0.35], [0, 0.42, 0.25], 0.2, sk, { tex: T }); // torso, low and long
+    g.add('blob', { y: 0.38, z: -0.1, sx: 0.44, sy: 0.28, sz: 0.5, tex: T }, shadeHex(sk, 0.85));
+    for (let i = 0; i < 4; i++) g.add('box', { x: (i % 2 ? 0.12 : -0.12), y: 0.5, z: -0.2 + i * 0.1, sx: 0.04, sy: 0.04, sz: 0.12 }, 0xd8d0b8); // ribs
+    const hp = [0, 0.45, 0.3];
+    g.add('sphere12', { y: 0.5, z: 0.45, sx: 0.28, sy: 0.27, sz: 0.3, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2], tex: T }, sk);
+    g.add('box', { y: 0.4, z: 0.56, sx: 0.16, sy: 0.07, sz: 0.1, limb: HEAD, px: hp[0], py: hp[1], pz: hp[2] }, 0x3a1a14); // gaping jaw
+    eyes(g, 0.55, 0.58, 0.06, 0.05, eyeGreen, undefined, HEAD, hp);
+    for (const s2 of [-1, 1]) { // long arms reaching forward, swinging like legs
+      const limb = s2 < 0 ? LEG_L : LEG_R, sh = [s2 * 0.22, 0.45, 0.22], el = [s2 * 0.38, 0.32, 0.5], hd = [s2 * 0.32, 0.03, 0.72];
+      seg(g, sh, el, 0.06, sk, { limb, pv: sh, tex: T }); seg(g, el, hd, 0.05, sk, { limb, pv: sh, tex: T });
+      g.add('cone4', { x: hd[0], y: 0.02, z: hd[2] + 0.06, sx: 0.12, sy: 0.14, sz: 0.06, rx: Math.PI / 2, limb, px: sh[0], py: sh[1], pz: sh[2] }, 0x2a2a1a); // claws
+    }
+    for (let i = 0; i < 3; i++) seg(g, [(i - 1) * 0.08, 0.3, -0.5], [(i - 1) * 0.15, 0.04, -0.95 - i * 0.1], 0.04, 0x8a2a22, { limb: SWAY, pv: [0, 0.3, -0.5], tex: TEX.flesh }); // entrails
+  },
+  wasp(g, p) { // irradiated wasp: striped glowing abdomen, four buzzing wings, stinger
+    const c = p.a ?? 0x5a4a1a, CH = TEX.chitin;
+    g.add('ico2', { y: 0.0, z: 0.05, sx: 0.26, sy: 0.24, sz: 0.3, tex: CH }, 0x3a2a12); // thorax
+    g.add('sphere12', { y: 0.02, z: 0.28, s: 0.2, tex: CH }, 0x2a2010); // head
+    eyes(g, 0.06, 0.36, 0.07, 0.08, eyeRed);
+    for (let i = 0; i < 4; i++) g.add('sphere12', { y: -0.04 - i * 0.03, z: -0.18 - i * 0.13, sx: 0.3 - i * 0.04, sy: 0.26 - i * 0.03, sz: 0.18, tex: CH }, i % 2 ? 0x1a1a10 : c);
+    g.add('sphere', { y: -0.1, z: -0.52, s: 0.12 }, 0x9aff40, 0, 1.6); // glowing sac
+    g.add('cone6', { y: -0.13, z: -0.6, sx: 0.05, sy: 0.22, sz: 0.05, rx: -Math.PI / 2 - 0.3 }, 0x1a1a1a); // stinger
+    for (const s2 of [-1, 1]) for (const k of [0, 1]) g.add('box', { x: s2 * (0.32 + k * 0.02), y: 0.14, z: 0.06 - k * 0.16, sx: 0.5, sy: 0.01, sz: 0.2 - k * 0.04, rz: s2 * 0.2, limb: WING, px: s2 * 0.08, py: 0.12, pz: 0 }, 0xc8d0c0);
+    for (const s2 of [-1, 1]) for (let k = 0; k < 3; k++) seg(g, [s2 * 0.1, -0.08, 0.1 - k * 0.1], [s2 * 0.2, -0.32, 0.12 - k * 0.12], 0.012, 0x1a1a10, { tpl: 'cyl6' });
+  },
+  pyro(g, p) { // flamethrower raider: fire suit, gas mask, twin fuel tanks
+    const H = humanoid(g, { skin: 0x9a7a62, cloth: p.a ?? 0x8a5a2a, pants: 0x4a3a2a, head: 0x3a3a3a, w: 1.05 });
+    g.add('sphere12', { y: H.hy, z: 0.12, sx: 0.26, sy: 0.24, sz: 0.2, parent: H.P, limb: HEAD, px: 0, py: H.shY, pz: 0, tex: TEX.leather }, 0x2a2a2a);
+    for (const s2 of [-1, 1]) g.add('cyl12', { x: s2 * 0.07, y: H.hy + 0.03, z: 0.2, sx: 0.09, sy: 0.03, sz: 0.09, rx: Math.PI / 2, parent: H.P, limb: HEAD, px: 0, py: H.shY, pz: 0 }, 0xff9030, 0, 1.6);
+    for (const s2 of [-1, 1]) { g.add('cyl12', { x: s2 * 0.13, y: H.hipY - 0.05, z: -0.3, sx: 0.2, sy: 0.62, sz: 0.2, parent: H.P, tex: TEX.gear }, 0xa83020); g.add('sphere12', { x: s2 * 0.13, y: H.hipY + 0.57, z: -0.3, s: 0.2, parent: H.P, tex: TEX.gear }, 0xa83020); }
+    seg(g, [0.13, H.hipY, -0.25], [0.3, H.hipY - 0.1, 0.1], 0.03, 0x1a1a1a, { tpl: 'cyl6', parent: H.P }); // hose
+    inHand(g, H, 'cyl12', { z: 0.3, sx: 0.1, sy: 0.7, sz: 0.1, rx: Math.PI / 2 }, 0x4a4a4a);
+    inHand(g, H, 'cyl8', { z: 0.68, sx: 0.14, sy: 0.08, sz: 0.14, rx: Math.PI / 2 }, 0x2a2a2a);
+    inHand(g, H, 'sphere', { z: 0.74, s: 0.08 }, 0x60a0ff, 2);
+  },
+  juggernaut(g, p) { // armoured heavy with a minigun and an ammo pack
+    const H = humanoid(g, { skin: 0x8a6a52, cloth: p.a ?? 0x3a3e34, pants: 0x2a2c26, head: 0x2a2c2a, w: 1.45, h: 1.12, eyeCol: eyeRed });
+    const GE = TEX.gear;
+    g.add('boxb', { y: H.hipY + 0.05, z: 0.04, sx: 0.78, sy: 0.62, sz: 0.5, parent: H.P, tex: GE }, 0x4a4e44); // chest plate
+    g.add('box', { y: H.hipY + 0.4, z: 0.27, sx: 0.5, sy: 0.05, sz: 0.04, parent: H.P, tex: GE }, 0x5a5e54);
+    for (const s2 of [-1, 1]) g.add('sphere12', { x: s2 * 0.5, y: H.shY + 0.05, sx: 0.44, sy: 0.28, sz: 0.42, parent: H.P, limb: s2 < 0 ? ARM_L : ARM_R, px: s2 * 0.45, py: H.shY, pz: 0, tex: GE }, 0x4a4e44); // pauldrons
+    g.add('sphere12', { y: H.hy + 0.03, sx: 0.4, sy: 0.4, sz: 0.42, parent: H.P, limb: HEAD, px: 0, py: H.shY, pz: 0, tex: GE }, 0x2e302c); // helmet
+    g.add('box', { y: H.hy, z: 0.19, sx: 0.3, sy: 0.07, sz: 0.04, parent: H.P, limb: HEAD, px: 0, py: H.shY, pz: 0 }, 0xff4020, 0, 1.6); // visor slit
+    g.add('boxb', { y: H.hipY, z: -0.4, sx: 0.55, sy: 0.6, sz: 0.3, parent: H.P, tex: GE }, 0x3a3a34); // ammo pack
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; inHand(g, H, 'cyl6', { x: Math.sin(a) * 0.06, y: Math.cos(a) * 0.06, z: 0.55, sx: 0.04, sy: 0.75, sz: 0.04, rx: Math.PI / 2 }, 0x2a2a2a); }
+    inHand(g, H, 'cyl12', { z: 0.15, sx: 0.24, sy: 0.32, sz: 0.24, rx: Math.PI / 2 }, 0x4a4a4a);
+    seg(g, [0.2, H.hipY + 0.1, -0.3], [0.35, H.hipY - 0.05, 0.25], 0.035, 0xb08a30, { tpl: 'cyl6', parent: H.P }); // ammo belt
+  },
+  shrieker(g, p) { // gaunt screaming mutant: long limbs, split jaw with a glowing throat
+    const sk = p.a ?? 0xb8a898;
+    const H = humanoid(g, { skin: sk, cloth: shadeHex(sk, 0.8), pants: shadeHex(sk, 0.7), boots: 0x3a2a22, head: sk, h: 1.2, w: 0.8, hunch: 0.5, armLen: 1.35, headScale: 0.9 });
+    const hd = { parent: H.P, limb: HEAD, px: 0, py: H.shY, pz: 0 };
+    g.add('cone8', { y: H.hy + 0.08, z: -0.04, sx: 0.26, sy: 0.44, sz: 0.3, rx: -0.6, ...hd, tex: TEX.skin }, sk); // elongated skull
+    g.add('box', { y: H.hy - 0.12, z: 0.13, sx: 0.2, sy: 0.22, sz: 0.06, rx: 0.4, ...hd }, 0x2a0a0a); // gaping mouth
+    g.add('sphere', { y: H.hy - 0.1, z: 0.1, s: 0.11, ...hd }, 0xff6040, 0, 1.8); // glowing throat
+    eyes(g, H.hy + 0.05, 0.13, 0.07, 0.04, 0xffffff, H.P, HEAD, [0, H.shY, 0]);
+    for (let i = 0; i < 5; i++) g.add('cone4', { y: H.shY + 0.05 - i * 0.12, z: -0.16, sx: 0.06, sy: 0.18, sz: 0.06, rx: -0.9, parent: H.P }, 0xd8d0b8); // spine spikes
+  },
+  mortar(g, p) { // four-legged mortar platform with a tilted tube and a targeting eye
+    const c = p.a ?? 0x5a5e5a, GE = TEX.gear;
+    g.add('boxb', { y: 0.55, sx: 0.9, sy: 0.4, sz: 1.0, tex: GE }, c);
+    g.add('box', { y: 0.97, sx: 0.7, sy: 0.06, sz: 0.8, tex: GE }, shadeHex(c, 0.8));
+    g.add('cyl12', { y: 0.95, z: -0.05, sx: 0.36, sy: 0.9, sz: 0.36, rx: -0.55, tex: GE }, 0x3a3a3a); // tube
+    g.add('cyl12', { y: 1.65, z: -0.48, sx: 0.42, sy: 0.08, sz: 0.42, rx: -0.55 }, 0x2a2a2a);
+    g.add('box', { y: 0.7, z: 0.52, sx: 0.34, sy: 0.16, sz: 0.08 }, 0x2a2a2a);
+    g.add('sphere12', { y: 0.7, z: 0.56, s: 0.12 }, eyeRed, 0, 2);
+    g.add('box', { x: 0.36, y: 1.25, z: -0.3, sx: 0.03, sy: 0.6, sz: 0.03 }, 0x2a2a2a); // antenna
+    for (const [sx, sz, limb] of [[-1, 1, LEG_L], [1, 1, LEG_R], [-1, -1, LEG_R], [1, -1, LEG_L]]) {
+      const top = [sx * 0.42, 0.55, sz * 0.4], knee = [sx * 0.75, 0.5, sz * 0.6], foot = [sx * 0.8, 0.02, sz * 0.7];
+      seg(g, top, knee, 0.06, 0x3a3a3a, { tpl: 'cyl8', limb, pv: top, tex: GE }); seg(g, knee, foot, 0.05, 0x4a4a4a, { tpl: 'cyl8', limb, pv: top, tex: GE });
+    }
+  },
   scav(g, p) {
     const H = humanoid(g, { skin: 0x9a7a62, cloth: p.a ?? 0x5a4a3a, pants: 0x3a3a3a, head: 0x6a5a4a, eyeCol: 0x202020 });
     g.add('hemi', { y: H.hy + 0.05, sx: 0.36, sy: 0.3, sz: 0.36, parent: H.P, limb: HEAD, px: 0, py: H.shY, pz: 0 }, 0x5a4a32); // hood

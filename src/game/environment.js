@@ -26,8 +26,11 @@ export class Environment {
   save() { return { dayT: this.dayT }; }
   load(d) { if (d) this.dayT = d.dayT; }
 
-  get dayAmt() { return smoothstep(-0.18, 0.22, Math.sin(this.dayT * Math.PI * 2)); }
-  clockStr() { const h = (this.dayT * 24 + 6) % 24; return `${this.dayAmt > 0.5 ? '☀' : '☾'} ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`; }
+  // Clock hour (dayT 0 = 06:00). Daylight runs 05:00-21:00 (16 h), night 21:00-05:00 (8 h), with
+  // about 1.5 h of twilight blended at dawn and dusk.
+  get hour() { return (this.dayT * 24 + 6) % 24; }
+  get dayAmt() { const h = this.hour; return smoothstep(4.25, 5.75, h) * (1 - smoothstep(20.25, 21.75, h)); }
+  clockStr() { const h = this.hour; return `${this.dayAmt > 0.5 ? '☀' : '☾'} ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`; }
 
   update(dt) {
     const g = this.g, P = g.player;

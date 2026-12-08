@@ -33,7 +33,7 @@ export class Player {
     this.ammo = {}; for (const k in AMMO) this.ammo[k] = 0;
     this.meds = 3; this.antirad = 1; this.scrap = 0; this.caps = 0;
     this.grenades = 2; this.grenadeT = 0;
-    this.rad = 0; this.radRate = 0; this.dead = false;
+    this.rad = 0; this.radRate = 0; this.dead = false; this.burnT = 0; this.burnDps = 0;
     this.dashCharges = 1; this.dashT = 0; this.dashCd = 0; this.invuln = 0; this.dashDir = { x: 0, z: 1 };
     this.target = null; this.targetT = 0; this.swingT = 0; this.recoil = 0; this.walk = 0; this.spin = 0;
     this.idleT = 0; this.healHot = 0; this.hurtFlash = 0; this.noise = 0; this.frenzyStacks = 0; this.frenzyT = 0;
@@ -96,6 +96,28 @@ export class Player {
     this.rig.setLook({ armor: a ? a.base : 'none', helmet: h ? h.base : 'none', accA: acc(a), accH: acc(h) });
   }
 
+  // Weapon feel per shot, scaled by its punch (damage x pellets): camera kick and shake, arm/body
+  // recoil, a shove back for heavy guns, bigger muzzle flash with smoke, ejected casings.
+  shotFeel(w, mx, my, mz, sy, cy, side) {
+    const g = this.g, punch = Math.max(0.15, Math.min(1.4, (w.dmg * (w.pellets || 1)) / 30));
+    this.lastPunch = punch;
+    this.recoil = Math.min(0.45, this.recoil + 0.05 + 0.13 * punch);
+    g.renderer.kick(sy, cy, 0.03 + 0.12 * punch);
+    if (punch > 0.6) g.renderer.addShake(0.04 * punch);
+    if (punch > 0.8 && !g.vehicle?.driving) this.knock(-sy * punch * 1.6, -cy * punch * 1.6);
+    if (w.proj !== 'flame') {
+      const col = w.proj === 'laser' ? 0xff6040 : w.proj === 'rail' || w.proj === 'arc' ? 0x60c0ff : 0xffc060;
+      g.fx.flash(mx, my, mz, (w.proj === 'pellet' ? 0.9 : 0.5) * (0.8 + punch * 0.5), col, 0.05 + 0.02 * punch);
+      g.fx.flash(mx + sy * 0.25, my, mz + cy * 0.25, 0.35 + 0.3 * punch, 0xfff0c0, 0.03);
+      g.fx.light(0, mx, my + 0.3, mz, 0xffb060, 2.5 + punch * 2.5, 0.06);
+      if (punch > 0.6 || w.proj === 'pellet') for (let i = 0; i < 2; i++) g.fx.particle(mx, my, mz, sy * R.float(0.5, 1.5), R.float(0.2, 0.6), cy * R.float(0.5, 1.5), R.float(0.5, 0.9), 0.25 + 0.15 * punch, 0x8a8478, { g: -0.4, drag: 3, smoke: true });
+    }
+    if (w.proj === 'bullet' || w.proj === 'pellet' || w.family === 'sniper' && w.proj !== 'laser' && w.proj !== 'rail') { // casing out of the right side of the gun
+      const rx = cy, rz = -sy, ex = this.x + sy * 0.45 + cy * side, ez = this.z + cy * 0.45 - sy * side, s = R.float(2, 3.2);
+      g.fx.particle(ex + rx * 0.12, my + 0.05, ez + rz * 0.12, rx * s + sy * R.float(-0.6, 0.3), R.float(2.5, 3.8), rz * s + cy * R.float(-0.6, 0.3), R.float(0.9, 1.4), w.proj === 'pellet' ? 0.07 : 0.045, w.proj === 'pellet' ? 0xa83020 : 0xd0a440, { g: 14, drag: 0.6, ground: this.y + 0.03, shrink: false });
+    }
+  }
+
   setWeapon(slot, item) {
     const old = this.weapons[slot];
     this.weapons[slot] = item;
@@ -117,6 +139,8 @@ export class Player {
   }
   addRad(n) { this.rad = Math.min(1000, this.rad + n * (1 - Math.min(0.9, this.S.radResist))); }
   knock(vx, vz) { this.kx += vx; this.kz += vz; }
+  // set on fire (enemy flamers): damage over time, refreshed by further hits
+  ignite(dps, dur) { const on = this.burnT > 0; this.burnDps = on ? Math.max(this.burnDps, dps) : dps; this.burnT = Math.max(this.burnT || 0, dur); }
 
   hurt(dmg, sx, sz, o = {}) {
     if (this.dead || this.invuln > 0 || this.g.godMode) return 0;
@@ -129,7 +153,7 @@ export class Player {
     this.hurtFlash = Math.min(1, this.hurtFlash + 0.25 + dmg / this.maxHp * 2);
     if (!o.dot) {
       this.g.audio.play('hurt'); this.g.renderer.addShake(Math.min(0.6, 0.12 + dmg / this.maxHp * 2));
-      this.g.fx.burst(this.x, this.y + 1, this.z, 5, 0x8a1a12, { speed: 3, life: 0.5, ground: this.y });
+      this.g.fx.burst(this.x, this.y + 1, this.z, 6 + Math.min(10, Math.round(dmg / 4)), 0x8a1a12, { speed: 3.5, life: 0.55, ground: this.y, stain: true });
       this.lastHitBy = o.src?.name || (o.blast ? 'an explosion' : 'the wasteland');
     }
     this.g.overlay.number(this.x, this.y + 2, this.z, dmg, false, 'player');
@@ -222,6 +246,12 @@ export class Player {
     this.rad = Math.max(0, Math.min(1000, this.rad + (this.radRate - (0.35 - 0.15 * far)) * dt));
     if (this.hp > this.maxHp) this.hp = this.maxHp;
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 1.5);
+    // burning
+    if (this.burnT > 0) {
+      this.burnT -= dt; this.burnTick = (this.burnTick || 0) - dt;
+      if (this.burnTick <= 0) { this.burnTick = 0.5; this.hurt(this.burnDps * 0.5, this.x, this.z, { dot: true, burn: true }); }
+      if (R.next() < dt * 20) g.fx.particle(this.x + R.float(-0.3, 0.3), this.y + R.float(0.3, 1.5), this.z + R.float(-0.3, 0.3), 0, R.float(1, 2.5), 0, 0.4, 0.25, R.next() < 0.5 ? 0xff8020 : 0xffc040, { g: -2, glow: true });
+    }
     // buffs
     for (let i = this.buffs.length - 1; i >= 0; i--) { this.buffs[i].t -= dt; if (this.buffs[i].t <= 0) { this.buffs.splice(i, 1); this.recalc(); } }
     this.animate(dt, moving, mag);
@@ -298,8 +328,7 @@ export class Player {
       const side = this.dualR ? (h === R1 ? 0.2 : -0.2) : 0, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw);
       const mxp = this.x + sy * 0.85 + cy * side, mzp = this.z + cy * 0.85 - sy * side, myp = this.y + 1.08;
       g.combat.fire(w, mxp, myp, mzp, this.yaw, t, moving);
-      this.recoil = Math.min(0.25, this.recoil + 0.1);
-      if (w.proj !== 'flame') { g.fx.flash(mxp, myp, mzp, w.proj === 'pellet' ? 0.9 : 0.55, w.proj === 'laser' ? 0xff6040 : w.proj === 'rail' || w.proj === 'arc' ? 0x60c0ff : 0xffc060, 0.05); g.fx.light(0, mxp, myp + 0.3, mzp, 0xffb060, 3, 0.06); }
+      this.shotFeel(w, mxp, myp, mzp, sy, cy, side);
       g.audio.play(w.sfx);
       this.noise = 1.5;
       if (it.magAmmo <= 0 && this.ammo[w.ammo] > 0) this.startReload(it, w);
@@ -373,14 +402,14 @@ export class Player {
     }
     this.stepN = stepN;
     rig.body.position.y = moving ? Math.abs(Math.cos(this.walk)) * 0.06 : 0;
-    rig.body.rotation.x = this.dashT > 0 ? 0.4 : moving ? 0.08 : 0;
-    this.recoil = Math.max(0, this.recoil - dt * 1.5);
+    rig.body.rotation.x = (this.dashT > 0 ? 0.4 : moving ? 0.08 : 0) - this.recoil * 0.3; // rock back on heavy shots
+    this.recoil = Math.max(0, this.recoil - dt * 2.2);
     rig.arms.position.z = 0.05 - this.recoil * 0.4;
     if (this.swingT > 0) {
       this.swingT -= dt;
       const k = 1 - this.swingT / this.swingDur;
       rig.arms.rotation.y = (-1.2 + k * 2.4) * this.swingDir; rig.arms.rotation.x = -0.3 * Math.sin(k * Math.PI);
-    } else { rig.arms.rotation.y *= 0.8; rig.arms.rotation.x *= 0.8; }
+    } else { rig.arms.rotation.y *= 0.8; rig.arms.rotation.x = rig.arms.rotation.x * 0.8 - this.recoil * 0.35; } // muzzle climb
     // blink while invulnerable after dash
     rig.root.visible = !(this.invuln > 0 && this.dashT <= 0 && Math.floor(this.invuln * 30) % 2 === 0);
   }

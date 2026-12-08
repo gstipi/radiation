@@ -1,5 +1,5 @@
 // Enemy roster. Stats are at level 1; scaled by area level.
-// behavior: chase | ranged | explode | charge | leap | burrow | turret | spawner | blink | aura
+// behavior: chase | ranged | explode | charge | leap | burrow | turret | spawner | blink | aura | shriek
 export const ENEMIES = {
   // --- Mutants ---
   radrat:    { name: 'Rad Rat', faction: 'mutant', model: 'radrat', hp: 12, dmg: 4, speed: 4.0, r: 0.35, xp: 2, behavior: 'chase', reach: 0.5, atkCd: 0.9, windup: 0.2, pack: [4, 8], minLvl: 1, scale: 1 },
@@ -9,6 +9,8 @@ export const ENEMIES = {
   spitter:   { name: 'Spitter', faction: 'mutant', model: 'spitter', hp: 32, dmg: 9, speed: 2.8, r: 0.45, xp: 6, behavior: 'ranged', prefDist: 9, range: 13, atkCd: 2.2, windup: 0.5, proj: { speed: 9, size: 0.35, color: 0x9aff30, lob: true, puddle: true }, pack: [1, 3], minLvl: 4 },
   brute:     { name: 'Brute', faction: 'mutant', model: 'brute', hp: 150, dmg: 22, speed: 2.5, r: 0.9, xp: 18, behavior: 'charge', reach: 0.9, atkCd: 2.0, windup: 0.8, chargeSpeed: 13, pack: [1, 1], minLvl: 6, mass: 4 },
   mantis:    { name: 'Stalker', faction: 'mutant', model: 'mantis', hp: 60, dmg: 16, speed: 4.6, r: 0.55, xp: 10, behavior: 'leap', reach: 0.7, atkCd: 1.0, windup: 0.6, pack: [1, 3], minLvl: 9, biomes: ['jungle', 'forest', 'swamp'] },
+  wasp:      { name: 'Rad Wasp', faction: 'mutant', model: 'wasp', hp: 11, dmg: 5, speed: 5.6, r: 0.35, xp: 2, behavior: 'chase', reach: 0.55, atkCd: 0.7, windup: 0.15, flying: 1.3, pack: [5, 9], minLvl: 7, biomes: ['jungle', 'swamp', 'forest', 'crater', 'desert'] },
+  shrieker:  { name: 'Shrieker', faction: 'mutant', model: 'shrieker', hp: 48, dmg: 0, speed: 3.3, r: 0.5, xp: 12, behavior: 'shriek', prefDist: 10, range: 15, atkCd: 6.5, windup: 0.9, shriekR: 11, pack: [1, 1], minLvl: 9 },
   worm:      { name: 'Burrower', faction: 'mutant', model: 'worm', hp: 90, dmg: 18, speed: 5.0, r: 0.75, xp: 14, behavior: 'burrow', reach: 1.0, atkCd: 1.2, windup: 0.6, pack: [1, 2], minLvl: 10, biomes: ['desert', 'tundra', 'crater'] },
   // --- Raiders ---
   scav:      { name: 'Scavenger', faction: 'raider', model: 'scav', hp: 28, dmg: 8, speed: 3.6, r: 0.45, xp: 4, behavior: 'chase', reach: 0.7, atkCd: 1.1, windup: 0.3, pack: [2, 4], minLvl: 1, drops: 1.4 },
@@ -17,13 +19,17 @@ export const ENEMIES = {
   bomber:    { name: 'Zealot', faction: 'raider', model: 'bomber', hp: 28, dmg: 30, speed: 4.2, r: 0.45, xp: 7, behavior: 'explode', blast: 3.5, windup: 0.6, pack: [1, 3], minLvl: 6, fire: true },
   enforcer:  { name: 'Enforcer', faction: 'raider', model: 'enforcer', hp: 130, dmg: 16, speed: 2.9, r: 0.6, xp: 14, behavior: 'chase', reach: 0.8, atkCd: 1.4, windup: 0.45, shield: 0.75, pack: [1, 2], minLvl: 8, drops: 2, mass: 2.5 },
   sniper:    { name: 'Marksman', faction: 'raider', model: 'sniper', hp: 38, dmg: 22, speed: 3.0, r: 0.45, xp: 10, behavior: 'ranged', prefDist: 18, range: 24, atkCd: 3.6, windup: 1.3, laser: true, proj: { speed: 45, size: 0.14, color: 0xff3030 }, pack: [1, 1], minLvl: 10, drops: 2 },
+  pyro:      { name: 'Pyro', faction: 'raider', model: 'pyro', hp: 50, dmg: 3, speed: 3.4, r: 0.5, xp: 9, behavior: 'ranged', prefDist: 3.5, range: 6.5, atkCd: 2.1, windup: 0.5, burst: 10, burstGap: 0.08, proj: { speed: 10, size: 0.42, color: 0xff7020, flame: true }, pack: [1, 2], minLvl: 8, drops: 1.6 },
+  juggernaut:{ name: 'Juggernaut', faction: 'raider', model: 'juggernaut', hp: 300, dmg: 5, speed: 1.8, r: 0.75, xp: 30, behavior: 'ranged', prefDist: 9, range: 14, atkCd: 3.4, windup: 1.0, burst: 14, burstGap: 0.08, proj: { speed: 24, size: 0.16, color: 0xffb040 }, pack: [1, 1], minLvl: 14, drops: 3, mass: 6, shield: 0.4 },
   // --- Machines ---
   drone:     { name: 'Scout Drone', faction: 'machine', model: 'drone', hp: 26, dmg: 5, speed: 4.4, r: 0.45, xp: 6, behavior: 'ranged', prefDist: 7, range: 11, atkCd: 1.4, windup: 0.35, flying: 1.6, proj: { speed: 16, size: 0.2, color: 0xff3030 }, pack: [2, 4], minLvl: 4, metal: true },
   sentry:    { name: 'Sentry Gun', faction: 'machine', model: 'sentry', hp: 90, dmg: 6, speed: 0, r: 0.65, xp: 10, behavior: 'turret', range: 16, atkCd: 2.2, windup: 0.6, burst: 5, burstGap: 0.1, proj: { speed: 20, size: 0.18, color: 0xffd040 }, pack: [1, 2], minLvl: 5, metal: true, mass: 99 },
   secbot:    { name: 'Security Bot', faction: 'machine', model: 'secbot', hp: 120, dmg: 9, speed: 2.3, r: 0.6, xp: 14, behavior: 'ranged', prefDist: 8, range: 13, atkCd: 1.8, windup: 0.45, burst: 2, burstGap: 0.2, proj: { speed: 15, size: 0.28, color: 0x40e0ff }, pack: [1, 2], minLvl: 8, metal: true, mass: 3 },
   spiderbot: { name: 'Crawler Mine', faction: 'machine', model: 'spiderbot', hp: 18, dmg: 24, speed: 5.0, r: 0.45, xp: 5, behavior: 'explode', blast: 3.0, windup: 0.45, pack: [2, 4], minLvl: 6, metal: true },
   mech:      { name: 'Walker', faction: 'machine', model: 'mech', hp: 420, dmg: 14, speed: 1.9, r: 1.2, xp: 40, behavior: 'ranged', prefDist: 10, range: 18, atkCd: 3.0, windup: 0.8, burst: 4, burstGap: 0.18, proj: { speed: 12, size: 0.35, color: 0xff6020, rocket: true, blast: 2.2 }, pack: [1, 1], minLvl: 14, metal: true, mass: 10 },
+  mortar:    { name: 'Mortar Bot', faction: 'machine', model: 'mortar', hp: 110, dmg: 18, speed: 1.6, r: 0.7, xp: 18, behavior: 'ranged', prefDist: 15, range: 22, atkCd: 3.2, windup: 0.7, proj: { speed: 13, size: 0.3, color: 0xffa040, lob: true, blast: 2.4 }, pack: [1, 2], minLvl: 11, metal: true },
   // --- Ghouls / Anomalies ---
+  crawler:   { name: 'Crawler', faction: 'ghoul', model: 'crawler', hp: 16, dmg: 6, speed: 3.9, r: 0.45, xp: 3, behavior: 'chase', reach: 0.5, atkCd: 0.8, windup: 0.2, pack: [4, 7], minLvl: 4 },
   feral:     { name: 'Feral', faction: 'ghoul', model: 'feral', hp: 22, dmg: 6, speed: 4.4, r: 0.45, xp: 4, behavior: 'chase', reach: 0.6, atkCd: 0.9, windup: 0.2, pack: [3, 6], minLvl: 1 },
   husk:      { name: 'Husk', faction: 'ghoul', model: 'husk', hp: 70, dmg: 12, speed: 2.1, r: 0.6, xp: 9, behavior: 'chase', reach: 0.7, atkCd: 1.4, windup: 0.4, splits: 'feral', pack: [1, 3], minLvl: 3, mass: 2 },
   glowing:   { name: 'Glowing One', faction: 'ghoul', model: 'glowing', hp: 110, dmg: 14, speed: 2.4, r: 0.55, xp: 18, behavior: 'aura', auraR: 4, auraRad: 18, range: 12, atkCd: 3.0, windup: 0.8, proj: { speed: 10, size: 0.45, color: 0x9aff40 }, pack: [1, 1], minLvl: 9 },

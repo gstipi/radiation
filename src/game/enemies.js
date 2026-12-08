@@ -11,11 +11,13 @@ const _q = [];
 // how each creature sounds when it is hunting you
 const VOICE = { radrat: 'squeal', dog: 'snarl', bloater: 'moan', roach: 'chitter', spitter: 'moan', brute: 'roar', mantis: 'chitter', worm: 'roar',
   scav: 'shout', gunner: 'shout', shotgunner: 'shout', bomber: 'shout', enforcer: 'shout', drone: 'servo', sentry: 'servo', secbot: 'servo',
-  spiderbot: 'chitter', mech: 'servo', feral: 'snarl', husk: 'moan', glowing: 'moan', wraith: 'moan', hivenode: 'chitter' };
+  spiderbot: 'chitter', mech: 'servo', feral: 'snarl', husk: 'moan', glowing: 'moan', wraith: 'moan', hivenode: 'chitter' , crawler: 'moan', wasp: 'chitter', shrieker: 'squeal', pyro: 'shout', juggernaut: 'shout', mortar: 'servo' };
 const ELITE_AFFIX = [
   { id: 'swift', name: 'Swift', speed: 1.35 }, { id: 'armored', name: 'Armored', armor: 0.6 }, { id: 'volatile', name: 'Volatile', volatile: true },
   { id: 'vampiric', name: 'Leeching', leech: true }, { id: 'irradiated', name: 'Irradiated', aura: true }, { id: 'frenzied', name: 'Frenzied', atk: 0.6 },
 ];
+
+function shade(hex, k) { return ((Math.min(255, ((hex >> 16) & 255) * k) << 16) | (Math.min(255, ((hex >> 8) & 255) * k) << 8) | Math.min(255, (hex & 255) * k)) >>> 0; }
 
 export class Enemies {
   constructor(game) {
@@ -76,19 +78,36 @@ export class Enemies {
     return best;
   }
 
+  shriek(e) {
+    const g = this.g, R2 = e.def.shriekR || 10, P = g.player;
+    g.fx.ring(e.x, e.y + 0.15, e.z, R2, 0xff4060, 0.7, { grow: true }); g.fx.ring(e.x, e.y + 0.15, e.z, R2 * 0.55, 0xffa0a0, 0.5, { grow: true });
+    g.fx.flash(e.x, e.y + 1.4, e.z, 1.4, 0xff6040, 0.3);
+    g.audio.play('voice', { kind: 'squeal', at: e }); g.audio.play('voice', { kind: 'roar', at: e });
+    for (const o of this.hash.query(e.x, e.z, R2, [])) {
+      if (o === e || !o.alive || o.boss || Math.hypot(o.x - e.x, o.z - e.z) > R2) continue;
+      if (!(o.hasteT > 0)) { o.baseSpeed = o.speed; o.speed *= 1.6; o.prevAtkMul = o.atkMul; o.atkMul = (o.atkMul || 1) * 0.65; }
+      o.hasteT = 5; o.aggro = true;
+    }
+    if (Math.hypot(P.x - e.x, P.z - e.z) < R2) g.renderer.addShake(0.2);
+  }
+
   kill(e, o = {}) {
     if (!e.alive) return;
     e.alive = false;
     const g = this.g, fx = g.fx;
     const s = e.scale;
     const bursts = e.def.behavior === 'explode';
-    fx.burst(e.x, e.y + 0.8 * s, e.z, (bursts ? 14 : 7) + s * 4, e.blood, { speed: 4 * Math.sqrt(s), up: 5, life: 0.8, size: 0.12 * s, ground: e.y, stain: !e.def.metal });
+    // gory deaths: blasts usually, big overkills and crits sometimes, plus a small random share
+    const gib = !e.hidden && !e.boss && (bursts || (o.blast && R.next() < 0.8) || (o.over > e.maxHp * 0.3 && R.next() < 0.6) || (o.crit && R.next() < 0.3) || R.next() < 0.12);
+    const kdx = o.sx !== undefined ? e.x - o.sx : 0, kdz = o.sx !== undefined ? e.z - o.sz : 0, kl = Math.hypot(kdx, kdz) || 1;
+    if (gib) { fx.gore(e.x, e.y, e.z, s, e.blood, kdx / kl, kdz / kl, e.y, !!e.def.metal); g.renderer.addShake?.(0.08 * s); }
+    fx.burst(e.x, e.y + 0.8 * s, e.z, (bursts ? 14 : 10) + s * 5, e.blood, { speed: 4.5 * Math.sqrt(s), up: 5, life: 0.8, size: 0.12 * s, ground: e.y, stain: !e.def.metal });
     if (bursts || e.def.metal) fx.burst(e.x, e.y + 0.6 * s, e.z, 4 + s * 2, e.def.metal ? 0x5a5a5a : 0x3a2a22, { speed: 3, up: 4, life: 1.2, size: 0.22 * s, ground: e.y });
     if (e.def.metal) fx.burst(e.x, e.y + 0.8, e.z, 6, 0xffc060, { glow: true, speed: 5, life: 0.4, size: 0.1 });
-    if (!bursts && !e.hidden) {
-      if (this.corpses.length > 50) this.corpses.shift();
-      this.corpses.push({ pool: e.pool, x: e.x, y: e.y, z: e.z, yaw: e.yaw + (Math.random() - 0.5) * 0.6, s: e.scale, t: 0, fly: (e.def.flying || 0) + (e.jumpY || 0), blood: e.blood, metal: !!e.def.metal, r: e.r, side: Math.random() < 0.5 ? -1 : 1 });
-    } else fx.decal(e.x, e.y, e.z, 1.4 * s + 0.6, e.blood, 30, { grow: 0.3 });
+    if (!bursts && !e.hidden && !gib) {
+      if (this.corpses.length > 30) this.corpses.shift();
+      this.corpses.push({ pool: e.pool, x: e.x, y: e.y, z: e.z, yaw: e.yaw + (Math.random() - 0.5) * 0.6, s: e.scale, t: 0, fly: (e.def.flying || 0) + (e.jumpY || 0), blood: e.blood, metal: !!e.def.metal, r: e.r, side: Math.random() < 0.5 ? -1 : 1, spurt: e.def.metal ? 0 : R.float(0.8, 1.6), st: 0 });
+    } else if (!gib) fx.decal(e.x, e.y, e.z, 1.4 * s + 0.6, e.blood, 45, { grow: 0.3 });
     g.audio.play('die', { kind: e.def.metal ? 'metal' : 'flesh', at: e });
     g.onKill(e, o);
     // on-death effects
@@ -182,6 +201,8 @@ export class Enemies {
     // irradiated elites / glowing ones
     if ((def.behavior === 'aura' || e.affix?.aura) && d < (def.auraR || 3.5)) P.addRad((def.auraRad || 12) * dt * (1 - d / (def.auraR || 3.5)));
 
+    // shrieker haste wears off
+    if (e.hasteT > 0) { e.hasteT -= dt; if (e.hasteT <= 0) { e.speed = e.baseSpeed ?? e.speed; e.atkMul = e.prevAtkMul; } }
     switch (def.behavior) {
       case 'chase': case 'blink': case 'aura': case 'charge': case 'leap': {
         if (e.state === 'windup') {
@@ -262,6 +283,15 @@ export class Enemies {
         }
         break;
       }
+      case 'shriek': { // keeps its distance and screams: nearby enemies get faster and attack more often
+        if (e.state === 'windup') { e.yaw = turn(e.yaw, face, dt * 6); if (e.t <= 0) { this.shriek(e); e.state = 'move'; e.cd = def.atkCd * R.float(0.9, 1.2); } break; }
+        if (d > def.prefDist + 1.5) this.moveToward(e, P.x, P.z, e.speed, dt);
+        else if (d < def.prefDist - 2) this.moveToward(e, e.x - dx, e.z - dz, e.speed * 0.9, dt, false);
+        else { this.moveToward(e, e.x + (-dz / d) * e.strafe * 3, e.z + (dx / d) * e.strafe * 3, e.speed * 0.5, dt, false); if (R.next() < dt * 0.4) e.strafe *= -1; }
+        e.yaw = turn(e.yaw, face, dt * 6);
+        if (e.cd <= 0 && d < def.range) { e.state = 'windup'; e.t = def.windup; }
+        break;
+      }
       case 'explode': {
         if (e.state === 'windup') {
           if (e.t <= 0) { e.hp = 0; this.kill(e, { selfDestruct: true }); }
@@ -331,6 +361,7 @@ export class Enemies {
       if (e.def.flying) y += Math.sin(e.phase * 0.3) * 0.15;
       else if (e.moving) { y += Math.abs(Math.sin(e.phase)) * 0.06 * s; rx = 0.05; }
       let r = 1, gg = 1, b = 1;
+      if (e.hasteT > 0) { r = 1.35; gg = 0.78; b = 0.78; }
       const wind = e.state === 'windup' || e.state === 'chargeWind' || e.state === 'leapWind' || e.state === 'emerge';
       if (wind) { sy *= 1 + pulse * 0.05; const k = 1 + pulse * 1.2; r = k; gg = 1 + pulse * 0.3; b = 1 + pulse * 0.3; }
       if (e.elite) { r *= 1.25; gg *= 1.1; b *= 0.8; }
@@ -338,7 +369,10 @@ export class Enemies {
       if (e.status.shock > 0) { r *= 0.8; gg *= 1.1; b *= 1.5; }
       if (e.flash > 0) { r = gg = b = 4; }
       if (e.state === 'charge') rx = 0.35;
+      if (e.flinch) { rx -= e.flinch * 0.8; e.flinch = Math.max(0, e.flinch - (g.frameDt ?? 0.016) * 4); }
       e.pool.push(e.x, y, e.z, e.yaw, s, sy, s, r, gg, b, rx, rz);
+      // wounded enemies drip a blood trail (faster the closer they are to death)
+      if (!e.def.metal && e.hp < e.maxHp * 0.6 && e.spawnT > 0.3) { e.drip = (e.drip ?? 0) - (g.frameDt ?? 0.016); if (e.drip <= 0) { e.drip = 0.15 + 0.6 * (e.hp / e.maxHp); g.fx.particle(e.x + R.float(-0.2, 0.2) * e.scale, y + 0.7 * e.scale, e.z + R.float(-0.2, 0.2) * e.scale, 0, -0.5, 0, 0.6, 0.05 * e.scale, e.blood, { ground: e.y, stain: true }); } }
       e.pool.setAnim(e.phase, e.animAmt, e.atkAnim);
       g.fx.shadow(e.x, e.y, e.z, e.r * (e.def.flying ? 0.7 : 1));
     }
@@ -347,11 +381,13 @@ export class Enemies {
     for (let i = this.corpses.length - 1; i >= 0; i--) {
       const c = this.corpses[i];
       c.t += dtC;
-      if (c.t > 3.2) { this.corpses.splice(i, 1); continue; }
+      if (c.t > 5) { this.corpses.splice(i, 1); continue; }
       const k = Math.min(1, c.t / 0.32), fall = k * k;
       let y = c.y + c.fly * (1 - fall);
-      if (c.t > 2.4) y -= (c.t - 2.4) * 1.1 * c.s;
-      if (!c.pooled && c.t > 0.3) { c.pooled = true; if (!c.metal) g.fx.decal(c.x + Math.sin(c.yaw) * 0.5 * c.s, c.y, c.z + Math.cos(c.yaw) * 0.5 * c.s, 1.0 + c.r * 1.6, c.blood, 28, { grow: 1.4 }); g.fx.burst(c.x, c.y + 0.1, c.z, 4, 0x8a7a60, { speed: 2, up: 1, life: 0.5, size: 0.18, smoke: true }); }
+      if (c.t > 4.2) y -= (c.t - 4.2) * 1.4 * c.s;
+      // arterial spurts while the body falls and settles
+      if (c.spurt > 0 && c.t < c.spurt) { c.st -= dtC; if (c.st <= 0) { c.st = 0.06; const a = c.yaw + R.float(-0.8, 0.8); g.fx.particle(c.x + Math.sin(c.yaw) * 0.4 * c.s, c.y + 0.35 * c.s, c.z + Math.cos(c.yaw) * 0.4 * c.s, Math.sin(a) * R.float(0.5, 2), R.float(1.5, 3.5) * (1 - c.t / c.spurt), Math.cos(a) * R.float(0.5, 2), 0.7, 0.07 * c.s, c.blood, { ground: c.y, stain: true }); } }
+      if (!c.pooled && c.t > 0.3) { c.pooled = true; if (!c.metal) { g.fx.decal(c.x + Math.sin(c.yaw) * 0.5 * c.s, c.y, c.z + Math.cos(c.yaw) * 0.5 * c.s, 1.3 + c.r * 2, c.blood, 60, { grow: 3 }); g.fx.decal(c.x, c.y, c.z, 0.8 + c.r, shade(c.blood, 0.7), 60, { grow: 1.5 }); } g.fx.burst(c.x, c.y + 0.1, c.z, 4, 0x8a7a60, { speed: 2, up: 1, life: 0.5, size: 0.18, smoke: true }); }
       const tint = c.metal ? 0.55 : 0.75;
       c.pool.push(c.x, y + 0.05, c.z, c.yaw, c.s, c.s, c.s, tint, tint, tint, fall * 1.45, fall * 0.25 * c.side);
       c.pool.setAnim(0, 0, 0.15);
