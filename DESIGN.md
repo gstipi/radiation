@@ -63,7 +63,7 @@ src/
   render/            renderer/camera, mesh builders, instancing, particles
   world/             biomes, world gen, chunk streaming, props, POIs
   game/              player, enemies, weapons, projectiles, loot, perks, spawner, bosses
-  ui/                HUD, joystick, screens, floating text, minimap
+  ui/                HUD, joystick, screens, floating text, minimap, theme (UI textures, font)
   audio/             sfx synth, ambience, music
 ```
 - Enemies, projectiles, pickups and particles are drawn with `InstancedMesh`

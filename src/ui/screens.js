@@ -98,6 +98,7 @@ export class Screens {
         <label>Graphics <select data-s="quality">${['auto', 'low', 'medium', 'high'].map((q) => `<option ${s.quality === q ? 'selected' : ''}>${q}</option>`).join('')}</select></label>
         <label class="chk"><input type="checkbox" data-s="dmgNumbers" ${s.dmgNumbers ? 'checked' : ''}> Damage numbers</label>
         <label class="chk"><input type="checkbox" data-s="shake" ${s.shake ? 'checked' : ''}> Screen shake</label>
+        <label class="chk"><input type="checkbox" data-s="reduceFx" ${s.reduceFx || g.theme.systemReduce ? 'checked' : ''} ${g.theme.systemReduce ? 'disabled' : ''}> Reduce screen effects${g.theme.systemReduce ? ' (system setting)' : ''}</label>
         <label class="chk"><input type="checkbox" data-s="fps" ${s.fps ? 'checked' : ''}> Show FPS</label>
       </div>
       <div class="menu"><button class="btn big" data-a="back">Back</button></div>`, 'center dim');

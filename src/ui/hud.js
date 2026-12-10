@@ -4,39 +4,48 @@ import { AMMO } from '../game/weapons.js';
 import { RARITY } from '../game/loot.js';
 import { xpForLevel } from '../game/player.js';
 import { fmtDist, fmtTime } from '../core/math.js';
+import { DOSE } from './theme.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
 export class HUD {
   constructor(game, root) {
     this.g = game;
+    const ICON = {
+      med: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2.5"/><rect x="8.5" y="3" width="7" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.4 9.5h3.2v2.7h2.7v3.2h-2.7v2.7h-3.2v-2.7H7.7v-3.2h2.7z" fill="#1a1612"/></svg>',
+      nade: '<svg viewBox="0 0 24 24"><ellipse cx="11" cy="15" rx="6.5" ry="7.2"/><rect x="8.6" y="5.2" width="5" height="3.4" rx="0.8"/><path d="M13.4 6.2l5.4-2.4 0.8 1.7-5.2 2.6z"/><circle cx="17.6" cy="8.6" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 13.2h11M5.5 16.8h11M9 8.8v13M13 8.8v13" stroke="#1a1612" stroke-width="1.2" opacity="0.6"/></svg>',
+      dash: '<svg viewBox="0 0 24 24"><path d="M3 5h4.5l6 7-6 7H3l6-7z"/><path d="M11 5h4.5l6 7-6 7H11l6-7z" opacity="0.65"/></svg>',
+      pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4.2" height="14" rx="0.6"/><rect x="13.8" y="5" width="4.2" height="14" rx="0.6"/></svg>',
+    };
     root.insertAdjacentHTML('beforeend', `
 <div id="hud" class="hidden">
+  <div class="cracks"></div>
   <div class="xpbar"><div class="xpfill"></div></div>
   <div class="topleft">
-    <div class="lvl hud-interactive" id="btnInv"><span id="lvlNum">1</span></div>
+    <div class="lvl hud-interactive" id="btnInv"><small>LV</small><span id="lvlNum">1</span></div>
     <div class="bars">
-      <div class="hpbar"><div class="hpfill"></div><div class="radfill"></div><div class="hptext"></div></div>
+      <div class="hpbar"><div class="hpghost"></div><div class="hpfill"></div><div class="radfill"></div><div class="hpseg"></div><div class="hptext"></div></div>
       <div class="subline"><span id="radTxt" class="rad"></span><span id="statusTxt"></span></div>
     </div>
   </div>
+  <div class="dosimeter" aria-hidden="true"><div class="needle"></div><div class="dosecap"></div></div>
   <div class="topright">
-    <canvas id="minimap" width="200" height="200"></canvas>
+    <div class="radar"><canvas id="minimap" width="200" height="200"></canvas><div class="sweep"></div></div>
     <div class="maplabel"><div id="biomeName"></div><div id="epiDist"></div></div>
   </div>
-  <button class="btn pause hud-interactive" id="btnPause" aria-label="Pause">❚❚</button>
+  <button class="btn pause hud-interactive" id="btnPause" aria-label="Pause">${ICON.pause}</button>
   <div class="bossbar hidden"><div class="bossname"></div><div class="bosstrack"><div class="bossfill"></div></div></div>
   <div class="toasts"></div>
   <div class="weaponpanel hud-interactive" id="btnSwap">
     <div class="wmode"></div>
-    <div class="whand" id="wh0"><div class="wname"></div><div class="wammo"></div><div class="wreload"><div></div></div></div>
-    <div class="whand" id="wh1"><div class="wname"></div><div class="wammo"></div><div class="wreload"><div></div></div></div>
+    <div class="whand" id="wh0"><div class="wname"></div><div class="wammo"></div><div class="wpips"><i></i></div><div class="wreload"><div></div></div></div>
+    <div class="whand" id="wh1"><div class="wname"></div><div class="wammo"></div><div class="wpips"><i></i></div><div class="wreload"><div></div></div></div>
     <div class="wnext"></div>
   </div>
   <div class="actions">
-    <button class="btn act med hud-interactive" id="btnMed"><span class="ico">✚</span><span class="cnt"></span></button>
-    <button class="btn act nade hud-interactive" id="btnNade"><span class="ico">✹</span><span class="cnt"></span><div class="cd"></div></button>
-    <button class="btn act dash hud-interactive" id="btnDash"><span class="ico">»</span><span class="cnt"></span><div class="cd"></div></button>
+    <button class="btn act med hud-interactive" id="btnMed" aria-label="Medkit"><span class="ico">${ICON.med}</span><span class="cnt"></span></button>
+    <button class="btn act nade hud-interactive" id="btnNade" aria-label="Grenade"><span class="ico">${ICON.nade}</span><span class="cnt"></span><div class="cd"></div></button>
+    <button class="btn act dash hud-interactive" id="btnDash" aria-label="Dash"><span class="ico">${ICON.dash}</span><span class="cnt"></span><div class="cd"></div></button>
   </div>
   <div class="vignette"></div><div class="hurt"></div><div class="radfx"></div>
   <div class="interact hidden hud-interactive" id="btnInteract"></div>
@@ -54,72 +63,112 @@ export class HUD {
     this.mapCache = document.createElement('canvas'); this.mapCache.width = this.mapCache.height = 48;
     this.mapT = 0; this.mapCx = 1e9; this.mapCz = 1e9;
     this.cache = {};
+    // element refs (update() runs every frame)
+    const el = this.el, q = (s) => $(s, el);
+    this.q = {
+      hpfill: q('.hpfill'), hpghost: q('.hpghost'), radfill: q('.radfill'), hptext: q('.hptext'), hpbar: q('.hpbar'), rad: q('#radTxt'), st: q('#statusTxt'),
+      xp: q('.xpfill'), lvl: q('#lvlNum'), wmode: q('.wmode'), wnext: q('.wnext'), needle: q('.needle'), cracks: q('.cracks'),
+      rows: [0, 1].map((k) => { const r = q('#wh' + k); return { row: r, name: $('.wname', r), ammo: $('.wammo', r), pips: $('.wpips', r), pipf: $('.wpips i', r), rl: $('.wreload div', r) }; }),
+      medc: q('#btnMed .cnt'), nadec: q('#btnNade .cnt'), nadecd: q('#btnNade .cd'), dashc: q('#btnDash .cnt'), dashcd: q('#btnDash .cd'), dash: q('#btnDash'),
+      hurt: q('.hurt'), radfx: q('.radfx'), bn: q('#biomeName'), ed: q('#epiDist'), boss: q('.bossbar'), bossn: q('.bossname'), bossf: q('.bossfill'), ia: q('#btnInteract'), toasts: q('.toasts'),
+    };
+    this.ghost = 1; this.ghostHold = 0; this.lastHpF = 1;
+    this.dose = 0; this.doseV = 0; this.toastN = 0;
   }
+  // a Geiger click kicks the dosimeter needle
+  geigerTick() { if (!this.g.theme.reduceFx) this.doseV += 0.6 + Math.random() * 1.4; }
   show(v) { this.el.classList.toggle('hidden', !v); }
 
-  set(key, el, val, prop = 'textContent') { if (this.cache[key] !== val) { this.cache[key] = val; el[prop] = val; } }
+  set(key, el, val, prop = 'textContent') {
+    if (this.cache[key] === val) return;
+    this.cache[key] = val;
+    if (prop.startsWith('--')) el.setProperty(prop, val); else el[prop] = val;
+  }
 
   toast(text, color = '#e8e0d0', dur = 3) {
     const t = document.createElement('div'); t.className = 'toast'; t.style.color = color; t.textContent = text;
-    $('.toasts', this.el).appendChild(t);
+    t.style.rotate = ((this.toastN++ % 3) - 1) * 0.7 + 'deg';
+    this.q.toasts.appendChild(t);
     setTimeout(() => t.classList.add('out'), dur * 1000); setTimeout(() => t.remove(), dur * 1000 + 600);
-    const all = $('.toasts', this.el).children; if (all.length > 4) all[0].remove();
+    const all = this.q.toasts.children; if (all.length > 4) all[0].remove();
     return t;
   }
 
   update(dt) {
-    const g = this.g, P = g.player, el = this.el;
-    // HP / rad
-    const max = P.maxHp, base = P.baseMaxHp;
-    $('.hpfill', el).style.width = (P.hp / base * 100).toFixed(1) + '%';
-    $('.radfill', el).style.width = ((base - max) / base * 100).toFixed(1) + '%';
-    this.set('hpt', $('.hptext', el), `${Math.ceil(P.hp)} / ${max}`);
+    const g = this.g, P = g.player, Q = this.q, calm = g.theme.reduceFx;
+    // HP (segmented, with a trailing damage ghost) / rad
+    const max = P.maxHp, base = P.baseMaxHp, f = Math.max(0, Math.min(1, P.hp / base));
+    if (f < this.ghost) {
+      if (f < this.lastHpF - 1e-4) this.ghostHold = 0.5;
+      this.ghostHold -= dt; if (this.ghostHold <= 0) this.ghost = Math.max(f, this.ghost - dt * 0.45);
+    } else this.ghost = f;
+    this.lastHpF = f;
+    this.set('hpf', Q.hpfill.style, `scaleX(${f.toFixed(3)})`, 'transform');
+    this.set('hpg', Q.hpghost.style, `scaleX(${this.ghost.toFixed(3)})`, 'transform');
+    this.set('radf', Q.radfill.style, `scaleX(${((base - max) / base).toFixed(3)})`, 'transform');
+    this.set('hpt', Q.hptext, `${Math.ceil(P.hp)} / ${max}`);
+    const low = P.hp / P.maxHp < 0.25;
+    this.set('low', Q.hpbar, low ? 'hpbar low' : 'hpbar', 'className');
     const rr = Math.max(0, P.radRate - 0.35);
-    this.set('rad', $('#radTxt', el), P.rad > 1 || rr > 0.05 ? `☢ ${Math.round(P.rad)}${rr > 0.05 ? ' ▲' + rr.toFixed(1) + '/s' : ''}` : '');
+    this.set('rad', Q.rad, P.rad > 1 || rr > 0.05 ? `☢ ${Math.round(P.rad)}${rr > 0.05 ? ' ▲' + rr.toFixed(1) + '/s' : ''}` : '');
     const st = []; if (g.vehicle) st.push(`⛟ ${Math.round(g.vehicle.hp / g.vehicle.def.hp * 100)}% · ⛽ ${Math.round(g.vehicle.fuel)}`); if (P.frenzyStacks) st.push(`FRENZY x${P.frenzyStacks}`); if (P.healHot > 0) st.push('HEALING');
-    this.set('st', $('#statusTxt', el), st.join(' · '));
+    this.set('st', Q.st, st.join(' · '));
+    // dosimeter: log-scale exposure rate, a spring needle kicked by the Geiger clicks
+    const target = Math.min(1, Math.log10(1 + Math.max(0, P.radRate) * 2) / Math.log10(61));
+    this.doseV += ((target - this.dose) * 40 - this.doseV * 7) * Math.min(dt, 0.05);
+    if (calm) { this.doseV = 0; this.dose += (target - this.dose) * Math.min(1, dt * 4); } else this.dose += this.doseV * Math.min(dt, 0.05);
+    this.dose = Math.max(-0.02, Math.min(1.04, this.dose));
+    this.set('dose', Q.needle.style, `rotate(${(DOSE.a0 + (DOSE.a1 - DOSE.a0) * this.dose).toFixed(3)}rad)`, 'transform');
     // XP
-    $('.xpfill', el).style.width = (P.xp / xpForLevel(P.level) * 100).toFixed(1) + '%';
-    this.set('lvl', $('#lvlNum', el), String(P.level));
+    this.set('xp', Q.xp.style, `scaleX(${Math.min(1, P.xp / xpForLevel(P.level)).toFixed(3)})`, 'transform');
+    this.set('lvl', Q.lvl, String(P.level));
     // weapon panel: active set (one row per hand) + the standby set
     const melee = P.mode === 'melee', act = melee ? [2, 3] : [0, 1], other = melee ? [0, 1] : [2, 3];
     const hands = act.filter((i) => P.weapons[i]);
-    this.set('wm', $('.wmode', el), melee ? '⚔ MELEE' : (P.dualR ? '⌐⌐ DUAL' : '⌐ RANGED'));
+    this.set('wm', Q.wmode, melee ? 'Melee' : (P.dualR ? 'Dual wield' : 'Ranged'));
     for (let k = 0; k < 2; k++) {
-      const row = $('#wh' + k, el), i = hands[k];
-      row.style.display = k === 0 || i !== undefined ? '' : 'none';
-      const it = i !== undefined ? P.weapons[i] : null, w = it ? P.wr[i] : P.fistsR;
-      this.set('wn' + k, $('.wname', row), w.name);
-      $('.wname', row).style.color = it ? RARITY[it.rarity].color : '#b8b4a8';
-      this.set('wa' + k, $('.wammo', row), it && !w.melee ? `${it.magAmmo} / ${P.ammo[w.ammo]} ${AMMO[w.ammo].icon}` : '');
-      $('.wreload div', row).style.width = (it && it.reloadT > 0 ? (1 - it.reloadT / w.reload) * 100 : 0) + '%';
+      const R = Q.rows[k], i = hands[k];
+      this.set('wd' + k, R.row.style, k === 0 || i !== undefined ? '' : 'none', 'display');
+      const it = i !== undefined ? P.weapons[i] : null, w = it ? P.wr[i] : P.fistsR, gun = !!it && !w.melee;
+      this.set('wn' + k, R.name, w.name);
+      this.set('wc' + k, R.name.style, it ? RARITY[it.rarity].color : '#b8b4a8', 'color');
+      this.set('wa' + k, R.ammo, gun ? `${it.magAmmo}/${P.ammo[w.ammo]} ${AMMO[w.ammo].icon}` : '');
+      this.set('wpd' + k, R.pips.style, gun ? '' : 'none', 'display');
+      if (gun) {
+        const n = w.mag <= 40 ? w.mag : 20;
+        this.set('wpn' + k, R.pips.style, String(n), '--n');
+        this.set('wpf' + k, R.pipf.style, `inset(0 ${(100 - Math.min(1, it.magAmmo / w.mag) * 100).toFixed(1)}% 0 0)`, 'clipPath');
+      }
+      this.set('wr' + k, R.rl.style, `scaleX(${it && it.reloadT > 0 ? (1 - it.reloadT / w.reload).toFixed(3) : 0})`, 'transform');
     }
     const stand = other.filter((i) => P.weapons[i]).map((i) => P.weapons[i].name);
-    this.set('wx', $('.wnext', el), stand.length ? (melee ? '⌐ ' : '⚔ ') + stand.join(' + ') : '');
+    this.set('wx', Q.wnext, stand.length ? (melee ? '⌐ ' : '⚔ ') + stand.join(' + ') : '');
     // buttons
-    this.set('med', $('#btnMed .cnt', el), String(P.meds));
-    this.set('nade', $('#btnNade .cnt', el), String(P.grenades));
-    $('#btnNade .cd', el).style.height = P.grenades < P.grenadeMax ? (Math.max(0, P.grenadeT) / 9 * 100) + '%' : '0%';
-    this.set('dash', $('#btnDash .cnt', el), P.dashMax > 1 ? String(P.dashCharges) : '');
-    $('#btnDash .cd', el).style.height = P.dashCharges < P.dashMax ? (Math.max(0, P.dashCd) / 2.4 * 100) + '%' : '0%';
-    $('#btnDash', el).classList.toggle('empty', P.dashCharges <= 0);
+    this.set('med', Q.medc, String(P.meds));
+    this.set('nade', Q.nadec, String(P.grenades));
+    this.set('nadecd', Q.nadecd.style, `scaleY(${P.grenades < P.grenadeMax ? Math.min(1, Math.max(0, P.grenadeT) / 9).toFixed(3) : 0})`, 'transform');
+    this.set('dash', Q.dashc, P.dashMax > 1 ? String(P.dashCharges) : '');
+    this.set('dashcd', Q.dashcd.style, `scaleY(${P.dashCharges < P.dashMax ? Math.min(1, Math.max(0, P.dashCd) / 2.4).toFixed(3) : 0})`, 'transform');
+    this.set('dashe', Q.dash, P.dashCharges <= 0 ? 'btn act dash hud-interactive empty' : 'btn act dash hud-interactive', 'className');
     // effects
-    $('.hurt', el).style.opacity = (P.hurtFlash * 0.8 + (P.hp / P.maxHp < 0.25 ? 0.25 + 0.15 * Math.sin(performance.now() / 200) : 0)).toFixed(2);
-    $('.radfx', el).style.opacity = Math.min(0.6, P.radRate / 8 + P.rad / 2500).toFixed(2);
+    const pulse = low ? (calm ? 0.3 : 0.25 + 0.15 * Math.sin(performance.now() / 200)) : 0;
+    this.set('hurt', Q.hurt.style, (P.hurtFlash * 0.8 + pulse).toFixed(2), 'opacity');
+    this.set('radfx', Q.radfx.style, Math.min(0.6, P.radRate / 8 + P.rad / 2500).toFixed(2), 'opacity');
+    this.set('cracks', Q.cracks.style, Math.max(0, Math.min(1, (0.4 - P.hp / P.maxHp) / 0.25)).toFixed(2), 'opacity');
     // location
     const gen = g.world.gen, b = gen.biome(P.x, P.z);
-    this.set('bn', $('#biomeName', el), `${g.inDungeon ? g.dungeon.name : BIOMES[b].name} · Lv ${gen.areaLevel(P.x, P.z)} · ${g.env.clockStr()}`);
+    this.set('bn', Q.bn, `${g.inDungeon ? g.dungeon.name : BIOMES[b].name} · Lv ${gen.areaLevel(P.x, P.z)}`);
     const de = gen.distToEpicenter(P.x, P.z);
-    this.set('ed', $('#epiDist', el), g.won ? `☢ ${fmtDist(Math.hypot(P.x, P.z))} from home` : `☢ Epicenter ${fmtDist(de)}`);
+    this.set('ed', Q.ed, `<span>${g.env.clockStr()}</span> · ` + (g.won ? `☢ ${fmtDist(Math.hypot(P.x, P.z))} from home` : `☢ ${fmtDist(de)}`), 'innerHTML');
     // boss bar
     const boss = g.activeBoss;
-    const bb = $('.bossbar', el);
-    bb.classList.toggle('hidden', !boss);
-    if (boss) { this.set('bossn', $('.bossname', el), boss.name + (boss.phaseName ? ' — ' + boss.phaseName : '')); $('.bossfill', el).style.width = Math.max(0, boss.hp / boss.maxHp * 100) + '%'; }
+    this.set('bossv', Q.boss, boss ? 'bossbar' : 'bossbar hidden', 'className');
+    if (this.cache.bossh !== !!boss) { this.cache.bossh = !!boss; this.el.classList.toggle('boss', !!boss); }
+    if (boss) { this.set('bossn', Q.bossn, boss.name + (boss.phaseName ? ' — ' + boss.phaseName : '')); this.set('bossf', Q.bossf.style, `scaleX(${Math.max(0, boss.hp / boss.maxHp).toFixed(3)})`, 'transform'); }
     // interact prompt
     const ia = g.interactable;
-    const ib = $('#btnInteract', el);
-    ib.classList.toggle('hidden', !ia);
+    const ib = Q.ia;
+    this.set('iav', ib, ia ? 'interact hud-interactive' : 'interact hidden hud-interactive', 'className');
     if (ia) this.set('ia', ib, ia.label);
     this.mapT -= dt;
     if (this.mapT <= 0) { this.mapT = 0.1; this.drawMinimap(); }
@@ -156,6 +205,10 @@ export class HUD {
     // fog-of-war vignette
     const grd = ctx.createRadialGradient(S / 2, S / 2, S * 0.3, S / 2, S / 2, S / 2);
     grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,0.55)'); ctx.fillStyle = grd; ctx.fillRect(0, 0, S, S);
+    // radar range rings + crosshair
+    ctx.strokeStyle = 'rgba(154,255,64,0.17)'; ctx.lineWidth = 1.5; ctx.beginPath();
+    ctx.arc(S / 2, S / 2, S / 6, 0, Math.PI * 2); ctx.moveTo(S / 2 + S / 3, S / 2); ctx.arc(S / 2, S / 2, S / 3, 0, Math.PI * 2);
+    ctx.moveTo(S / 2, 0); ctx.lineTo(S / 2, S); ctx.moveTo(0, S / 2); ctx.lineTo(S, S / 2); ctx.stroke();
     // POIs
     for (const m of g.mapMarkers()) {
       const [mx, my] = toMap(m.x, m.z);
@@ -180,6 +233,6 @@ export class HUD {
     }
     // player
     ctx.fillStyle = '#ffe080'; ctx.beginPath(); ctx.arc(S / 2, S / 2, 5, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,224,128,0.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); ctx.stroke();
   }
 }

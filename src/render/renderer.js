@@ -121,8 +121,8 @@ export class Renderer {
     if (this.q.shadows && (this.frameN++ & 1) === 0) this.r.shadowMap.needsUpdate = true;
   }
   snap(x, y, z) { this.target.set(x, y, z); this.follow(x, y, z, 1); }
-  kick(dx, dz, amt) { if (this.settings.shake === false) return; this.kickX = Math.max(-0.4, Math.min(0.4, this.kickX - dx * amt)); this.kickZ = Math.max(-0.4, Math.min(0.4, this.kickZ - dz * amt)); }
-  addShake(v) { if (this.settings.shake !== false) this.shake = Math.min(1.2, this.shake + v); }
+  kick(dx, dz, amt) { if (this.settings.shake === false || this.theme?.reduceFx) return; this.kickX = Math.max(-0.4, Math.min(0.4, this.kickX - dx * amt)); this.kickZ = Math.max(-0.4, Math.min(0.4, this.kickZ - dz * amt)); }
+  addShake(v) { if (this.settings.shake !== false && !this.theme?.reduceFx) this.shake = Math.min(1.2, this.shake + v); }
 
   // world → screen pixels
   project(x, y, z, out) {

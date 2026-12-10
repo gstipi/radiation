@@ -3,7 +3,7 @@ const K = { settings: 'rad.settings', run: 'rad.run', hall: 'rad.hall', life: 'r
 const get = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
 const set = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } };
 
-export const DEFAULT_SETTINGS = { autoScrap: 'off', sfxVol: 0.8, musicVol: 0.6, zoom: 1, quality: 'auto', dmgNumbers: true, shake: true, fps: false, lastDiff: 'wastelander', lastKit: 'scav', seenIntro: false };
+export const DEFAULT_SETTINGS = { autoScrap: 'off', sfxVol: 0.8, musicVol: 0.6, zoom: 1, quality: 'auto', dmgNumbers: true, shake: true, reduceFx: false, fps: false, lastDiff: 'wastelander', lastKit: 'scav', seenIntro: false };
 
 export const Save = {
   settings() { return { ...DEFAULT_SETTINGS, ...get(K.settings, {}) }; },

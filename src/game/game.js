@@ -21,6 +21,7 @@ import { rollPerks, PERK_BY_ID } from './perks.js';
 import { makeWeapon, setUid, nextUid, randomItem, itemPower } from './loot.js';
 import { WEAPONS, AMMO } from './weapons.js';
 import { HUD } from '../ui/hud.js';
+import { Theme } from '../ui/theme.js';
 import { Bosses } from './bosses.js';
 import { POIs } from '../world/pois.js';
 import { Environment } from './environment.js';
@@ -42,7 +43,9 @@ export class Game {
     this.root = root;
     this.settings = Save.settings();
     this.save = Save;
+    this.theme = new Theme(this.settings);
     this.renderer = new Renderer(root, this.settings);
+    this.renderer.theme = this.theme;
     this.audio = new Audio(this.settings);
     this.input = new Input(root);
     this.fx = new FX(this.renderer.scene, this.renderer.q);
@@ -249,6 +252,7 @@ export class Game {
   applySettings(k) {
     if (k === 'sfxVol' || k === 'musicVol') this.audio.applyVolumes();
     if (k === 'zoom') this.renderer.setZoom(this.settings.zoom);
+    if (k === 'reduceFx') this.theme.apply();
     if (k === 'quality') { const q = this.settings.quality === 'auto' ? 'medium' : this.settings.quality; this.renderer.setQuality(q); }
   }
 
@@ -337,7 +341,7 @@ export class Game {
     this.updateMusic();
     // geiger counter
     const rr = P.radRate;
-    if (rr > 0.05 && R.next() < Math.min(0.9, rr * dt * 4)) this.audio.play('geiger', { vol: Math.min(0.4, 0.1 + rr * 0.04) });
+    if (rr > 0.05 && R.next() < Math.min(0.9, rr * dt * 4)) { this.audio.play('geiger', { vol: Math.min(0.4, 0.1 + rr * 0.04) }); this.hud.geigerTick(); }
     this.hud.update(dt);
     this.saveT = (this.saveT || 0) + dt;
     if (this.saveT > 20) { this.saveT = 0; this.persist(); }

@@ -4,7 +4,7 @@
 
 A mobile-first, single-page, isometric post-apocalyptic action RPG. Auto-shooter combat, procedural open world, sandbox survival, permadeath. A full run, from your shelter to the Epicenter, takes about 1–2 hours.
 
-Everything is procedural: low-poly meshes, terrain, biomes, enemies, loot, sound effects and music. There are no asset files. The build outputs one self-contained `index.html`.
+Everything is procedural: low-poly meshes, terrain, biomes, enemies, loot, sound effects, music and the UI's metal, rust and hazard-tape textures. The only asset is one embedded font. The build outputs one self-contained `index.html`.
 
 ## Play
 - **Move:** drag anywhere on the left side of the screen (floating joystick), or use WASD / arrow keys.
@@ -27,6 +27,10 @@ Everything is procedural: low-poly meshes, terrain, biomes, enemies, loot, sound
 - Generative music that intensifies in combat and boss fights, plus biome ambience.
 - Permadeath with suspend-save, the Hall of the Dead, and unlockable starting kits.
 - Difficulties: Survivor, Wastelander and Hardcore.
+- Scrap-metal HUD: segmented health bar with a damage trail, an analog Geiger dosimeter, magazine pips, a radar minimap and duct-tape notices. **Settings → Reduce screen effects** (also on when the system asks for reduced motion) stops HUD motion and camera shake.
+
+## Credits
+Display font: [Black Ops One](https://github.com/SorkinType/Black-Ops) by James Grieshaber and Eben Sorkin (Sorkin Type), SIL Open Font License 1.1 (`src/ui/fonts/OFL.txt`).
 
 ## Develop
 ```bash
