@@ -27,7 +27,7 @@ Everything is procedural: low-poly meshes, terrain, biomes, enemies, loot, sound
 - Generative music that intensifies in combat and boss fights, plus biome ambience.
 - Permadeath with suspend-save, the Hall of the Dead, and unlockable starting kits.
 - Difficulties: Survivor, Wastelander and Hardcore.
-- Scrap-metal HUD: segmented health bar with a damage trail, an analog Geiger dosimeter, magazine pips, a radar minimap and duct-tape notices. **Settings → Reduce screen effects** (also on when the system asks for reduced motion) stops HUD motion and camera shake. The inventory and traders run on an amber terminal, with item icons rendered from the actual 3D models.
+- Scrap-metal HUD: segmented health bar with a damage trail, an analog Geiger dosimeter, magazine pips, a radar minimap and duct-tape notices. **Settings → Reduce screen effects** (also on when the system asks for reduced motion) stops HUD motion and camera shake. The inventory and traders run on an amber terminal, with item icons rendered from the actual 3D models. Every death leaves a Polaroid of its last moment, stamped DECEASED and pinned in the Hall of the Dead.
 
 ## Credits
 Display font: [Black Ops One](https://github.com/SorkinType/Black-Ops) by James Grieshaber and Eben Sorkin (Sorkin Type), SIL Open Font License 1.1 (`src/ui/fonts/OFL.txt`).

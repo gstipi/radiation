@@ -13,7 +13,9 @@ export const Save = {
   saveRun(data) { set(K.run, data); },
   clearRun() { try { localStorage.removeItem(K.run); } catch { /* ignore */ } },
   hall() { return get(K.hall, []); },
-  addHall(rec) { const h = get(K.hall, []); h.unshift(rec); set(K.hall, h.slice(0, 30)); },
+  addHall(rec) { const { photo, ...r } = rec; const h = get(K.hall, []); h.unshift(r); set(K.hall, h.slice(0, 30)); },
+  // attach a Polaroid thumbnail to a hall record; only the 20 newest keep theirs (localStorage space)
+  setHallPhoto(date, thumb) { const h = get(K.hall, []), r = h.find((x) => x.date === date); if (!r) return; r.thumb = thumb; h.forEach((x, i) => { if (i >= 20) delete x.thumb; }); set(K.hall, h); },
   life() { return { totalKills: 0, bestDist: 0, bestLevel: 0, bosses: 0, wins: 0, runs: 0, ...get(K.life, {}) }; },
   saveLife(l) { set(K.life, l); },
 };

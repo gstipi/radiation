@@ -154,8 +154,6 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .screen h1 { font-size: clamp(36px, 11vw, 72px); letter-spacing: 0.3em; margin: 0 0 0 0.3em; font-weight: 900; }
 .screen h2 { letter-spacing: 0.2em; font-size: 20px; margin: 4px 0 14px; color: var(--amber); }
 .screen h3 { letter-spacing: 0.15em; font-size: 13px; margin: 18px 0 8px; color: var(--dim); }
-.title h1 { color: #f0d890; text-shadow: 0 0 30px rgba(154, 255, 64, 0.35), 0 4px 0 #3a2a10; }
-.title .tag { color: var(--rad); letter-spacing: 0.4em; font-size: 12px; margin-top: 8px; opacity: 0.85; }
 #scr-title { background: linear-gradient(180deg, rgba(10,8,6,0.75), rgba(10,8,6,0.2) 40%, rgba(10,8,6,0.8)); }
 .menu { display: flex; flex-direction: column; gap: 10px; margin-top: 28px; min-width: 240px; }
 .menu.row { flex-direction: row; justify-content: center; }
@@ -181,8 +179,6 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .t-gun { background: #6a5020 !important; } .t-sniper { background: #204a6a !important; } .t-melee { background: #6a2420 !important; } .t-demo, .t-engineer { background: #6a4010 !important; }
 .runinfo { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; font-size: 13px; margin: 10px 0; text-align: left; }
 .runinfo b { color: var(--dim); font-weight: 400; margin-right: 6px; }
-.dead { color: #ff4030 !important; text-shadow: 0 0 30px rgba(255, 40, 0, 0.5); letter-spacing: 0.25em !important; }
-.win { color: var(--rad) !important; font-size: clamp(26px, 8vw, 54px) !important; letter-spacing: 0.12em !important; text-shadow: 0 0 30px rgba(154, 255, 64, 0.5); }
 .cause { color: var(--ink); margin: 10px 0; font-size: 14px; max-width: 480px; }
 .epitaph { color: var(--dim); font-style: italic; font-size: 12px; margin-top: 12px; }
 .unlock { color: var(--amber); font-weight: 700; margin-top: 10px; }
@@ -191,13 +187,96 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .settings input[type=range] { width: 52%; accent-color: var(--amber); }
 .settings select { font: inherit; background: #2a241a; color: var(--ink); border: 1px solid var(--line); padding: 5px; }
 .settings .chk { justify-content: flex-start; } .settings input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--amber); }
-.hall { width: min(92vw, 480px); display: flex; flex-direction: column; gap: 8px; text-align: left; max-height: 62vh; overflow-y: auto; }
-.rec { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--red); padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
-.rec.won { border-left-color: var(--rad); } .rec span { color: var(--dim); } .rec em { color: #6a6458; font-size: 10px; }
-.hall .empty { color: var(--dim); text-align: center; padding: 30px; }
 .intro { max-width: 520px; text-align: left; }
 .intro p { opacity: 0; animation: fade 1.4s forwards; line-height: 1.7; font-size: 14px; color: #d8d0c0; }
 #scr-intro .menu .btn { opacity: 0; animation: fade 1s forwards; }
+
+/* phase 3 screens: title, run setup, death / victory, Hall of the Dead */
+#scr-title .btn, #scr-diff .btn, #scr-death .btn, #scr-victory .btn, #scr-hall .btn {
+  font-family: var(--stencil); text-transform: uppercase; letter-spacing: 0.08em; color: #e8d8b4; border: 0; border-radius: 3px; text-shadow: 0 1px 0 #000;
+  background: var(--rivet) left 5px top 5px / 7px no-repeat, var(--rivet) right 5px top 5px / 7px no-repeat, var(--rivet) left 5px bottom 5px / 7px no-repeat, var(--rivet) right 5px bottom 5px / 7px no-repeat, var(--grain), linear-gradient(180deg, #4a453b, #2a2620);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.18), inset 0 -2px 0 rgba(0, 0, 0, 0.5), 0 3px 8px rgba(0, 0, 0, 0.6); padding: 12px 24px; }
+#scr-title .btn.big, #scr-diff .btn.big, #scr-death .btn.big, #scr-victory .btn.big, #scr-hall .btn.big { color: #ffc860; font-size: 17px; }
+#scr-title .btn:active, #scr-diff .btn:active, #scr-death .btn:active, #scr-victory .btn:active, #scr-hall .btn:active { transform: translateY(1px) scale(0.98); filter: brightness(1.25); }
+#scr-diff h2, #scr-hall h2 { font-family: var(--stencil); font-size: 24px; letter-spacing: 0.12em; text-transform: uppercase; color: #ffc860; text-shadow: 0 2px 0 #000; }
+#scr-diff h3 { font-family: var(--stencil); font-weight: 400; color: #b8a888; }
+#scr-diff, #scr-hall { background: radial-gradient(ellipse at 50% 40%, rgba(12, 10, 7, 0.72), rgba(8, 6, 4, 0.92)); }
+/* tall content must stay scrollable to its top: centre with auto margins instead of justify-content */
+#scr-diff, #scr-hall, #scr-death, #scr-victory { justify-content: flex-start; }
+#scr-diff > :first-child, #scr-hall > :first-child, #scr-death > :first-child, #scr-victory > :first-child { margin-top: auto; }
+#scr-diff > :last-child, #scr-hall > :last-child, #scr-death > :last-child, #scr-victory > :last-child { margin-bottom: auto; }
+/* title */
+#scr-title { background: radial-gradient(ellipse at 50% 38%, rgba(10, 8, 6, 0.15), rgba(10, 8, 6, 0.8) 75%), linear-gradient(180deg, rgba(10,8,6,0.7), rgba(10,8,6,0.1) 40%, rgba(10,8,6,0.85)); }
+.title { display: flex; flex-direction: column; align-items: center; }
+.logo { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.trefoil { width: clamp(54px, 16vw, 84px); height: clamp(54px, 16vw, 84px); filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.7)); }
+.title h1 { font-family: var(--stencil); font-weight: 400; font-size: clamp(42px, 13vw, 92px); letter-spacing: 0.1em; margin: 0 0 0 0.1em; line-height: 1;
+  color: transparent; background: var(--grain), linear-gradient(180deg, #ffe4a0, #e0a440 55%, #9a6420); -webkit-background-clip: text; background-clip: text; filter: drop-shadow(0 4px 0 #2a1a08) drop-shadow(0 0 22px rgba(255, 170, 60, 0.3)); }
+.title .tag { margin-top: 14px; font-family: var(--stencil); font-size: 14px; letter-spacing: 0.18em; text-transform: uppercase; color: var(--rad); padding: 6px 18px 5px; rotate: -1.5deg;
+  background: var(--tape) 0 0 / 128px 100%; text-shadow: 0 1px 0 #000; clip-path: polygon(3px 0, calc(100% - 4px) 0, 100% 22%, calc(100% - 3px) 48%, 100% 74%, calc(100% - 2px) 100%, 4px 100%, 0 78%, 3px 52%, 0 26%); }
+#scr-title .menu { min-width: min(76vw, 280px); }
+#scr-title .foot { text-shadow: 0 1px 2px #000; }
+/* run setup */
+.diffsel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: min(94vw, 600px); }
+.card.diff { width: auto; align-items: center; text-align: center; padding: 10px 8px; border: 0; border-radius: 3px; color: #e8d8b4;
+  background: var(--grain), linear-gradient(180deg, #3e3a32, #24211c); box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.15), inset 0 -2px 0 rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.5); }
+.card.diff b { font-family: var(--stencil); font-weight: 400; font-size: 15px; letter-spacing: 0.06em; color: #e8d8b4; }
+.card.diff .skulls { font-size: 15px; color: #c8b890; letter-spacing: 3px; }
+.card.diff span { font-size: 10px; }
+.card.diff.sel { box-shadow: inset 0 0 0 2px #ffc860, inset 0 0 18px rgba(255, 190, 80, 0.25), 0 2px 10px rgba(0, 0, 0, 0.6); }
+.card.diff.sel b, .card.diff.sel .skulls { color: #ffc860; }
+.card.diff[data-d=hardcore].sel { box-shadow: inset 0 0 0 2px #ff6040, inset 0 0 18px rgba(255, 80, 40, 0.25), 0 2px 10px rgba(0, 0, 0, 0.6); } .card.diff[data-d=hardcore].sel b, .card.diff[data-d=hardcore].sel .skulls { color: #ff7a58; }
+.dossiers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(44vw, 170px), 1fr)); gap: 14px 10px; width: min(94vw, 620px); padding-top: 8px; }
+.card.dossier { position: relative; width: auto; padding: 14px 12px 12px; border: 0; border-radius: 2px 6px 3px 3px; color: #3a2a14; text-shadow: none; rotate: var(--rot);
+  background: var(--paper); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(120, 80, 30, 0.25); transition: transform 0.15s, box-shadow 0.15s; }
+.card.dossier .ftab { position: absolute; left: 10px; top: -11px; padding: 1px 10px 0; font-size: 9px; letter-spacing: 0.12em; color: #5a4220; background: var(--paper); border-radius: 4px 4px 0 0; box-shadow: 0 -2px 3px rgba(0, 0, 0, 0.25); }
+.card.dossier .clip { position: absolute; right: 14px; top: -8px; width: 10px; height: 26px; border: 2px solid #8a8a8e; border-radius: 6px; box-shadow: 1px 1px 1px rgba(0, 0, 0, 0.4); }
+.card.dossier b { font-family: var(--stencil); font-weight: 400; font-size: 16px; letter-spacing: 0.04em; color: #2a1c0c; }
+.card.dossier .loadout { display: flex; gap: 4px; height: 50px; }
+.card.dossier .loadout .ic { position: relative; inset: auto; flex: 1; max-width: 64px; height: 100%; border-radius: 2px; background-color: rgba(60, 40, 15, 0.14); box-shadow: inset 0 0 0 1px rgba(90, 60, 25, 0.25); }
+.card.dossier .loadout .ic.unknown { display: flex; align-items: center; justify-content: center; font-style: normal; font-family: var(--stencil); font-size: 24px; color: rgba(60, 40, 15, 0.45); }
+.card.dossier .desc { font-size: 11px; color: #5a4424; line-height: 1.35; }
+.card.dossier.sel { transform: translateY(-4px); rotate: 0deg; box-shadow: 0 8px 16px rgba(0, 0, 0, 0.6), inset 0 0 18px rgba(120, 80, 30, 0.25); }
+.card.dossier.locked { opacity: 1; filter: grayscale(0.7) brightness(0.72); }
+.stamp { position: absolute; font-family: var(--stencil); text-transform: uppercase; letter-spacing: 0.08em; border: 3px solid currentColor; border-radius: 4px; padding: 2px 8px 1px; pointer-events: none; mix-blend-mode: multiply;
+  -webkit-mask-image: var(--stampmask); mask-image: var(--stampmask); -webkit-mask-size: 128px 64px; mask-size: 128px 64px; }
+.card.dossier .stamp { right: 10px; top: 52px; font-size: 14px; rotate: -12deg; }
+.card.dossier .stamp.lock { color: #9a2018; opacity: 0.85; }
+.card.dossier .stamp.ok { color: #1e5a26; opacity: 0; transform: scale(1.6); transition: opacity 0.12s, transform 0.12s; }
+.card.dossier.sel .stamp.ok { opacity: 0.85; transform: none; }
+/* death / victory: the Polaroid */
+.obit { display: flex; flex-direction: column; align-items: center; gap: 18px; width: min(94vw, 760px); }
+.obit-info { display: flex; flex-direction: column; align-items: center; }
+.polaroid { position: relative; width: min(64vw, 290px); padding: 4.5% 4.5% 0; background: var(--grain), #ebe4d2; rotate: -3deg; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.7), inset 0 0 20px rgba(140, 120, 80, 0.25); animation: dropin 0.5s ease-out backwards; }
+.polaroid::before { content: ''; position: absolute; left: 50%; top: -10px; width: 34%; height: 22px; translate: -50% 0; rotate: 4deg; background: rgba(220, 210, 180, 0.55); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }
+.polaroid .photo { aspect-ratio: 1; background: #1a1612 center / cover; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3); }
+.photo.none { display: flex; align-items: center; justify-content: center; font-family: var(--stencil); color: rgba(232, 224, 208, 0.25); font-size: 12px; letter-spacing: 0.1em; background: var(--grain), #1e1a15; }
+.polaroid .pcap { padding: 10px 2px 14px; text-align: center; font-size: 13px; font-style: italic; color: #2e2a50; letter-spacing: 0.02em; }
+.polaroid .stamp { right: -6%; bottom: 20%; font-size: clamp(24px, 8vw, 36px); padding: 2px 12px 0; rotate: -14deg; animation: stampin 0.25s 0.9s cubic-bezier(0.3, 1.6, 0.6, 1) backwards; }
+.polaroid .stamp.dead { color: #c41e14; } .polaroid .stamp.won { color: #2a8a2a; }
+@keyframes dropin { from { opacity: 0; transform: translateY(-30px) rotate(-6deg); } }
+@keyframes stampin { from { opacity: 0; transform: scale(2.4); } }
+#scr-death h1.dead, #scr-victory h1.win { font-family: var(--stencil); font-weight: 400; margin: 0; }
+h1.dead { color: #ff4a32; font-size: clamp(34px, 10vw, 56px); letter-spacing: 0.18em; text-shadow: 0 0 30px rgba(255, 40, 0, 0.45), 0 3px 0 #2a0604; }
+h1.win { color: var(--rad); font-size: clamp(26px, 8vw, 46px); letter-spacing: 0.08em; text-shadow: 0 0 30px rgba(154, 255, 64, 0.45), 0 3px 0 #0e2004; }
+@media (orientation: landscape) and (max-height: 560px) {
+  .obit { flex-direction: row; align-items: center; justify-content: center; gap: 34px; }
+  .polaroid { width: min(56vh, 250px); flex: none; }
+  .polaroid .stamp { font-size: 26px; }
+  .polaroid .pcap { font-size: 12px; padding: 7px 2px 10px; }
+  .obit-info .runinfo { margin: 6px 0; } .obit-info .cause { margin: 6px 0; }
+}
+/* Hall of the Dead: Polaroids pinned to the wall */
+.hall { width: min(94vw, 640px); display: grid; grid-template-columns: repeat(auto-fill, minmax(min(42vw, 150px), 1fr)); gap: 18px 12px; padding: 14px 4px; max-height: 66vh; overflow-y: auto; text-align: left; }
+.memo { position: relative; padding: 7px 7px 9px; background: var(--grain), #e6dfcc; color: #2a2620; rotate: var(--rot); box-shadow: 0 5px 12px rgba(0, 0, 0, 0.6); display: flex; flex-direction: column; gap: 2px; font-size: 11px; }
+.memo .photo { aspect-ratio: 1; background: #1a1612 center / cover; margin-bottom: 5px; filter: saturate(0.85); }
+.memo b { font-size: 12px; color: #5a1a14; } .memo.won b { color: #1e5a26; }
+.memo span { color: #3a342c; line-height: 1.25; } .memo em { color: #7a7060; font-size: 9px; font-style: normal; line-height: 1.35; }
+.memo .pin { position: absolute; left: 50%; top: -6px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ff8a70, #a01810); box-shadow: 0 2px 3px rgba(0, 0, 0, 0.5); }
+.memo.won .pin { background: radial-gradient(circle at 35% 35%, #b0ff90, #2a8a20); }
+.hall .empty { grid-column: 1 / -1; color: var(--dim); text-align: center; padding: 30px; }
+@media (orientation: landscape) and (max-height: 560px) { .hall { width: min(96vw, 860px); grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); max-height: 70vh; } }
+.reduce-fx .polaroid, .reduce-fx .polaroid .stamp { animation: none; }
 
 /* inventory + trader: an amber CRT terminal. One tile size, one button size, one section style. */
 #scr-inventory, #scr-trade { --amb: #ffb340; --amb-hi: #ffd890; --amb-dim: #b07a24; --amb-line: rgba(255, 179, 64, 0.3); --amb-faint: rgba(255, 179, 64, 0.07); --ink: #f2dcb0; --dim: #b8945a; --line: var(--amb-line);

@@ -87,6 +87,34 @@ function cracks(R) {
   });
 }
 
+// manila file-folder paper (tiles)
+function paper(R) {
+  return tile(128, 128, (c, w, h) => {
+    const img = c.createImageData(w, h);
+    for (let i = 0; i < w * h; i++) { const n = (R.next() - 0.5) * 14, k = i * 4; img.data[k] = 214 + n; img.data[k + 1] = 190 + n; img.data[k + 2] = 140 + n * 0.8; img.data[k + 3] = 255; }
+    c.putImageData(img, 0, 0);
+    for (let i = 0; i < 60; i++) { // fibres
+      const x = R.next() * w, y = R.next() * h, a = R.next() * Math.PI, l = 3 + R.next() * 8;
+      c.strokeStyle = `rgba(120,90,40,${0.08 + R.next() * 0.1})`; c.lineWidth = 0.6;
+      wrap(w, h, x, y, l, (px, py) => { c.beginPath(); c.moveTo(px, py); c.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); c.stroke(); });
+    }
+    for (let i = 0; i < 5; i++) { // stains
+      const x = R.next() * w, y = R.next() * h, r = 10 + R.next() * 26;
+      wrap(w, h, x, y, r, (px, py) => { const g = c.createRadialGradient(px, py, r * 0.6, px, py, r); g.addColorStop(0, 'rgba(150,110,50,0.05)'); g.addColorStop(0.85, 'rgba(130,90,40,0.12)'); g.addColorStop(1, 'rgba(130,90,40,0)'); c.fillStyle = g; c.fillRect(px - r, py - r, r * 2, r * 2); });
+    }
+  });
+}
+
+// worn rubber-stamp ink: opaque with speckled gaps (used as a mask)
+function stampMask(R) {
+  return tile(128, 64, (c, w, h) => {
+    c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
+    c.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 420; i++) { c.fillStyle = `rgba(0,0,0,${0.4 + R.next() * 0.6})`; c.beginPath(); c.arc(R.next() * w, R.next() * h, 0.4 + R.next() * 1.6, 0, Math.PI * 2); c.fill(); }
+    for (let i = 0; i < 6; i++) { c.strokeStyle = `rgba(0,0,0,${0.3 + R.next() * 0.4})`; c.lineWidth = 1 + R.next() * 2; c.beginPath(); const y = R.next() * h; c.moveTo(0, y); c.lineTo(w, y + (R.next() - 0.5) * 20); c.stroke(); }
+  });
+}
+
 // analog dosimeter face (the needle is a DOM element rotated with a transform)
 export const DOSE = { a0: -2.3, a1: 0.75 }; // needle angle (rad from straight up) at zero / full scale
 function doseFace() {
@@ -127,6 +155,8 @@ export class Theme {
     root.setProperty('--tape', url(tape(R)));
     root.setProperty('--cracks', url(cracks(R)));
     root.setProperty('--doseface', url(doseFace()));
+    root.setProperty('--paper', url(paper(R)));
+    root.setProperty('--stampmask', url(stampMask(R)));
     this.mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.mq?.addEventListener?.('change', () => this.apply());
     this.apply();

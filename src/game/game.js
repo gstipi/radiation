@@ -23,6 +23,7 @@ import { WEAPONS, AMMO } from './weapons.js';
 import { HUD } from '../ui/hud.js';
 import { Theme } from '../ui/theme.js';
 import { ItemIcons } from '../render/icons.js';
+import { snapshot } from '../ui/photo.js';
 import { Bosses } from './bosses.js';
 import { POIs } from '../world/pois.js';
 import { Environment } from './environment.js';
@@ -221,6 +222,7 @@ export class Game {
     const rec = this.makeRecord(cause, false);
     rec.unlocked = this.applyLifetime(rec);
     Save.addHall(rec);
+    this.takePhoto(0.45, (p) => { rec.photo = p.full; Save.setHallPhoto(rec.date, p.thumb); });
     this.state = 'dying';
     setTimeout(() => { this.state = 'dead'; this.hud.show(false); this.screens.death(rec); }, 2200);
   }
@@ -230,9 +232,13 @@ export class Game {
     const rec = this.makeRecord('', true);
     rec.unlocked = this.applyLifetime(rec, true);
     this.victoryRec = rec;
+    this.takePhoto(0.6, (p) => { rec.photo = p.full; rec.thumb = p.thumb; });
     setTimeout(() => { if (this.player.dead) return; this.state = 'victory'; this.input.endJoy(); this.screens.victory(rec); }, 3500);
   }
   endVictorious() { Save.addHall(this.victoryRec); Save.clearRun(); this.toTitle(); }
+
+  // take an instant photo of the game view `delay` seconds from now (captured right after a render)
+  takePhoto(delay, cb) { setTimeout(() => { this.snapCb = cb; }, delay * 1000); }
 
   makeRecord(cause, won) {
     const P = this.player;
@@ -302,6 +308,7 @@ export class Game {
     // always flush per-frame effect lists (paused states advance with dt = 0, so nothing piles up)
     this.fx.update(this.state === 'title' || this.state === 'intro' ? dt : this.frameDt);
     R_.render();
+    if (this.snapCb) { const cb = this.snapCb; this.snapCb = null; try { cb(snapshot(R_.r.domElement)); } catch (e) { console.warn('snapshot failed', e); } }
     this.overlay.draw(this.state === 'play' || this.state === 'dying' ? dt : 0);
     if (R_.trackFps(dt)) {
       if (this.settings.fps) this.fpsEl.textContent = `${Math.round(R_.fps)} fps · ${R_.qName} · ${R_.r.info.render.calls} dc · ${this.enemies?.list.length ?? 0} en`;
