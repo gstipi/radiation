@@ -84,13 +84,13 @@ export class Inventory {
     const g = this.g, P = g.player;
     g.icons?.warm(it);
     // auto-equip into an empty slot
-    for (const s of this.slotsFor(it)) if (!this.slotItem(s) && !this.lockedBy(s)) { this.setSlot(s, it); this.announce(it, 'Equipped'); return true; }
+    for (const s of this.slotsFor(it)) if (!this.slotItem(s) && !this.lockedBy(s)) { this.setSlot(s, it); this.announce(it, 'Equipped'); this.fresh = true; return true; }
     if (this.isJunk(it)) { this.scrapItem(it); return true; }
     if (P.backpack.length >= P.backpackMax) {
       if (!this._fullWarn || performance.now() - this._fullWarn > 3000) { g.hud.toast('Backpack full — scrap something', '#ff8060'); this._fullWarn = performance.now(); }
       return false;
     }
-    P.backpack.push(it); this.announce(it, 'Found');
+    P.backpack.push(it); this.announce(it, 'Found'); this.fresh = true;
     return true;
   }
   announce(it, verb) {
@@ -103,7 +103,7 @@ export class Inventory {
 
   // ---------- UI ----------
   open() {
-    const g = this.g; this.sel = null;
+    const g = this.g; this.sel = null; this.fresh = false;
     g.screens.show('inventory', this.render());
     this.bind();
   }

@@ -36,7 +36,14 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
   box-shadow: inset 0 2px 0 rgba(255, 240, 200, 0.45), inset 0 -3px 0 rgba(40, 24, 6, 0.55), inset 2px 0 0 rgba(255, 240, 200, 0.2), inset -2px 0 0 rgba(40, 24, 6, 0.35); }
 .lvl small { font-size: 8px; letter-spacing: 0.12em; opacity: 0.75; }
 .lvl span { font-size: 19px; text-shadow: 0 1px 0 rgba(255, 236, 190, 0.5), 0 -1px 0 rgba(40, 24, 6, 0.45); }
-.lvl::after { content: ''; position: absolute; right: 3px; bottom: 3px; width: 9px; height: 7px; background: linear-gradient(#2a1e0c 0 0) 0 0 / 100% 1.5px no-repeat, linear-gradient(#2a1e0c 0 0) 0 50% / 100% 1.5px no-repeat, linear-gradient(#2a1e0c 0 0) 0 100% / 100% 1.5px no-repeat; opacity: 0.7; }
+/* BAG tab hanging under the level badge: the obvious way into the inventory (the badge works too) */
+.btn.bagbtn { position: absolute; left: calc(8px + var(--safe-l)); top: calc(55px + var(--safe-t)); width: 46px; height: 22px; padding: 0; display: flex; align-items: center; justify-content: center; gap: 2px;
+  font-family: var(--stencil); font-size: 10px; letter-spacing: 0.06em; color: #f0c860; border: 0; border-radius: 0 0 5px 5px; text-shadow: 0 1px 0 #000;
+  background: var(--grain), linear-gradient(180deg, #4a453b, #2a2620); box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.16), inset 0 -2px 0 rgba(0, 0, 0, 0.5), 0 2px 5px rgba(0, 0, 0, 0.55); }
+.btn.bagbtn svg { width: 14px; height: 14px; fill: currentColor; }
+.btn.bagbtn.fresh::after { content: ''; position: absolute; right: -3px; top: -3px; width: 9px; height: 9px; border-radius: 50%; background: #7aff5a; box-shadow: 0 0 6px #7aff5a, 0 0 0 1.5px #142a0c; animation: freshdot 1.2s ease-in-out infinite alternate; }
+@keyframes freshdot { to { opacity: 0.45; } }
+.reduce-fx .btn.bagbtn.fresh::after { animation: none; }
 .bars { width: min(calc(100vw - 228px - var(--safe-l) - var(--safe-r)), 230px); }
 .hpbar { position: relative; height: 20px; padding: 3px; border-radius: 2px; background: var(--grain), var(--plate); box-shadow: var(--bevel); }
 .hpbar > div { position: absolute; left: 3px; right: 3px; top: 3px; bottom: 3px; }
@@ -54,7 +61,7 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .subline .rad { color: var(--rad); }
 #statusTxt { color: var(--amber); }
 /* dosimeter: printed face texture + a needle rotated by transform */
-.dosimeter { position: absolute; left: calc(8px + var(--safe-l)); top: calc(66px + var(--safe-t)); width: 46px; height: 46px; border-radius: 50%; background: var(--doseface) center / 100% 100%; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6); }
+.dosimeter { position: absolute; left: calc(8px + var(--safe-l)); top: calc(82px + var(--safe-t)); width: 46px; height: 46px; border-radius: 50%; background: var(--doseface) center / 100% 100%; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6); }
 .needle { position: absolute; left: calc(50% - 1px); top: 8px; width: 2px; height: 16px; border-radius: 1px; background: linear-gradient(#c01810 0 70%, #1a1612 0); transform-origin: 50% 100%; will-change: transform; transform: rotate(-2.3rad); }
 .dosecap { position: absolute; left: calc(50% - 3px); top: 21px; width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #8a8272, #1a1612); }
 .topright { position: absolute; right: calc(8px + var(--safe-r)); top: calc(12px + var(--safe-t)); display: flex; flex-direction: column; align-items: flex-end; }

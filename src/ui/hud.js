@@ -15,6 +15,7 @@ export class HUD {
       med: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2.5"/><rect x="8.5" y="3" width="7" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.4 9.5h3.2v2.7h2.7v3.2h-2.7v2.7h-3.2v-2.7H7.7v-3.2h2.7z" fill="#1a1612"/></svg>',
       nade: '<svg viewBox="0 0 24 24"><ellipse cx="11" cy="15" rx="6.5" ry="7.2"/><rect x="8.6" y="5.2" width="5" height="3.4" rx="0.8"/><path d="M13.4 6.2l5.4-2.4 0.8 1.7-5.2 2.6z"/><circle cx="17.6" cy="8.6" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 13.2h11M5.5 16.8h11M9 8.8v13M13 8.8v13" stroke="#1a1612" stroke-width="1.2" opacity="0.6"/></svg>',
       dash: '<svg viewBox="0 0 24 24"><path d="M3 5h4.5l6 7-6 7H3l6-7z"/><path d="M11 5h4.5l6 7-6 7H11l6-7z" opacity="0.65"/></svg>',
+      bag: '<svg viewBox="0 0 24 24"><path d="M9 4.5a3 3 0 0 1 6 0V6h-1.8V4.6a1.2 1.2 0 0 0-2.4 0V6H9z"/><rect x="5" y="6" width="14" height="15" rx="3.5"/><rect x="8" y="13" width="8" height="5" rx="1" fill="#1a1612" opacity="0.55"/><rect x="7" y="9.5" width="10" height="1.6" rx="0.8" fill="#1a1612" opacity="0.55"/></svg>',
       pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4.2" height="14" rx="0.6"/><rect x="13.8" y="5" width="4.2" height="14" rx="0.6"/></svg>',
     };
     root.insertAdjacentHTML('beforeend', `
@@ -28,6 +29,7 @@ export class HUD {
       <div class="subline"><span id="radTxt" class="rad"></span><span id="statusTxt"></span></div>
     </div>
   </div>
+  <button class="btn bagbtn hud-interactive" id="btnBag" aria-label="Inventory">${ICON.bag}<span>BAG</span></button>
   <div class="dosimeter" aria-hidden="true"><div class="needle"></div><div class="dosecap"></div></div>
   <div class="topright">
     <div class="radar"><canvas id="minimap" width="200" height="200"></canvas><div class="sweep"></div></div>
@@ -58,6 +60,7 @@ export class HUD {
     tap('#btnSwap', () => game.input.press('inventory'));
     tap('#btnPause', () => game.input.press('pause'));
     tap('#btnInv', () => game.input.press('inventory'));
+    tap('#btnBag', () => game.input.press('inventory'));
     tap('#btnInteract', () => game.input.press('interact'));
     this.mm = $('#minimap'); this.mctx = this.mm.getContext('2d');
     this.mapCache = document.createElement('canvas'); this.mapCache.width = this.mapCache.height = 48;
@@ -70,7 +73,7 @@ export class HUD {
       xp: q('.xpfill'), lvl: q('#lvlNum'), wmode: q('.wmode'), wnext: q('.wnext'), needle: q('.needle'), cracks: q('.cracks'),
       rows: [0, 1].map((k) => { const r = q('#wh' + k); return { row: r, name: $('.wname', r), ammo: $('.wammo', r), pips: $('.wpips', r), pipf: $('.wpips i', r), rl: $('.wreload div', r) }; }),
       medc: q('#btnMed .cnt'), nadec: q('#btnNade .cnt'), nadecd: q('#btnNade .cd'), dashc: q('#btnDash .cnt'), dashcd: q('#btnDash .cd'), dash: q('#btnDash'),
-      hurt: q('.hurt'), radfx: q('.radfx'), bn: q('#biomeName'), ed: q('#epiDist'), boss: q('.bossbar'), bossn: q('.bossname'), bossf: q('.bossfill'), ia: q('#btnInteract'), toasts: q('.toasts'),
+      bag: q('#btnBag'), hurt: q('.hurt'), radfx: q('.radfx'), bn: q('#biomeName'), ed: q('#epiDist'), boss: q('.bossbar'), bossn: q('.bossname'), bossf: q('.bossfill'), ia: q('#btnInteract'), toasts: q('.toasts'),
     };
     this.ghost = 1; this.ghostHold = 0; this.lastHpF = 1;
     this.dose = 0; this.doseV = 0; this.toastN = 0;
@@ -122,6 +125,7 @@ export class HUD {
     // XP
     this.set('xp', Q.xp.style, `scaleX(${Math.min(1, P.xp / xpForLevel(P.level)).toFixed(3)})`, 'transform');
     this.set('lvl', Q.lvl, String(P.level));
+    this.set('bag', Q.bag, g.inventory?.fresh ? 'btn bagbtn hud-interactive fresh' : 'btn bagbtn hud-interactive', 'className');
     // weapon panel: active set (one row per hand) + the standby set
     const melee = P.mode === 'melee', act = melee ? [2, 3] : [0, 1], other = melee ? [0, 1] : [2, 3];
     const hands = act.filter((i) => P.weapons[i]);

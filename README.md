@@ -11,7 +11,7 @@ Everything is procedural: low-poly meshes, terrain, biomes, enemies, loot, sound
 - **Aim and fire:** automatic. Your survivor targets the nearest visible enemy.
 - **Dash** (`Space`): short invulnerable dodge. **Grenade** (`Q`) and **Medkit** (`E`) are on the right.
 - **Weapons:** carry a ranged set (one two-handed gun or two one-handed guns, dual-wielded) and a melee set (one weapon or two one-handed blades). The survivor switches sets automatically: melee when enemies are in reach and the blades are worth it (or the guns are empty or reloading), ranged otherwise. Leave the melee slots empty to always shoot.
-- **Inventory:** tap the level badge or the weapon panel (`Tab` / `I`). **Interact:** the prompt button (`F`).
+- **Inventory:** tap the BAG tab under the level badge, the badge itself or the weapon panel (`Tab` / `I`). A green dot on BAG means you picked up something new. **Interact:** the prompt button (`F`).
 - Follow the green ☢ arrow to the **Epicenter**, about 2.8 km away. Danger grows with distance.
 
 ## Features
