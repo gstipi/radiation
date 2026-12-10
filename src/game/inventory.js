@@ -4,6 +4,9 @@ import { WEAPONS, FAMILIES, AMMO } from './weapons.js';
 import { fmtStat, STAT_LABELS } from './stats.js';
 import { MAX_MEDS, MAX_ANTIRAD } from './player.js';
 
+// terminal title bar shared by the inventory and trader screens
+export const termBar = (what) => `<div class="termbar"><span>WASTELINK OS v0.77 · ${what}</span><span class="cur">█</span></div>`;
+
 export const SLOT_NAMES = { r1: 'Main gun', r2: 'Off-hand gun', m1: 'Main melee', m2: 'Off-hand melee', armor: 'Armor', helmet: 'Helmet', trinket1: 'Trinket I', trinket2: 'Trinket II' };
 const SLOT_ICON = { r1: '⌐', r2: '⌐', m1: '⚔', m2: '⚔', armor: '▣', helmet: '◓', trinket1: '✦', trinket2: '✦' };
 const WSLOT = { r1: 0, r2: 1, m1: 2, m2: 3 };
@@ -79,6 +82,7 @@ export class Inventory {
 
   pickup(it) {
     const g = this.g, P = g.player;
+    g.icons?.warm(it);
     // auto-equip into an empty slot
     for (const s of this.slotsFor(it)) if (!this.slotItem(s) && !this.lockedBy(s)) { this.setSlot(s, it); this.announce(it, 'Equipped'); return true; }
     if (this.isJunk(it)) { this.scrapItem(it); return true; }
@@ -113,14 +117,19 @@ export class Inventory {
     const r = RARITY[it.rarity];
     const better = id.startsWith('b') && this.slotsFor(it).some((s) => !this.slotItem(s) || itemPower(it) > itemPower(this.slotItem(s)) * 1.05);
     const P = this.g.player, active = (P.mode === 'ranged' && (id === 'r1' || id === 'r2')) || (P.mode === 'melee' && (id === 'm1' || id === 'm2'));
-    const icon = it.kind === 'weapon' && isMeleeItem(it) ? '⚔' : KIND_ICON[it.kind];
-    return `<div class="tile${sel}${active ? ' active' : ''}" data-id="${id}" style="--rc:${r.color}"><span class="ico">${icon}</span><span class="lv">${it.ilvl}</span>${better ? '<span class="up">▲</span>' : ''}<span class="lbl">${slotName || it.name}</span></div>`;
+    return `<div class="tile r${it.rarity}${sel}${active ? ' active' : ''}" data-id="${id}" style="--rc:${r.color}">${this.icon(it)}<span class="lv">${it.ilvl}</span>${better ? '<span class="up">▲</span>' : ''}<span class="lbl">${slotName || it.name}</span></div>`;
+  }
+  // 3D-rendered icon (cached per base), with the old glyph as a fallback
+  icon(it, big = false) {
+    const c = this.g.icons?.cls(it);
+    if (c) return `<i class="ic ${c}${big ? ' big' : ''}"></i>`;
+    return `<span class="ico${big ? ' big' : ''}">${it.kind === 'weapon' && isMeleeItem(it) ? '⚔' : KIND_ICON[it.kind]}</span>`;
   }
 
   render() {
     const P = this.g.player;
     const slots = ['r1', 'r2', 'm1', 'm2', 'armor', 'helmet', 'trinket1', 'trinket2'];
-    let h = `<div class="inv"><div class="invhead"><div class="ttl">Inventory <span>Lv ${P.level}</span></div><div class="res">⚙ ${P.scrap} <em>scrap</em> · ¢ ${P.caps} <em>caps</em></div><button class="btn close" data-act="close" aria-label="Close">✕</button></div>`;
+    let h = `<div class="crt"></div><div class="inv">${termBar('Personal inventory')}<div class="invhead"><div class="ttl">&gt; Inventory<span>Lv ${P.level}</span></div><div class="res">⚙ ${P.scrap} <em>scrap</em> · ¢ ${P.caps} <em>caps</em></div><button class="btn close" data-act="close" aria-label="Close">✕</button></div>`;
     h += `<div class="invbody"><div class="invleft">`;
     h += `<div class="sect">Equipped</div><div class="grid equip">${slots.map((s) => this.itemTile(this.slotItem(s), s, this.slotItem(s) ? null : SLOT_NAMES[s])).join('')}</div>`;
     const lim = this.scrapLimit(), junk = lim >= 0 ? P.backpack.filter((b) => this.isJunk(b, lim)).length : 0;
@@ -152,7 +161,7 @@ export class Inventory {
 
   describe(it) {
     const r = RARITY[it.rarity];
-    let h = `<div class="iname" style="color:${r.color}">${it.name}</div><div class="isub">${r.name} ${it.kind === 'weapon' ? FAMILIES[WEAPONS[it.base].family].name + ' · ' + (handsOf(it) === 2 ? 'two-handed' : 'one-handed') : it.kind} · item level ${it.ilvl}</div>`;
+    let h = `<div class="ihead r${it.rarity}" style="--rc:${r.color}">${this.icon(it, true)}<div><div class="iname" style="color:${r.color}">${it.name}</div><div class="isub">${r.name} ${it.kind === 'weapon' ? FAMILIES[WEAPONS[it.base].family].name + ' · ' + (handsOf(it) === 2 ? 'two-handed' : 'one-handed') : it.kind} · item level ${it.ilvl}</div></div></div>`;
     if (it.kind === 'weapon') {
       const w = weaponRuntime(it, this.g.player.S), b = WEAPONS[it.base];
       const dps = w.dmg * w.pellets * w.projectiles * w.rate * (1 + w.crit * (w.critDmg - 1));

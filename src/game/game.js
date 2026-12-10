@@ -22,6 +22,7 @@ import { makeWeapon, setUid, nextUid, randomItem, itemPower } from './loot.js';
 import { WEAPONS, AMMO } from './weapons.js';
 import { HUD } from '../ui/hud.js';
 import { Theme } from '../ui/theme.js';
+import { ItemIcons } from '../render/icons.js';
 import { Bosses } from './bosses.js';
 import { POIs } from '../world/pois.js';
 import { Environment } from './environment.js';
@@ -46,6 +47,7 @@ export class Game {
     this.theme = new Theme(this.settings);
     this.renderer = new Renderer(root, this.settings);
     this.renderer.theme = this.theme;
+    this.icons = new ItemIcons(this.renderer.r);
     this.audio = new Audio(this.settings);
     this.input = new Input(root);
     this.fx = new FX(this.renderer.scene, this.renderer.q);
@@ -125,6 +127,7 @@ export class Game {
     this.world.ensureAround(0, 0);
     this.renderer.snap(0, 0, 0);
     this.player.rig.root.visible = true;
+    this.warmIcons();
     const go = () => { this.screens.hide(); this.hud.show(true); this.state = 'play'; this.hud.toast('Find the Epicenter. Follow the ☢ arrow.', '#9aff40', 5); this.persist(); };
     if (!this.settings.seenIntro) { this.settings.seenIntro = true; this.saveSettings(); this.state = 'intro'; this.screens.intro(go); }
     else go();
@@ -161,6 +164,7 @@ export class Game {
     this.world.ensureAround(P.x, P.z);
     this.renderer.snap(P.x, P.y, P.z);
     this.player.rig.root.visible = true;
+    this.warmIcons();
     this.screens.hide(); this.hud.show(true); this.state = 'play';
     this.hud.toast('Welcome back, survivor.', '#e0c060');
   }
@@ -180,6 +184,8 @@ export class Game {
   resume() { this.screens.hide(); this.state = 'play'; this.input.clearPressed(); this.lastT = performance.now(); }
   openInventory() { if (!['play', 'pause'].includes(this.state)) return; this.state = 'inventory'; this.input.endJoy(); this.inventory.open(); }
   closeInventory() { this.resume(); }
+  // render the carried items' inventory icons in idle time
+  warmIcons() { const P = this.player; for (const it of [...P.weapons, ...Object.values(P.equip), ...P.backpack]) if (it) this.icons.warm(it); }
   quitToTitle() { this.persist(); this.toTitle(); }
   abandon() { this.player.die('their own hand'); }
   toTitle() {

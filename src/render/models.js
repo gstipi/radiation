@@ -530,7 +530,7 @@ function playerHead(g, A, helmet, acc) {
   if (acc != null && helmet !== 'none') g.add('box', { y: hy + 0.12, z: 0.17, sx: 0.06, sy: 0.06, sz: 0.04 }, acc, 0, 1.3); // rarity badge
 }
 
-function playerTorso(A, helmet, accA, accH) {
+function playerTorso(A, helmet, accA, accH, noHead = false) {
   return (g) => {
     const w = A.bulky || 1;
     g.add('taperUp', { y: 0.66, sx: 0.4 * w, sy: 0.22, sz: 0.28 * w, tex: CL }, A.pants);
@@ -583,7 +583,7 @@ function playerTorso(A, helmet, accA, accH) {
     g.add('cyl8', { x: 0.27, y: 0.78, z: bz + 0.02, sx: 0.12, sy: 0.32, sz: 0.12, tex: GE }, 0x5a6a4a);
     g.add('box', { x: -0.26, y: 1.38, z: bz + 0.12, sx: 0.04, sy: 0.6, sz: 0.04, rz: -0.15, tex: GE }, 0x2a2a2a);
     if (accA != null) g.add('box', { x: -0.18, y: 1.12, z: 0.19 * w, sx: 0.12, sy: 0.05, sz: 0.02 }, accA, 0, 1.3); // rarity stripe
-    playerHead(g, A, helmet, accH);
+    if (!noHead) playerHead(g, A, helmet, accH);
   };
 }
 
@@ -687,6 +687,66 @@ export function buildWeaponMesh(w, mat) {
   mesh.castShadow = true;
   if (m.small) mesh.scale.setScalar(0.72);
   return mesh;
+}
+
+// --- Inventory icons: one geometry per item base (see render/icons.js) ---
+const shifted = (g, m) => ({ add: (n, t, ...r) => g.add(n, { ...t, parent: t.parent ? t.parent.clone().premultiply(m) : m }, ...r) });
+const TRINKET_MODEL = {
+  dogtag: (g) => {
+    g.add('boxb', { x: -0.06, y: 0.02, sx: 0.5, sy: 0.3, sz: 0.03, rz: 0.15 }, 0xb8b8b0); g.add('boxb', { x: 0.08, y: -0.08, z: 0.04, sx: 0.5, sy: 0.3, sz: 0.03, rz: -0.2 }, 0xa0a098);
+    for (let i = 0; i < 3; i++) g.add('box', { x: 0.0 + i * 0.03, y: -0.06 + i * 0.05, z: 0.06, sx: 0.28 - i * 0.04, sy: 0.025, sz: 0.01, rz: -0.2 }, 0x5a5a52);
+    for (let i = 0; i < 12; i++) { const a = -0.4 + i * 0.25; g.add('sphere', { x: -0.3 + Math.cos(a) * 0.35, y: 0.16 + Math.sin(a) * 0.2, s: 0.045 }, 0x9a9a90); }
+  },
+  lighter: (g) => { // cyl*, cone* and boxb templates grow up from their base; box/sphere/torus are centred
+    g.add('boxb', { y: -0.28, sx: 0.3, sy: 0.4, sz: 0.14 }, 0xc0c0c8); g.add('boxb', { x: -0.12, y: 0.12, sx: 0.3, sy: 0.13, sz: 0.14, rz: 0.6 }, 0xb0b0b8);
+    g.add('cyl8', { x: 0.06, y: 0.12, sx: 0.08, sy: 0.1, sz: 0.08 }, 0x6a6a6a); g.add('cone8', { x: 0.06, y: 0.22, sx: 0.12, sy: 0.26, sz: 0.12 }, 0xffa030, 0, 1.6);
+    g.add('box', { y: -0.08, z: 0.075, sx: 0.12, sy: 0.12, sz: 0.01 }, 0x8a6a30);
+  },
+  watch: (g) => {
+    for (const s of [-1, 1]) g.add('box', { y: s * 0.38, z: -0.04, sx: 0.2, sy: 0.34, sz: 0.04, rx: s * 0.35 }, 0x4a3020);
+    g.add('cyl16', { z: -0.04, sx: 0.44, sy: 0.08, sz: 0.44, rx: Math.PI / 2 }, 0xa08850); g.add('cyl16', { z: 0.04, sx: 0.36, sy: 0.012, sz: 0.36, rx: Math.PI / 2 }, 0xf0e8d0, 0, 1.1);
+    for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; g.add('box', { x: Math.sin(a) * 0.14, y: Math.cos(a) * 0.14, z: 0.056, sx: 0.015, sy: i % 3 ? 0.025 : 0.045, sz: 0.004, rz: -a }, 0x2a2a2a); }
+    g.add('box', { z: 0.06, y: 0.045, sx: 0.022, sy: 0.1, sz: 0.006 }, 0x1a1a1a); g.add('box', { z: 0.06, x: 0.04, y: 0.015, sx: 0.08, sy: 0.02, sz: 0.006, rz: 0.4 }, 0x1a1a1a);
+    g.add('box', { z: 0.064, x: -0.02, y: -0.02, sx: 0.34, sy: 0.01, sz: 0.004, rz: 0.9 }, 0x7a7a7a); g.add('box', { z: 0.064, x: 0.04, y: -0.06, sx: 0.16, sy: 0.01, sz: 0.004, rz: -0.5 }, 0x7a7a7a);
+    g.add('cyl8', { x: 0.27, sx: 0.06, sy: 0.06, sz: 0.06, rz: Math.PI / 2 }, 0xa08850);
+  },
+  photo: (g) => {
+    g.add('box', { sx: 0.5, sy: 0.6, sz: 0.01, rz: 0.12 }, 0xd8ccb0); g.add('box', { z: 0.008, y: 0.04, sx: 0.4, sy: 0.42, sz: 0.01, rz: 0.12 }, 0x6a5a40);
+    g.add('sphere', { z: 0.02, x: -0.06, y: 0.12, sx: 0.1, sy: 0.12, sz: 0.01 }, 0x9a8a68); g.add('sphere', { z: 0.02, x: 0.08, y: 0.1, sx: 0.09, sy: 0.11, sz: 0.01 }, 0x9a8a68);
+    g.add('box', { z: 0.02, x: 0.0, y: -0.06, sx: 0.32, sy: 0.12, sz: 0.01, rz: 0.12 }, 0x8a7a5a); g.add('box', { z: 0.012, x: 0.16, y: 0.22, sx: 0.12, sy: 0.14, sz: 0.01, rz: 0.7 }, 0xc8bc9e);
+  },
+  rabbit: (g) => {
+    g.add('sphere12', { y: -0.06, sx: 0.26, sy: 0.5, sz: 0.24, rz: -0.25, warp: 0.02 }, 0xd8ccb8); g.add('sphere12', { x: 0.08, y: -0.3, sx: 0.2, sy: 0.16, sz: 0.2 }, 0xc8bca8);
+    g.add('cyl8', { x: -0.06, y: 0.16, sx: 0.14, sy: 0.1, sz: 0.14, rz: -0.25 }, 0xb09040); g.add('torus', { x: -0.1, y: 0.33, s: 0.22, ry: Math.PI / 2 }, 0xa8a8a0);
+  },
+  tooth: (g) => { // one curved fang on a cord
+    g.add('cone8', { y: 0.03, sx: 0.24, sy: 0.4, sz: 0.2, rx: Math.PI, rz: 0.1 }, 0xe8dcc0);
+    g.add('cone8', { x: 0.03, y: -0.3, sx: 0.13, sy: 0.2, sz: 0.11, rx: Math.PI, rz: 0.5 }, 0xd8c8a4);
+    g.add('cyl8', { y: 0.02, sx: 0.26, sy: 0.07, sz: 0.22 }, 0x8a6a44); g.add('cyl8', { y: 0.08, sx: 0.18, sy: 0.05, sz: 0.16 }, 0x5a4030);
+    g.add('torus', { y: 0.24, s: 0.3 }, 0x6a5a40);
+  },
+  chip: (g) => {
+    g.add('box', { sx: 0.62, sy: 0.4, sz: 0.03 }, 0x2a6a34); g.add('box', { z: 0.03, sx: 0.26, sy: 0.22, sz: 0.04 }, 0x1a1a1c);
+    for (let i = 0; i < 6; i++) g.add('box', { x: -0.28 + i * 0.03, y: 0.19, z: 0.02, sx: 0.015, sy: 0.04, sz: 0.01 }, 0xd8b040);
+    for (let i = 0; i < 4; i++) for (const s of [-1, 1]) g.add('box', { x: -0.1 + i * 0.065, y: s * 0.135, z: 0.03, sx: 0.025, sy: 0.04, sz: 0.01 }, 0xd8b040);
+    g.add('box', { x: 0.2, y: -0.08, z: 0.025, sx: 0.08, sy: 0.08, sz: 0.03 }, 0x40c0ff, 0, 1.4); g.add('box', { x: -0.2, y: -0.1, z: 0.02, sx: 0.14, sy: 0.02, sz: 0.01 }, 0xb8a040);
+  },
+  medal: (g) => {
+    g.add('box', { y: 0.2, sx: 0.24, sy: 0.3, sz: 0.02 }, 0x8a2a22); g.add('box', { y: 0.2, z: 0.012, sx: 0.06, sy: 0.3, sz: 0.01 }, 0xd8d0c0);
+    g.add('cyl16', { y: -0.12, z: -0.025, sx: 0.36, sy: 0.05, sz: 0.36, rx: Math.PI / 2 }, 0x9a6a30); g.add('cyl8', { y: -0.12, z: 0.025, sx: 0.2, sy: 0.012, sz: 0.2, rx: Math.PI / 2 }, 0x7a4e20);
+    g.add('cone4', { y: -0.12, z: 0.045, sx: 0.12, sy: 0.02, sz: 0.12, rx: Math.PI / 2 }, 0xb08040);
+  },
+};
+export function buildItemGeometry(it) {
+  const g = new GeoBuilder({ tex: true, texOf: it.kind === 'weapon' ? weaponTex : undefined, texDefault: TEX.gear });
+  if (it.kind === 'armor') { // the outfit on a headless mannequin
+    const A = ARMOR_LOOK[it.base] || ARMOR_LOOK.none, M = (x, y, z) => new THREE.Matrix4().makeTranslation(x, y, z);
+    playerLegs(A)(shifted(g, M(-0.14, 0.82, 0))); playerLegs(A)(shifted(g, M(0.14, 0.82, 0)));
+    playerTorso(A, 'none', null, null, true)(g);
+    playerArms(A, null)(shifted(g, M(0, 1.25, 0.05)));
+  } else if (it.kind === 'helmet') playerHead(g, ARMOR_LOOK.none, it.base, null);
+  else if (it.kind === 'trinket') (TRINKET_MODEL[it.base] || TRINKET_MODEL.dogtag)(g);
+  return g;
 }
 
 export function simpleGeo(fn, opts) { const g = new GeoBuilder(opts); fn(g); return g.build(); }

@@ -10,6 +10,7 @@ import { AMMO } from '../game/weapons.js';
 import { fmtDist } from '../core/math.js';
 import { RADIO } from '../game/lore.js';
 import { MAX_MEDS, MAX_ANTIRAD } from '../game/player.js';
+import { termBar } from '../game/inventory.js';
 
 const REG = 330, SAFE_R = 19;
 const NAMES = ['Last Light', 'Rustwater', 'Hope\'s End', 'Cinder Post', 'Dustbowl', 'Ironhold', 'Greenglass', 'The Hollow', 'Saint Jude\'s', 'Black Creek', 'Signal Hill', 'Mercy'];
@@ -173,7 +174,7 @@ export class Camps {
   tradeHtml() {
     const g = this.g, P = g.player, C = this.C, inv = g.inventory;
     const tabs = ['buy', 'sell', 'services', 'bounty'];
-    let h = `<div class="inv"><div class="invhead"><div class="ttl">${C.name} <span>Trader</span></div><div class="res">¢ ${P.caps} <em>caps</em> · ⚙ ${P.scrap}</div><button class="btn close" data-act="close" aria-label="Close">✕</button></div>`;
+    let h = `<div class="crt"></div><div class="inv">${termBar('Trade link')}<div class="invhead"><div class="ttl">&gt; ${C.name}<span>Trader</span></div><div class="res">¢ ${P.caps} <em>caps</em> · ⚙ ${P.scrap}</div><button class="btn close" data-act="close" aria-label="Close">✕</button></div>`;
     h += `<div class="tabs">${tabs.map((t) => `<button class="btn ${this.tab === t ? 'on' : ''}" data-tab="${t}">${t}</button>`).join('')}</div>`;
     if (this.tab === 'buy') {
       h += `<div class="sect">For sale</div><div class="grid">${C.items.map((it, i) => inv.itemTile(it, 's' + i)).join('')}</div>`;
