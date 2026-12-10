@@ -47,8 +47,12 @@ npm run preview   # serve dist/ on port 4173
 - Roads are a per-chunk overlay mesh (`World.buildRoads`) carrying signed distances to every road network (`WorldGen.roadFields`); the road shader picks the nearest per pixel, so edges, markings and intersections stay clean. Use `gen.road()` / `gen.roadInfo()` for gameplay checks.
 - Graphics budget: about 100–150k triangles and ~60–75 draw calls in a 40-enemy fight. Benchmark changes against that; shadows refresh every other frame, and auto quality drops them when fps falls below 42.
 - Keep mobile performance in mind: about 60 fps on a mid-range phone, few draw calls, no per-frame allocations in hot loops.
+- Chunk streaming is time-sliced: `World.chunkSteps` is a generator that yields whenever `sliceOver()` says the frame's budget (`update(..., budgetMs = 3)`) is spent. Keep long loops in it (and in `buildRoads`/`buildPools`/`dressRoads`, also generators) checking `sliceOver()`. `buildChunk` drains a job synchronously, for teleports and the player's own 3x3 ring. GeoBuilder writes into pooled `Float32Array` buffers that it releases after `build()`.
+- Rendering pitfalls three.js hides: a transparent `DoubleSide` material renders in two passes and re-checks its program every frame (use `forceSinglePass: true` where order doesn't matter, e.g. additive). One material shared by instanced and non-instanced meshes flips programs, so shadow-casting `InstPool`s use their own `customDepthMaterial`. Empty `InstPool`s set `visible = false`.
+- Enemy models are prebuilt in idle time (`Enemies.prewarm`, every 3 s, `requestIdleCallback`) for the types that can spawn around the player.
 
 ## Testing
 - No unit tests. Verify with headless Playwright against `npm run preview`. Chromium is preinstalled; launch it with `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.
 - Debug handle `window.__game`: `godMode`, `simMode` (stops the rAF update so a script can step `g.update(dt)` itself), `debug.{makeWeapon, randomItem, RNG, rollPerks, itemPower}`.
+- Mobile profiling: throttle the CPU with CDP `Emulation.setCPUThrottlingRate` (4x is roughly a mid-range phone) at a small viewport (SwiftShader rasterisation otherwise dominates), and record per-frame JS time per system, `world.update` cost, long frames and heap churn (`performance.memory` with `--enable-precise-memory-info`).
 - Balance was tuned with an autopilot bot that steps the game loop at accelerated speed. Target: a full run (2.8 km to the Epicenter) takes 1–2 hours.

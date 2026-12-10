@@ -105,7 +105,7 @@ export class FX {
     const beamGeo = new THREE.BoxGeometry(1, 1, 1); beamGeo.translate(0, 0, 0.5);
     this.beamPool = new InstPool(scene, beamGeo, new THREE.MeshBasicMaterial(add), 64);
     const ring = new THREE.RingGeometry(0.9, 1, 40); ring.rotateX(-Math.PI / 2);
-    this.ringPool = new InstPool(scene, ring, new THREE.MeshBasicMaterial({ ...add, side: THREE.DoubleSide }), 32);
+    this.ringPool = new InstPool(scene, ring, new THREE.MeshBasicMaterial({ ...add, side: THREE.DoubleSide, forceSinglePass: true }), 32); // additive: one pass looks identical
     const fillDisc = new THREE.CircleGeometry(1, 40); fillDisc.rotateX(-Math.PI / 2);
     this.fillPool = new InstPool(scene, fillDisc, new THREE.MeshBasicMaterial({ ...add, opacity: 0.35 }), 32);
     // gibs: tumbling chunks of flesh and bone (one lumpy geometry, scaled per instance)
@@ -248,7 +248,7 @@ export class FX {
     // flashes (glow sprites)
     for (let i = this.flashes.length - 1; i >= 0; i--) {
       const f = this.flashes[i]; f.life -= dt;
-      if (f.life <= 0) { this.flashes.splice(i, 1); continue; }
+      if (f.life <= 0) { this.flashes[i] = this.flashes[this.flashes.length - 1]; this.flashes.pop(); continue; }
       const k = f.life / f.max, s = f.s * (1.5 - 0.4 * k); c.setHex(f.c);
       this.glowPool.push(f.x, f.y, f.z, 0, s, s, s, c.r, c.g, c.b); this.glowPool.setExtra(-1, k * k);
     }
@@ -271,7 +271,7 @@ export class FX {
     this.beamPool.begin();
     for (let i = this.beams.length - 1; i >= 0; i--) {
       const b = this.beams[i]; b.life -= dt;
-      if (b.life <= 0) { this.beams.splice(i, 1); continue; }
+      if (b.life <= 0) { this.beams[i] = this.beams[this.beams.length - 1]; this.beams.pop(); continue; }
       const k = b.life / b.max, dx = b.x1 - b.x0, dy = b.y1 - b.y0, dz = b.z1 - b.z0, L = Math.hypot(dx, dy, dz);
       c.setHex(b.c);
       this.beamPool.push(b.x0, b.y0, b.z0, Math.atan2(dx, dz), b.w * (0.4 + 0.6 * k), b.w * (0.4 + 0.6 * k), L, c.r * k, c.g * k, c.b * k, -Math.atan2(dy, Math.hypot(dx, dz)));
@@ -281,7 +281,7 @@ export class FX {
     this.ringPool.begin(); this.fillPool.begin();
     for (let i = this.rings.length - 1; i >= 0; i--) {
       const r = this.rings[i]; r.life -= dt;
-      if (r.life <= 0 || r.dead) { this.rings.splice(i, 1); continue; }
+      if (r.life <= 0 || r.dead) { this.rings[i] = this.rings[this.rings.length - 1]; this.rings.pop(); continue; }
       if (r.follow) { r.x = r.follow.x; r.z = r.follow.z; }
       const k = r.life / r.max; c.setHex(r.c);
       const rr = r.grow ? r.r * (1.1 - k) : r.r;

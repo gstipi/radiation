@@ -6,6 +6,7 @@ import { applyLimbAnimation } from '../render/geo.js';
 import { SpatialHash } from '../core/spatial.js';
 import { fx as R } from '../core/rng.js';
 import { ENEMIES, BOSSES, BIOME_PALETTE, hpScale, dmgScale, xpScale } from './enemyTypes.js';
+import { BIOMES } from '../world/biomes.js';
 
 const _q = [];
 // how each creature sounds when it is hunting you
@@ -27,6 +28,34 @@ export class Enemies {
     this.uid = 1; this.corpses = [];
   }
   reset() { this.list.length = 0; this.corpses.length = 0; }
+
+  // Building an enemy type's model costs 2-20 ms on a mid-range phone, which used to land in the frame
+  // its first pack spawned. Every few seconds, queue the types that can spawn around the player and
+  // build them one at a time when the browser reports idle time (setTimeout fallback where
+  // requestIdleCallback is missing).
+  prewarm() {
+    const g = this.g; if (g.inDungeon) return;
+    const P = g.player, biome = g.world.gen.biome(P.x, P.z), lvl = g.world.gen.areaLevel(P.x, P.z), B = BIOMES[biome];
+    const palKey = biome in BIOME_PALETTE ? biome : 'x', pal = BIOME_PALETTE[biome] || {};
+    this.warmQ = this.warmQ || [];
+    for (const [id, d] of Object.entries(ENEMIES)) {
+      if (d.minLvl > lvl + 3 || (B?.factions && !B.factions[d.faction]) || (d.biomes && !d.biomes.includes(biome))) continue;
+      const k = d.model + '|' + palKey;
+      if (!this.pools.has(k) && !this.warmQ.some((q) => q.k === k)) this.warmQ.push({ k, model: d.model, palKey, pal });
+    }
+    if (this.warmQ.length && !this.warmBusy) this.warmNext();
+  }
+  warmNext() {
+    const q = this.warmQ.shift(); if (!q) { this.warmBusy = false; return; }
+    this.warmBusy = true;
+    const run = (dl) => {
+      if (dl && dl.timeRemaining() < 6 && !dl.didTimeout) { this.warmQ.unshift(q); return schedule(); }
+      if (!this.pools.has(q.k)) this.pool(q.model, q.palKey, q.pal);
+      this.warmNext();
+    };
+    const schedule = () => (typeof requestIdleCallback === 'function' ? requestIdleCallback(run, { timeout: 1500 }) : setTimeout(run, 120));
+    schedule();
+  }
 
   pool(model, palKey, pal) {
     const k = model + '|' + palKey;
@@ -123,6 +152,7 @@ export class Enemies {
 
   update(dt) {
     const g = this.g, P = g.player, world = g.world;
+    this.warmT = (this.warmT ?? 1) - dt; if (this.warmT <= 0) { this.warmT = 3; this.prewarm(); }
     this.hash.clear();
     for (const e of this.list) if (e.alive) this.hash.insert(e);
     for (let i = this.list.length - 1; i >= 0; i--) {

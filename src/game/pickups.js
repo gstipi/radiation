@@ -19,7 +19,7 @@ export class Pickups {
     this.boxPool = new InstPool(scene, simpleGeo((g) => { g.add('boxb', { sx: 0.5, sy: 0.32, sz: 0.36 }, 0xffffff); g.add('box', { y: 0.33, sx: 0.52, sy: 0.04, sz: 0.2 }, 0x8a8a8a); }), mat, 32);
     this.bagPool = new InstPool(scene, simpleGeo((g) => { g.add('ico', { y: 0.3, sx: 0.65, sy: 0.55, sz: 0.55 }, 0x6a5a40); g.add('box', { y: 0.6, sx: 0.15, sy: 0.15, sz: 0.15 }, 0x4a3a2a); }), mat, 32);
     const beamGeo = new THREE.CylinderGeometry(0.12, 0.25, 4, 6, 1, true); beamGeo.translate(0, 2, 0);
-    this.beamPool = new InstPool(scene, beamGeo, new THREE.MeshBasicMaterial({ ...add, side: THREE.DoubleSide }), 32);
+    this.beamPool = new InstPool(scene, beamGeo, new THREE.MeshBasicMaterial({ ...add, side: THREE.DoubleSide, forceSinglePass: true }), 32);
   }
   reset() { this.list.length = 0; }
 

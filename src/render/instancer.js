@@ -1,6 +1,10 @@
 // Immediate-mode InstancedMesh pool: begin(), push(...) per instance, end().
 import * as THREE from 'three';
 
+// Shadow-casting instanced pools share their own depth material. Otherwise three's single default
+// depth material flips between instanced and regular meshes in the shadow pass, forcing a program
+// lookup (and garbage) on every switch.
+const INST_DEPTH = new THREE.MeshDepthMaterial();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
 
 export class InstPool {
@@ -18,8 +22,9 @@ export class InstPool {
     this.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
     this.mesh.castShadow = this.shadow;
+    if (this.shadow) this.mesh.customDepthMaterial = INST_DEPTH;
     this.mesh.renderOrder = this.order;
-    this.mesh.count = 0;
+    this.mesh.count = 0; this.mesh.visible = false;
     if (this.animAttr) this.geometry.setAttribute('iAnim', (this.anim = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3), 3)));
     if (this.extra) this.geometry.setAttribute(this.extra.name, (this.ex = new THREE.InstancedBufferAttribute(new Float32Array(cap * this.extra.size), this.extra.size)));
     if (this.anim) this.anim.setUsage(THREE.DynamicDrawUsage);
@@ -50,5 +55,6 @@ export class InstPool {
     if (this.anim) up(this.anim, 3);
     if (this.ex) up(this.ex, this.extra.size);
     this.mesh.count = n;
+    this.mesh.visible = n > 0; // empty pools skip the render path entirely
   }
 }

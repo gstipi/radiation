@@ -85,12 +85,32 @@ function h3(x, y, z, k) {
   return ((h >>> 0) / 4294967296) * 2 - 1;
 }
 
+// Growable float buffer backed by pooled Float32Arrays. Chunk building used to grow plain JS arrays
+// (boxed doubles, megabytes of garbage per chunk); these buffers are reused across builds.
+const _pool = new Map(); // size -> free arrays
+function takeBuf(n) { const l = _pool.get(n); return l && l.length ? l.pop() : new Float32Array(n); }
+function giveBuf(a) { if (a.length < 1024) return; let l = _pool.get(a.length); if (!l) _pool.set(a.length, (l = [])); if (l.length < 6) l.push(a); }
+class FBuf {
+  constructor() { this.a = null; this.length = 0; }
+  grow(n) { let c = this.a ? this.a.length * 2 : 4096; while (c < n) c *= 2; const b = takeBuf(c); if (this.a) { b.set(this.a.subarray(0, this.length)); giveBuf(this.a); } this.a = b; }
+  // push 1, 2, 3 or 9 values
+  push(a, b, c, d, e, f, g, h, i) {
+    const n = arguments.length, L = this.length;
+    if (!this.a || L + n > this.a.length) this.grow(L + n);
+    const A = this.a; A[L] = a;
+    if (n > 1) { A[L + 1] = b; if (n > 2) { A[L + 2] = c; if (n > 3) { A[L + 3] = d; A[L + 4] = e; A[L + 5] = f; A[L + 6] = g; A[L + 7] = h; A[L + 8] = i; } } }
+    this.length = L + n;
+  }
+  out() { return this.a ? this.a.slice(0, this.length) : new Float32Array(0); } // exact-size copy for the GPU
+  release() { if (this.a) giveBuf(this.a); this.a = null; this.length = 0; }
+}
+
 export class GeoBuilder {
   constructor(opts = {}) {
-    this.pos = []; this.nrm = []; this.col = []; this.uvs = []; this.lim = []; this.piv = []; this.count = 0;
+    this.pos = new FBuf(); this.nrm = new FBuf(); this.col = new FBuf(); this.uvs = new FBuf(); this.lim = new FBuf(); this.piv = new FBuf(); this.count = 0;
     this.anim = !!opts.anim; this.withUv = !!opts.uv;
     // surface texture coords (aTx = u, v, layer): projected along the primitive's own axes, per face
-    this.withTex = !!opts.tex; this.texOf = opts.texOf || null; this.texDefault = opts.texDefault ?? 0; this.txs = [];
+    this.withTex = !!opts.tex; this.texOf = opts.texOf || null; this.texDefault = opts.texDefault ?? 0; this.txs = new FBuf();
     this.aoBase = opts.aoBase; this.aoH = opts.aoH ?? 1.2; this.aoMin = opts.aoMin ?? 0.55;
   }
   // add(template, {x,y,z, sx,sy,sz, rx,ry,rz, parent, limb, px,py,pz, warp}, color, jitter, emissive)
@@ -139,7 +159,7 @@ export class GeoBuilder {
   // axis the face normal is closest to and project onto the other two (v = up on walls). Each
   // face is shifted by a whole number of tiles to keep the numbers small for mediump GPUs.
   _tex(e, p0, layer) {
-    const sc = TEX_SCALE[layer] ?? 0.5, W = this.pos, end = W.length, txs = this.txs;
+    const sc = TEX_SCALE[layer] ?? 0.5, W = this.pos.a, end = this.pos.length, txs = this.txs;
     const l0 = Math.hypot(e[0], e[1], e[2]) || 1, l1 = Math.hypot(e[4], e[5], e[6]) || 1, l2 = Math.hypot(e[8], e[9], e[10]) || 1;
     const a0 = e[0] / l0, a1 = e[1] / l0, a2 = e[2] / l0, b0 = e[4] / l1, b1 = e[5] / l1, b2 = e[6] / l1, c0 = e[8] / l2, c1 = e[9] / l2, c2 = e[10] / l2;
     const q = _tq;
@@ -174,13 +194,15 @@ export class GeoBuilder {
   empty() { return this.pos.length === 0; }
   build() {
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nrm, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
-    if (this.withUv) g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uvs, 2));
-    if (this.withTex) g.setAttribute('aTx', new THREE.Float32BufferAttribute(this.txs, 3));
-    if (this.anim) { g.setAttribute('aLimb', new THREE.Float32BufferAttribute(this.lim, 1)); g.setAttribute('aPivot', new THREE.Float32BufferAttribute(this.piv, 3)); }
+    const A = (b, n) => new THREE.BufferAttribute(b.out(), n);
+    g.setAttribute('position', A(this.pos, 3));
+    g.setAttribute('normal', A(this.nrm, 3));
+    g.setAttribute('color', A(this.col, 3));
+    if (this.withUv) g.setAttribute('uv', A(this.uvs, 2));
+    if (this.withTex) g.setAttribute('aTx', A(this.txs, 3));
+    if (this.anim) { g.setAttribute('aLimb', A(this.lim, 1)); g.setAttribute('aPivot', A(this.piv, 3)); }
     g.computeBoundingSphere();
+    for (const b of [this.pos, this.nrm, this.col, this.uvs, this.lim, this.piv, this.txs]) b.release(); // buffers go back to the pool
     return g;
   }
 }

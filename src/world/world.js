@@ -66,6 +66,7 @@ export class World {
   }
 
   dispose() {
+    this.job = null;
     for (const [k, c] of [...this.chunks]) this.unloadChunk(k, c);
     this.scene.remove(this.group);
   }
@@ -74,18 +75,28 @@ export class World {
 
   key(cx, cz) { return cx * 65536 + cz; }
 
-  update(px, pz, budgetMs = 5) {
+  // Chunks are built as resumable jobs (chunkSteps yields every few milliseconds of work), so one chunk
+  // never takes a whole frame: a mid-range phone spends 30-60 ms per chunk, which was a visible hitch.
+  // Chunks are wanted two rings out, so a job has many frames to finish before the player sees it;
+  // the player's own ring is still built synchronously if it is ever missing (teleports, very fast travel).
+  update(px, pz, budgetMs = 3) {
     const ccx = Math.floor(px / CHUNK), ccz = Math.floor(pz / CHUNK), R = this.loadRadius;
     const want = [];
     for (let dx = -R; dx <= R; dx++) for (let dz = -R; dz <= R; dz++) {
       const k = this.key(ccx + dx, ccz + dz);
-      if (!this.chunks.has(k)) want.push([ccx + dx, ccz + dz, dx * dx + dz * dz]);
+      if (!this.chunks.has(k)) want.push([ccx + dx, ccz + dz, dx * dx + dz * dz, k]);
     }
     want.sort((a, b) => a[2] - b[2]);
+    for (const w of want) if (w[2] <= 2) this.buildChunk(w[0], w[1]); // immediate ring: must exist now
     const t0 = performance.now();
-    for (const [cx, cz] of want) {
-      this.buildChunk(cx, cz);
-      if (performance.now() - t0 > budgetMs) break;
+    this.sliceEnd = t0 + budgetMs;
+    while (performance.now() - t0 < budgetMs) {
+      if (!this.job) {
+        const w = want.find((q) => !this.chunks.has(q[3]));
+        if (!w) break;
+        this.job = { k: w[3], it: this.chunkSteps(w[0], w[1]) };
+      }
+      if (this.job.it.next().done) this.job = null;
     }
     for (const [k, c] of this.chunks) {
       if (Math.abs(c.cx - ccx) > R + 1 || Math.abs(c.cz - ccz) > R + 1) this.unloadChunk(k, c);
@@ -105,7 +116,20 @@ export class World {
     if (this.onUnload) this.onUnload(c);
   }
 
+  // Build a chunk right now (drains an in-progress job for the same chunk instead of starting over).
   buildChunk(cx, cz) {
+    const k = this.key(cx, cz);
+    if (this.chunks.has(k)) return this.chunks.get(k);
+    let it;
+    if (this.job && this.job.k === k) { it = this.job.it; this.job = null; } else it = this.chunkSteps(cx, cz);
+    const prevEnd = this.sliceEnd; this.sliceEnd = Infinity; // synchronous: never pause
+    let r; do r = it.next(); while (!r.done);
+    this.sliceEnd = prevEnd;
+    return r.value;
+  }
+  sliceOver() { return performance.now() > this.sliceEnd; }
+
+  *chunkSteps(cx, cz) {
     const gen = this.gen, k = this.key(cx, cz);
     const x0 = cx * CHUNK, z0 = cz * CHUNK, step = CHUNK / N;
     const rng = new RNG(hash2(gen.seed, cx, cz));
@@ -139,6 +163,7 @@ export class World {
         c = mixColor(c, [0.09, 0.085, 0.06], wet * 0.6); h -= dep * 0.7 + wet * 0.05; poolAny = true;
       }
       hs[iz * V + ix] = h; cols[iz * V + ix] = c; pools[iz * V + ix] = pn;
+      if (ix === V - 1 && this.sliceOver()) yield;
     }
     const tg = new GeoBuilder();
     const txA = [], twA = [], wsum = new Float32Array(16);
@@ -170,7 +195,8 @@ export class World {
       if (flip) { groundTri(i00, i01, i11, t1); groundTri(i00, i11, i10, t2); } else { groundTri(i00, i01, i10, t1); groundTri(i10, i01, i11, t2); }
     }
     // --- road surface: 1 m grid laid exactly on the terrain facets, shaded per pixel ---
-    if (roadNear) { const rm = this.buildRoads(x0, z0, hs, vb, V, step); if (rm) chunk.meshes.push(rm); }
+    if (this.sliceOver()) yield;
+    if (roadNear) { const rm = yield* this.buildRoads(x0, z0, hs, vb, V, step); if (rm) chunk.meshes.push(rm); }
     const tgeo = tg.build();
     tgeo.setAttribute('aTx', new THREE.Float32BufferAttribute(txA, 3)); tgeo.setAttribute('aTw', new THREE.Float32BufferAttribute(twA, 2));
     const terrain = new THREE.Mesh(tgeo, this.terrainMat);
@@ -178,7 +204,8 @@ export class World {
     terrain.matrixAutoUpdate = false;
     chunk.meshes.push(terrain);
     // --- toxic pools: 1 m overlay carrying the signed shoreline field, shaded per pixel ---
-    if (poolAny) { const pm = this.buildPools(x0, z0, hs, V, step); if (pm) chunk.meshes.push(pm); }
+    if (poolAny) { const pm = yield* this.buildPools(x0, z0, hs, V, step); if (pm) chunk.meshes.push(pm); }
+    if (this.sliceOver()) yield;
 
     // --- props ---
     const gb = new GeoBuilder({ aoBase: 0, aoH: 1.6, aoMin: 0.58, tex: true, texOf: texLayer }), glow = new GeoBuilder();
@@ -193,9 +220,10 @@ export class World {
     gb.detail = sg;
     // extra builders (POIs) first so they reserve space
     for (const fn of this.extraBuilders) fn(chunk, rng, gb, glow, chunk.colliders, placed);
+    if (this.sliceOver()) yield;
 
     // street furniture along roads (guardrails, poles, signs, lamps, hydrants, junction lights, wrecks)
-    if (roadNear) this.dressRoads(chunk, rng, gb, sg, glow, placed, hs, V, step);
+    if (roadNear) yield* this.dressRoads(chunk, rng, gb, sg, glow, placed, hs, V, step);
 
     let count = 0;
     for (let i = 0; i < attempts && count < dens; i++) {
@@ -216,12 +244,14 @@ export class World {
       gb.aoBase = y - 0.1; sg.aoBase = y - 0.05;
       PROPS[type](gb, glow, x, y, z, rng, B, chunk.colliders, chunk);
       count++;
+      if (this.sliceOver()) yield;
     }
     // ground scatter (no collision): grass tufts, pebbles, debris
     for (let i = 0; i < 70; i++) {
       const x = x0 + rng.float(0, CHUNK), z = z0 + rng.float(0, CHUNK);
       const bid = gen.biome(x, z), B = BIOMES[bid];
       const onRoad = gen.road(x, z, bid);
+      if ((i & 15) === 15 && this.sliceOver()) yield;
       if ((onRoad > 0.4 && !rng.chance(0.18)) || gen.poolN(x, z) > -0.02) continue;
       const y = facetHeight(hs, V, step, x - x0, z - z0);
       sg.aoBase = y - 0.05;
@@ -236,8 +266,11 @@ export class World {
         for (let k = 0; k < n; k++) sg.add('blade', { x: x + rng.float(-0.12, 0.12), y, z: z + rng.float(-0.12, 0.12), sx: 0.07, sy: hh * rng.float(0.6, 1.2), ry: rng.float(0, 6.28), rx: rng.float(-0.35, 0.35), rz: rng.float(-0.35, 0.35) }, gc, 0.25);
       }
     }
+    if (this.sliceOver()) yield;
     if (!gb.empty()) { const m = new THREE.Mesh(gb.build(), this.propMat); m.castShadow = true; m.receiveShadow = true; m.matrixAutoUpdate = false; chunk.meshes.push(m); }
+    if (this.sliceOver()) yield;
     if (!sg.empty()) { const m = new THREE.Mesh(sg.build(), this.scatterMat); m.receiveShadow = true; m.matrixAutoUpdate = false; chunk.meshes.push(m); }
+    if (this.sliceOver()) yield;
     if (!glow.empty()) { const m = new THREE.Mesh(glow.build(), this.glowMat); m.matrixAutoUpdate = false; chunk.meshes.push(m); }
     for (const m of chunk.meshes) this.group.add(m);
 
@@ -257,7 +290,7 @@ export class World {
     return chunk;
   }
 
-  buildRoads(x0, z0, hs, vb, V, step) {
+  *buildRoads(x0, z0, hs, vb, V, step) {
     const gen = this.gen, R = 32, S = R + 1, N4 = S * S;
     const F = new Float32Array(N4 * 4), TT = new Float32Array(N4 * 4), Hh = new Float32Array(N4), DM = new Float32Array(N4), CT = new Uint8Array(N4), tint = new Float32Array(N4 * 3);
     const c = new THREE.Color();
@@ -265,6 +298,7 @@ export class World {
     const facetH = (lx, lz) => facetHeight(hs, V, step, lx, lz);
     let any = false;
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      if (i === 0 && j > 0 && this.sliceOver()) yield;
       const k = j * S + i, B = BIOMES[vb[Math.min(V - 1, Math.round(j / 2)) * V + Math.min(V - 1, Math.round(i / 2))]];
       const f = gen.roadFields(x0 + i, z0 + j, !!B.grid);
       F[k * 4] = f.a; F[k * 4 + 1] = f.b; F[k * 4 + 2] = f.gx; F[k * 4 + 3] = f.gz;
@@ -311,7 +345,7 @@ export class World {
   // Street furniture. Country roads and highways: a 2 m scan of each road field projects samples onto
   // the road edge (metres = field / gradient), then keeps the ones far enough apart per item kind.
   // City streets lie on a fixed 56 m grid, so their sidewalks and corners are walked directly.
-  dressRoads(chunk, rng, gb, sg, glow, placed, hs, V, step) {
+  *dressRoads(chunk, rng, gb, sg, glow, placed, hs, V, step) {
     const gen = this.gen, x0 = chunk.x0, z0 = chunk.z0, col = chunk.colliders, B0 = BIOMES[gen.biome(x0 + CHUNK / 2, z0 + CHUNK / 2)];
     if (!B0.density) return;
     const items = [], e = 0.6;
@@ -332,6 +366,7 @@ export class World {
     const fld = (x, z, which) => { const f = gen.roadFields(x, z, false); return which ? f.b : f.a; };
     for (const which of [0, 1]) { // 0 country, 1 highway
       for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
+        if (i === 0 && this.sliceOver()) yield;
         const x = x0 + i * 2 + 1, z = z0 + j * 2 + 1, f = fld(x, z, which);
         if (Math.abs(f) > 5) continue;
         const gx = (fld(x + e, z, which) - fld(x - e, z, which)) / (2 * e), gz = (fld(x, z + e, which) - fld(x, z - e, which)) / (2 * e), gl = Math.hypot(gx, gz);
@@ -359,6 +394,7 @@ export class World {
     // city: sidewalks 4.6 m from each grid line, corners get traffic lights
     const G = 56;
     for (const axis of [0, 1]) { // 0: lines x = k*G (street runs along z); 1: lines z = k*G
+      if (this.sliceOver()) yield;
       const lo = axis ? z0 : x0, k0 = Math.ceil((lo - 6) / G), k1 = Math.floor((lo + CHUNK + 6) / G);
       for (let k = k0; k <= k1; k++) for (const side of [-1, 1]) {
         const line = k * G + side * 4.6;
@@ -397,11 +433,12 @@ export class World {
   // Pool liquid: a 1 m grid over every cell near a shoreline. Each vertex carries the signed pool
   // field; the shader cuts a smooth organic shore, a wet-mud rim, scum, ripples and bubbles from it.
   // The surface sits over the dug-in basin and is lifted toward the middle so it reads as level water.
-  buildPools(x0, z0, hs, V, step) {
+  *buildPools(x0, z0, hs, V, step) {
     const gen = this.gen, R = 32, S = R + 1, P = new Float32Array(S * S), Hh = new Float32Array(S * S), col = new Float32Array(S * S * 3);
     const c = new THREE.Color();
     let any = false;
     for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+      if (i === 0 && j > 0 && this.sliceOver()) yield;
       const k = j * S + i, x = x0 + i, z = z0 + j, pn = gen.poolN(x, z);
       P[k] = pn; if (pn > -0.09) any = true;
       Hh[k] = facetHeight(hs, V, step, i, j) + 0.05 + smoothstep(-0.01, 0.13, pn) * 0.42;

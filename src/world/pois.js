@@ -20,7 +20,7 @@ export class POIs {
     const scene = game.renderer.scene;
     const add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
     const bg = new THREE.CylinderGeometry(0.35, 0.9, 40, 8, 1, true); bg.translate(0, 20, 0);
-    this.beamPool = new InstPool(scene, bg, new THREE.MeshBasicMaterial({ ...add, side: THREE.DoubleSide, fog: false }), 8);
+    this.beamPool = new InstPool(scene, bg, new THREE.MeshBasicMaterial({ ...add, side: THREE.DoubleSide, fog: false, forceSinglePass: true }), 8);
     const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     this.cratePool = new InstPool(scene, simpleGeo((g) => { g.add('boxb', { sx: 1.3, sy: 0.7, sz: 0.85 }, 0x4a5a32); g.add('box', { y: 0.72, sx: 1.34, sy: 0.12, sz: 0.89 }, 0x3a4a28); g.add('box', { y: 0.35, z: 0.43, sx: 0.3, sy: 0.2, sz: 0.04 }, 0xc8b040); g.add('box', { y: 0.35, sx: 1.36, sy: 0.08, sz: 0.9 }, 0x2a3220); }), mat, 16, { shadow: true });
     this.openPool = new InstPool(scene, simpleGeo((g) => { g.add('boxb', { sx: 1.3, sy: 0.7, sz: 0.85 }, 0x3a4628); g.add('box', { y: 0.9, z: -0.5, sx: 1.34, sy: 0.12, sz: 0.89, rx: -1.1 }, 0x2a3420); }), mat, 16);
