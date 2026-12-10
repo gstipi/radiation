@@ -1,6 +1,7 @@
 // Full-screen panels: title, difficulty, level-up, pause, settings, death, victory, hall of the dead.
 import { DIFFICULTY } from '../game/enemyTypes.js';
 import { fmtDist, fmtTime } from '../core/math.js';
+import { termBar } from '../game/inventory.js';
 
 // radiation trefoil for the title logo (an SVG, so it never turns into a colour emoji)
 const TREFOIL = `<svg class="trefoil" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="48" fill="#e0b040" stroke="#1a1408" stroke-width="4"/>${[60, 180, 300].map((a) => `<path d="M0 0 L${(40 * Math.sin((a - 30) * Math.PI / 180)).toFixed(1)} ${(-40 * Math.cos((a - 30) * Math.PI / 180)).toFixed(1)} A40 40 0 0 1 ${(40 * Math.sin((a + 30) * Math.PI / 180)).toFixed(1)} ${(-40 * Math.cos((a + 30) * Math.PI / 180)).toFixed(1)} Z" fill="#1a1408"/>`).join('')}<circle r="13" fill="#e0b040"/><circle r="8" fill="#1a1408"/></svg>`;
@@ -63,15 +64,19 @@ export class Screens {
     this.on('[data-a=go]', () => { g.settings.lastDiff = diff; g.settings.lastKit = kit; g.saveSettings(); g.newRun(diff, kit); });
   }
 
+  // level-up: pick a training entry from the field manual (terminal)
   levelUp(perks, onPick) {
-    const g = this.g;
-    this.show('level', `
-      <h2 class="lvlup">LEVEL ${g.player.level - g.player.pendingLevels + 1}</h2>
-      <div class="sub">Choose a perk</div>
+    const g = this.g, lvl = g.player.level - g.player.pendingLevels + 1;
+    const SEC = { general: 1, gun: 2, sniper: 3, melee: 4, demo: 5, engineer: 6 };
+    const page = (id) => { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 997; return String(h % 48 + 1).padStart(2, '0'); };
+    this.show('level', `<div class="crt"></div><div class="manual">
+      ${termBar('Field manual')}
+      <h2 class="lvlup">&gt; Level ${lvl} reached</h2>
+      <div class="sub">Training available. Select one entry:</div>
       <div class="cards perks">${perks.map((p, i) => {
-        const r = g.player.perks[p.id] || 0;
-        return `<button class="card perk" data-i="${i}"><div class="ptags">${p.tags.filter((t) => t !== 'general').map((t) => `<i class="t-${t}">${t}</i>`).join('')}</div><b>${p.name}</b><span>${p.desc}</span><div class="rank">${'◆'.repeat(r)}<em>${'◇'.repeat(p.max - r)}</em></div></button>`;
-      }).join('')}</div>`, 'center dim');
+        const r = g.player.perks[p.id] || 0, tag = p.tags.find((t) => t !== 'general') || 'general';
+        return `<button class="card perk" data-i="${i}"><div class="phead"><span class="psec">§${SEC[tag] || 1}.${page(p.id)}</span><b>${p.name}</b><div class="ptags">${p.tags.filter((t) => t !== 'general').map((t) => `<i class="t-${t}">${t}</i>`).join('')}</div></div><span class="pdesc">${p.desc}</span><div class="rank">RANK ${'■'.repeat(r)}<em>${'■'.repeat(r + 1 <= p.max ? 1 : 0)}</em><u>${'□'.repeat(Math.max(0, p.max - r - 1))}</u> <small>${r + 1}/${p.max}</small></div></button>`;
+      }).join('')}</div></div>`, 'center term');
     // short delay prevents accidental taps from the joystick thumb
     const cards = this.root.querySelectorAll('.perk');
     cards.forEach((c) => (c.disabled = true));
@@ -82,8 +87,8 @@ export class Screens {
   pause() {
     const g = this.g;
     this.show('pause', `
-      <h2>Paused</h2>
-      <div class="runinfo">${g.runInfoHtml()}</div>
+      <div class="hazard-head"><h2>Paused</h2></div>
+      <div class="plate runinfo">${g.runInfoHtml()}</div>
       <div class="menu">
         <button class="btn big" data-a="resume">Resume</button>
         <button class="btn" data-a="inv">Inventory</button>
@@ -99,19 +104,17 @@ export class Screens {
   }
 
   settings(back) {
-    const g = this.g, s = g.settings;
+    const g = this.g, s = g.settings, sys = g.theme.systemReduce;
+    const range = (k, label, min, max, step) => `<label><span>${label}</span><input type="range" min="${min}" max="${max}" step="${step}" data-s="${k}" value="${s[k]}"></label>`;
+    const sel = (k, label, opts) => `<label><span>${label}</span><select data-s="${k}">${opts.map(([v, n]) => `<option value="${v}" ${s[k] === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>`;
+    const chk = (k, label, on = s[k], dis = false) => `<label class="chk"><span>${label}</span><input type="checkbox" data-s="${k}" ${on ? 'checked' : ''} ${dis ? 'disabled' : ''}></label>`;
     this.show('settings', `
-      <h2>Settings</h2>
+      <div class="hazard-head"><h2>Settings</h2></div>
       <div class="settings">
-        <label>Sound effects <input type="range" min="0" max="1" step="0.05" data-s="sfxVol" value="${s.sfxVol}"></label>
-        <label>Music <input type="range" min="0" max="1" step="0.05" data-s="musicVol" value="${s.musicVol}"></label>
-        <label>Zoom <input type="range" min="0.7" max="1.4" step="0.05" data-s="zoom" value="${s.zoom}"></label>
-        <label>Auto-scrap junk <select data-s="autoScrap">${[['off', 'Off'], ['common', 'Commons'], ['uncommon', 'Up to uncommon'], ['rare', 'Up to rare']].map(([v, n]) => `<option value="${v}" ${s.autoScrap === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-        <label>Graphics <select data-s="quality">${['auto', 'low', 'medium', 'high'].map((q) => `<option ${s.quality === q ? 'selected' : ''}>${q}</option>`).join('')}</select></label>
-        <label class="chk"><input type="checkbox" data-s="dmgNumbers" ${s.dmgNumbers ? 'checked' : ''}> Damage numbers</label>
-        <label class="chk"><input type="checkbox" data-s="shake" ${s.shake ? 'checked' : ''}> Screen shake</label>
-        <label class="chk"><input type="checkbox" data-s="reduceFx" ${s.reduceFx || g.theme.systemReduce ? 'checked' : ''} ${g.theme.systemReduce ? 'disabled' : ''}> Reduce screen effects${g.theme.systemReduce ? ' (system setting)' : ''}</label>
-        <label class="chk"><input type="checkbox" data-s="fps" ${s.fps ? 'checked' : ''}> Show FPS</label>
+        <fieldset class="plate"><legend>Audio</legend>${range('sfxVol', 'Sound effects', 0, 1, 0.05)}${range('musicVol', 'Music', 0, 1, 0.05)}</fieldset>
+        <fieldset class="plate"><legend>Display</legend>${range('zoom', 'Zoom', 0.7, 1.4, 0.05)}${sel('quality', 'Graphics', ['auto', 'low', 'medium', 'high'].map((q) => [q, q[0].toUpperCase() + q.slice(1)]))}${chk('fps', 'Show FPS')}</fieldset>
+        <fieldset class="plate"><legend>Gameplay</legend>${sel('autoScrap', 'Auto-scrap junk', [['off', 'Off'], ['common', 'Commons'], ['uncommon', 'Up to uncommon'], ['rare', 'Up to rare']])}${chk('dmgNumbers', 'Damage numbers')}</fieldset>
+        <fieldset class="plate"><legend>Comfort</legend>${chk('shake', 'Screen shake')}${chk('reduceFx', 'Reduce screen effects' + (sys ? ' <em>(system)</em>' : ''), s.reduceFx || sys, sys)}</fieldset>
       </div>
       <div class="menu"><button class="btn big" data-a="back">Back</button></div>`, 'center dim');
     this.root.querySelectorAll('[data-s]').forEach((el) => el.addEventListener('input', () => {

@@ -166,7 +166,7 @@ export class Camps {
     this.stock(C);
     g.state = 'trade'; g.input.endJoy();
     this.C = C; this.tab = this.tab || 'buy'; this.sel = null;
-    g.screens.show('trade', this.tradeHtml());
+    g.screens.show('trade', this.tradeHtml(), 'term');
     this.bind();
   }
   refresh() { const el = document.querySelector('#scr-trade'); if (!el) return; el.innerHTML = this.tradeHtml(); this.bind(); }

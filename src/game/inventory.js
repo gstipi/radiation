@@ -104,7 +104,7 @@ export class Inventory {
   // ---------- UI ----------
   open() {
     const g = this.g; this.sel = null; this.fresh = false;
-    g.screens.show('inventory', this.render());
+    g.screens.show('inventory', this.render(), 'term');
     this.bind();
   }
   refresh() { const p = document.querySelector('#scr-inventory'); if (!p) return; p.innerHTML = this.render(); this.bind(); }
