@@ -128,7 +128,7 @@ export class GeoBuilder {
     if (jitter) { const j = 1 + (Math.random() * 2 - 1) * jitter; r *= j; g *= j; b *= j; }
     if (emissive) { r *= emissive; g *= emissive; b *= emissive; }
     // halo spots: glow builders (haloAll) record every piece, others only emissive ones
-    if (this.halos && (this.haloAll || emissive >= 1.2) && !Array.isArray(color)) {
+    if (this.halos && (this.haloAll || emissive >= 1.2) && !t.noHalo && !Array.isArray(color)) {
       _hc.set(0, /^(cyl|cone|boxb)/.test(name) ? 0.5 : 0, 0).applyMatrix4(_m);
       this.halos.push(_hc.x, _hc.y, _hc.z, color, Math.max(_s.x, _s.y, _s.z));
     }
