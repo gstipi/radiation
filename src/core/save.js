@@ -1,4 +1,6 @@
 // localStorage persistence: settings, suspend-save for the current run, Hall of the Dead, lifetime stats.
+// no real run gets this far; larger values came from the vault-distance bug
+export const BAD_DIST = 50000;
 const K = { settings: 'rad.settings', run: 'rad.run', hall: 'rad.hall', life: 'rad.life' };
 const get = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
 const set = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } };
@@ -12,11 +14,16 @@ export const Save = {
   run() { return get(K.run, null); },
   saveRun(data) { set(K.run, data); },
   clearRun() { try { localStorage.removeItem(K.run); } catch { /* ignore */ } },
-  hall() { return get(K.hall, []); },
+  // records written while vaults counted toward the furthest distance (~283 km) can't be recovered: show them as unknown
+  hall() { const h = get(K.hall, []); let fix = false; for (const r of h) if (r.maxDist > BAD_DIST) { r.maxDist = null; r.prog = null; fix = true; } if (fix) set(K.hall, h); return h; },
   addHall(rec) { const { photo, ...r } = rec; const h = get(K.hall, []); h.unshift(r); set(K.hall, h.slice(0, 30)); },
   // attach a Polaroid thumbnail to a hall record; only the 20 newest keep theirs (localStorage space)
   setHallPhoto(date, thumb) { const h = get(K.hall, []), r = h.find((x) => x.date === date); if (!r) return; r.thumb = thumb; h.forEach((x, i) => { if (i >= 20) delete x.thumb; }); set(K.hall, h); },
-  life() { return { totalKills: 0, bestDist: 0, bestLevel: 0, bosses: 0, wins: 0, runs: 0, ...get(K.life, {}) }; },
+  life() {
+    const l = { totalKills: 0, bestDist: 0, bestLevel: 0, bosses: 0, wins: 0, runs: 0, ...get(K.life, {}) };
+    if (l.bestDist > BAD_DIST) { l.bestDist = Math.max(0, ...this.hall().map((r) => r.maxDist || 0)); set(K.life, l); }
+    return l;
+  },
   saveLife(l) { set(K.life, l); },
 };
 

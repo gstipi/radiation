@@ -34,7 +34,18 @@ export const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
 export const BRANCHES = [['vitals', 'Vitals'], ['arsenal', 'Arsenal'], ['survival', 'Survival'], ['trade', 'Trade'], ['recon', 'Recon']];
 
 export const Meta = {
-  load() { try { return { iso: 0, total: 0, up: {}, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { iso: 0, total: 0, up: {} }; } },
+  load() {
+    let m;
+    try { m = { iso: 0, total: 0, up: {}, ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { m = { iso: 0, total: 0, up: {} }; }
+    if (!m.fix1) { // one-time: vault visits used to count as ~283 km and paid tens of thousands of isotopes; wipe Shelters built on that
+      if (m.total > 5000) {
+        m = { iso: 0, total: 0, up: {} };
+        try { const run = JSON.parse(localStorage.getItem('rad.run') || 'null'); if (run?.meta) { run.meta = null; localStorage.setItem('rad.run', JSON.stringify(run)); } } catch { /* no run */ }
+      }
+      m.fix1 = true; this.save(m);
+    }
+    return m;
+  },
   save(m) { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch { /* storage full */ } },
   rank(m, id) { return m.up[id] || 0; },
   nextCost(m, id) { const u = UPGRADE_BY_ID[id], r = this.rank(m, id); return r < u.costs.length ? u.costs[r] : null; },
@@ -54,7 +65,7 @@ export function runMeta(m) {
 
 // Isotopes for a finished run (death or victory). Expeditions pay half (they are about a third as long).
 export function isotopesFor(rec) {
-  const prog = rec.prog ?? rec.maxDist;
+  const prog = Math.min(3600, rec.prog ?? rec.maxDist ?? 0); // capped: a run is 2.8 km (as if) to the Epicenter
   const base = prog / 20 + rec.kills / 12 + (rec.bosses || 0) * 30 + (rec.vaults || 0) * 15 + rec.level * 3 + (rec.won ? 150 : 0);
   const diff = { survivor: 0.8, wastelander: 1, hardcore: 1.4 }[rec.diff] ?? 1;
   return Math.max(1, Math.round(base * diff * (rec.mode === 'expedition' ? 0.5 : 1)));

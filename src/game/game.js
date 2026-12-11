@@ -8,7 +8,7 @@ import { Meta, runMeta, isotopesFor } from './meta.js';
 import { BIOMES } from '../world/biomes.js';
 import { Input } from '../core/input.js';
 import { RNG, fx as R, hash2 } from '../core/rng.js';
-import { Save, KITS } from '../core/save.js';
+import { Save, KITS, BAD_DIST } from '../core/save.js';
 import { fmtDist, fmtTime } from '../core/math.js';
 import { Audio } from '../audio/sfx.js';
 import { Player, xpForLevel } from './player.js';
@@ -174,7 +174,7 @@ export class Game {
     for (const w of P.weapons) if (w) w.reloadT = 0;
     P.recalc(true);
     P.hp = Math.min(P.maxHp, d.p.hp);
-    this.time = d.time; this.maxDist = d.maxDist; this.won = d.won; this.bossesKilled = d.bossesKilled || 0;
+    this.time = d.time; this.maxDist = d.maxDist > BAD_DIST ? Math.hypot(d.p.x, d.p.z) : d.maxDist; // repair saves hit by the vault-distance bug this.won = d.won; this.bossesKilled = d.bossesKilled || 0;
     for (const s of this.systems) s.load?.(d.sys?.[s.name]);
     this.world.ensureAround(P.x, P.z);
     this.renderer.snap(P.x, P.y, P.z);
@@ -381,7 +381,7 @@ export class Game {
     if (this.interactable && input.consume('interact')) this.interactable.action();
     else input.consume('interact');
     const d = Math.hypot(P.x, P.z);
-    if (d > this.maxDist) this.maxDist = d;
+    if (!this.inDungeon && d > this.maxDist) this.maxDist = d; // vault interiors sit ~200 km out (dungeon ORIGIN): never count them
     if (this.mode === 'expedition') this.gen.levelCap = Math.floor(1 + this.time / 60 * 1.1); // rushing can't outrun your build
     // level-ups
     if (P.pendingLevels > 0 && this.state === 'play' && !P.dead) this.levelUp();
