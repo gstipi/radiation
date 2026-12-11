@@ -23,6 +23,9 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 
 /* HUD: scrap-metal plates. Textures come from ui/theme.js (--grain, --rivet, --hazard, --tape, --cracks, --doseface). */
 #hud { position: absolute; inset: 0; pointer-events: none; z-index: 3;
+  /* layout grid: left column (badge, BAG, dosimeter) | middle column (HP bar; weapon panel + pause) | radar */
+  --L: calc(8px + var(--safe-l)); --T: calc(12px + var(--safe-t)); --midx: calc(var(--L) + 54px); --rowb: calc(var(--T) + 46px);
+  --midw: clamp(170px, calc(100vw - 186px - var(--safe-l) - var(--safe-r)), 300px);
   --plate: linear-gradient(180deg, rgba(58, 54, 46, 0.9), rgba(30, 27, 22, 0.9));
   --rivets: var(--rivet) left 3px top 3px / 7px no-repeat, var(--rivet) right 3px top 3px / 7px no-repeat, var(--rivet) left 3px bottom 3px / 7px no-repeat, var(--rivet) right 3px bottom 3px / 7px no-repeat;
   --bevel: inset 0 1px 0 rgba(255, 240, 210, 0.16), inset 0 -2px 0 rgba(0, 0, 0, 0.45), 0 2px 5px rgba(0, 0, 0, 0.55); }
@@ -37,14 +40,14 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .lvl small { font-size: 8px; letter-spacing: 0.12em; opacity: 0.75; }
 .lvl span { font-size: 19px; text-shadow: 0 1px 0 rgba(255, 236, 190, 0.5), 0 -1px 0 rgba(40, 24, 6, 0.45); }
 /* BAG tab hanging under the level badge: the obvious way into the inventory (the badge works too) */
-.btn.bagbtn { position: absolute; left: calc(8px + var(--safe-l)); top: calc(55px + var(--safe-t)); width: 46px; height: 22px; padding: 0; display: flex; align-items: center; justify-content: center; gap: 2px;
+.btn.bagbtn { position: absolute; left: var(--L); top: var(--rowb); width: 46px; height: 22px; padding: 0; display: flex; align-items: center; justify-content: center; gap: 2px;
   font-family: var(--stencil); font-size: 10px; letter-spacing: 0.06em; color: #f0c860; border: 0; border-radius: 0 0 5px 5px; text-shadow: 0 1px 0 #000;
   background: var(--grain), linear-gradient(180deg, #4a453b, #2a2620); box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.16), inset 0 -2px 0 rgba(0, 0, 0, 0.5), 0 2px 5px rgba(0, 0, 0, 0.55); }
 .btn.bagbtn svg { width: 14px; height: 14px; fill: currentColor; }
 .btn.bagbtn.fresh::after { content: ''; position: absolute; right: -3px; top: -3px; width: 9px; height: 9px; border-radius: 50%; background: #7aff5a; box-shadow: 0 0 6px #7aff5a, 0 0 0 1.5px #142a0c; animation: freshdot 1.2s ease-in-out infinite alternate; }
 @keyframes freshdot { to { opacity: 0.45; } }
 .reduce-fx .btn.bagbtn.fresh::after { animation: none; }
-.bars { width: min(calc(100vw - 228px - var(--safe-l) - var(--safe-r)), 230px); }
+.bars { width: var(--midw); }
 .hpbar { position: relative; height: 20px; padding: 3px; border-radius: 2px; background: var(--grain), var(--plate); box-shadow: var(--bevel); }
 .hpbar > div { position: absolute; left: 3px; right: 3px; top: 3px; bottom: 3px; }
 .hpghost, .hpfill, .radfill { transform-origin: left; will-change: transform; }
@@ -61,7 +64,7 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .subline .rad { color: var(--rad); }
 #statusTxt { color: var(--amber); }
 /* dosimeter: printed face texture + a needle rotated by transform */
-.dosimeter { position: absolute; left: calc(8px + var(--safe-l)); top: calc(82px + var(--safe-t)); width: 46px; height: 46px; border-radius: 50%; background: var(--doseface) center / 100% 100%; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6); }
+.dosimeter { position: absolute; left: var(--L); top: calc(var(--rowb) + 28px); width: 46px; height: 46px; border-radius: 50%; background: var(--doseface) center / 100% 100%; box-shadow: 0 2px 5px rgba(0, 0, 0, 0.6); }
 .needle { position: absolute; left: calc(50% - 1px); top: 8px; width: 2px; height: 16px; border-radius: 1px; background: linear-gradient(#c01810 0 70%, #1a1612 0); transform-origin: 50% 100%; will-change: transform; transform: rotate(-2.3rad); }
 .dosecap { position: absolute; left: calc(50% - 3px); top: 21px; width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #8a8272, #1a1612); }
 .topright { position: absolute; right: calc(8px + var(--safe-r)); top: calc(12px + var(--safe-t)); display: flex; flex-direction: column; align-items: flex-end; }
@@ -72,25 +75,26 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .sweep { position: absolute; inset: 4px; border-radius: 50%; overflow: hidden; pointer-events: none; will-change: transform; animation: spin 4s linear infinite;
   background: conic-gradient(from 0deg, rgba(154, 255, 64, 0) 0deg 290deg, rgba(154, 255, 64, 0.08) 320deg, rgba(154, 255, 64, 0.3) 358deg, rgba(210, 255, 160, 0.75) 359.5deg, rgba(154, 255, 64, 0) 360deg); }
 @keyframes spin { to { transform: rotate(360deg); } }
-.maplabel { font-size: 10px; text-align: right; margin-top: 4px; padding: 3px 7px; line-height: 1.4; border-radius: 2px; background: rgba(14, 12, 9, 0.62); border-right: 2px solid rgba(224, 176, 80, 0.6); text-shadow: 0 1px 2px #000; max-width: 52vw; }
+.maplabel { width: 108px; box-sizing: border-box; font-size: 10px; text-align: center; margin-top: 6px; white-space: nowrap; padding: 3px 7px; line-height: 1.4; border-radius: 2px; background: rgba(14, 12, 9, 0.62); border-top: 2px solid rgba(224, 176, 80, 0.6); text-shadow: 0 1px 2px #000; }
+#biomeName { overflow: hidden; text-overflow: ellipsis; }
 #biomeName { color: #d8d0bc; }
 #epiDist { color: var(--rad); font-weight: 700; } #epiDist span { color: #d8d0bc; font-weight: 400; }
-.btn.pause { position: absolute; top: calc(12px + var(--safe-t)); right: calc(124px + var(--safe-r)); width: 36px; height: 36px; padding: 0; display: flex; align-items: center; justify-content: center; color: #d8c8a0; border: 0; border-radius: 3px; background: var(--rivets), var(--grain), var(--plate); box-shadow: var(--bevel); }
+.btn.pause { position: absolute; top: calc(var(--rowb) + 82px); left: var(--L); width: 46px; height: 32px; padding: 0; display: flex; align-items: center; justify-content: center; color: #d8c8a0; border: 0; border-radius: 3px; background: var(--rivets), var(--grain), var(--plate); box-shadow: var(--bevel); }
 .btn.pause svg { width: 18px; height: 18px; fill: currentColor; filter: none; }
-.bossbar { position: absolute; left: 50%; transform: translateX(-50%); top: calc(168px + var(--safe-t)); width: min(80vw, 420px); text-align: center; }
+.bossbar { position: absolute; left: 50%; transform: translateX(-50%); top: calc(182px + var(--safe-t)); width: min(84vw, 420px); text-align: center; }
 .bossname { font-family: var(--stencil); font-size: 14px; letter-spacing: 0.1em; color: #ff8060; text-shadow: 0 1px 3px #000, 0 0 6px #000; margin-bottom: 4px; text-transform: uppercase; }
 .bosstrack { position: relative; height: 16px; padding: 3px; border-radius: 2px; background: var(--hazard) 0 0 / 16px 16px; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.6); }
 .bosstrack::before { content: ''; position: absolute; inset: 3px; background: #120f0c; }
 .bossfill { position: relative; height: 100%; transform-origin: left; background: linear-gradient(180deg, #ff6a48, #b01c10 60%, #6a0e08); transition: transform 0.15s; }
 /* toasts: strips of duct tape with stencilled text */
-.toasts { position: absolute; left: 50%; transform: translateX(-50%); top: calc(176px + var(--safe-t)); transition: top 0.2s; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 92vw; }
+.toasts { position: absolute; left: 50%; transform: translateX(-50%); top: calc(186px + var(--safe-t)); transition: top 0.2s; display: flex; flex-direction: column; align-items: center; gap: 5px; width: 92vw; }
 .toast { font-family: var(--stencil); font-size: 13px; letter-spacing: 0.04em; padding: 6px 16px 5px; background: var(--tape) 0 0 / 128px 100%; text-shadow: 0 1px 0 rgba(0, 0, 0, 0.8), 0 0 6px rgba(0, 0, 0, 0.5); max-width: 100%; text-align: center; line-height: 1.25;
   clip-path: polygon(3px 0, calc(100% - 4px) 0, 100% 22%, calc(100% - 3px) 48%, 100% 74%, calc(100% - 2px) 100%, 4px 100%, 0 78%, 3px 52%, 0 26%);
   animation: tin 0.25s ease-out; transition: opacity 0.5s, transform 0.5s; }
 .toast.out { opacity: 0; transform: translateY(-8px); }
 @keyframes tin { from { opacity: 0; transform: translateY(8px) scaleX(0.9); } }
 /* weapon panel */
-.weaponpanel { position: absolute; left: calc(62px + var(--safe-l)); top: calc(66px + var(--safe-t)); min-width: 128px; max-width: min(46vw, 230px); padding: 5px 12px 6px; border-radius: 3px; text-align: left; cursor: pointer; background: var(--rivets), var(--grain), var(--plate); box-shadow: var(--bevel); }
+.weaponpanel { position: absolute; left: var(--midx); top: var(--rowb); width: var(--midw); padding: 5px 12px 6px; border-radius: 3px; text-align: left; cursor: pointer; background: var(--rivets), var(--grain), var(--plate); box-shadow: var(--bevel); }
 .wmode { font-family: var(--stencil); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--amber); margin-bottom: 2px; }
 .whand { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 8px; }
 .whand + .whand { margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(0, 0, 0, 0.5); box-shadow: 0 -1px 0 rgba(255, 240, 210, 0.08); }
@@ -129,11 +133,16 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
   background: var(--grain) padding-box, linear-gradient(180deg, rgba(58, 54, 46, 0.96), rgba(30, 27, 22, 0.96)) padding-box, var(--hazard) border-box; background-size: auto, auto, 16px 16px;
   text-shadow: 0 1px 0 #000; box-shadow: 0 3px 10px rgba(0,0,0,0.6); animation: pulse 1.2s infinite; }
 @keyframes pulse { 50% { transform: translateX(-50%) scale(1.05); } }
-#hud.boss .toasts { top: calc(218px + var(--safe-t)); }
+#hud.boss .toasts { top: calc(232px + var(--safe-t)); }
+@media (max-width: 359px) {
+  #hud { --midw: calc(100vw - 166px - var(--safe-l) - var(--safe-r)); }
+  .radar { width: 88px; height: 88px; } #minimap { width: 80px; height: 80px; } .maplabel { width: 88px; font-size: 9px; padding: 3px 4px; }
+}
 @media (orientation: landscape) and (max-height: 560px) {
-  .bossbar { top: calc(14px + var(--safe-t)); width: min(calc(100vw - 480px), 400px); }
-  .toasts { top: calc(64px + var(--safe-t)); width: min(calc(100vw - 480px), 560px); }
-  #hud.boss .toasts { top: calc(64px + var(--safe-t)); }
+  /* between the middle column and the radar */
+  .bossbar, .toasts { left: calc(var(--midx) + var(--midw) + 16px); right: calc(132px + var(--safe-r)); width: auto; transform: none; }
+  .bossbar { top: calc(14px + var(--safe-t)); }
+  .toasts, #hud.boss .toasts { top: calc(64px + var(--safe-t)); }
 }
 .reduce-fx .sweep { animation: none; opacity: 0; }
 .reduce-fx .interact, .reduce-fx .hpbar.low::before { animation: none; }

@@ -90,10 +90,10 @@ export class HUD {
 
   toast(text, color = '#e8e0d0', dur = 3) {
     const t = document.createElement('div'); t.className = 'toast'; t.style.color = color; t.textContent = text;
-    t.style.rotate = ((this.toastN++ % 3) - 1) * 0.7 + 'deg';
+    t.style.rotate = ((this.toastN++ % 3) - 1) * 0.5 + 'deg';
     this.q.toasts.appendChild(t);
     setTimeout(() => t.classList.add('out'), dur * 1000); setTimeout(() => t.remove(), dur * 1000 + 600);
-    const all = this.q.toasts.children; if (all.length > 4) all[0].remove();
+    const all = this.q.toasts.children; if (all.length > 3) all[0].remove(); // at most three strips
     return t;
   }
 
@@ -161,9 +161,9 @@ export class HUD {
     this.set('cracks', Q.cracks.style, Math.max(0, Math.min(1, (0.4 - P.hp / P.maxHp) / 0.25)).toFixed(2), 'opacity');
     // location
     const gen = g.world.gen, b = gen.biome(P.x, P.z);
-    this.set('bn', Q.bn, `${g.inDungeon ? g.dungeon.name : BIOMES[b].name} · Lv ${gen.areaLevel(P.x, P.z)}`);
+    this.set('bn', Q.bn, g.inDungeon ? g.dungeon.name : BIOMES[b].name);
     const de = gen.distToEpicenter(P.x, P.z);
-    this.set('ed', Q.ed, `<span>${g.env.clockStr()}</span> · ` + (g.won ? `☢ ${fmtDist(Math.hypot(P.x, P.z))} from home` : `☢ ${fmtDist(de)}`), 'innerHTML');
+    this.set('ed', Q.ed, `<span>Lv ${gen.areaLevel(P.x, P.z)} · ${g.env.clockStr()}</span><br>` + (g.won ? `☢ ${fmtDist(Math.hypot(P.x, P.z))} home` : `☢ ${fmtDist(de)}`), 'innerHTML');
     // boss bar
     const boss = g.activeBoss;
     this.set('bossv', Q.boss, boss ? 'bossbar' : 'bossbar hidden', 'className');

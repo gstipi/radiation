@@ -60,18 +60,21 @@ export class Overlay {
     // off-screen markers (bosses, lairs, POIs)
     for (const m of g.markers()) {
       R.project(m.x, m.y || 0, m.z, P);
-      const pad = 26, on = P.x > pad && P.x < R.w - pad && P.y > 90 && P.y < R.h - 120;
+      // edge arrows stay inside a frame that keeps clear of the HUD (top cluster, action buttons)
+      const pad = 26, top = Math.min(R.h * 0.46, g.activeBoss ? 240 : 188), bot = Math.min(R.h * 0.3, 190);
+      const on = P.x > pad && P.x < R.w - pad && P.y > top && P.y < R.h - bot;
       if (on && !m.always) continue;
-      const cx = R.w / 2, cy = R.h / 2;
+      const cx = R.w / 2, cy = (top + R.h - bot) / 2;
       let dx = P.x - cx, dy = P.y - cy;
-      const sx = (R.w / 2 - pad) / Math.abs(dx || 1e-3), sy = (R.h / 2 - 110) / Math.abs(dy || 1e-3), s = Math.min(sx, sy, 1);
+      const sx = (R.w / 2 - pad) / Math.abs(dx || 1e-3), sy = (dy < 0 ? cy - top : R.h - bot - cy) / Math.abs(dy || 1e-3), s = Math.min(sx, sy, 1);
       const px = on ? P.x : cx + dx * s, py = on ? P.y - 30 : cy + dy * s;
       const a = Math.atan2(dy, dx);
       ctx.save(); ctx.translate(px, py);
       if (!on) { ctx.rotate(a); ctx.fillStyle = m.color; ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-6, -8); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fill(); ctx.rotate(-a); }
       ctx.font = '700 11px ui-monospace, monospace'; ctx.fillStyle = m.color; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
       const label = m.label + (m.dist ? ' ' + m.dist : '');
-      ctx.strokeText(label, 0, on ? 0 : 20); ctx.fillText(label, 0, on ? 0 : 20);
+      const hw = ctx.measureText(label).width / 2, lx = Math.max(8 + hw, Math.min(R.w - 8 - hw, px)) - px; // keep the text on screen
+      ctx.strokeText(label, lx, on ? 0 : 20); ctx.fillText(label, lx, on ? 0 : 20);
       ctx.restore();
     }
   }
