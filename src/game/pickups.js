@@ -26,11 +26,21 @@ export class Pickups {
   add(kind, x, z, value = 1, extra = {}) {
     const y = this.g.world.gen.height(x, z);
     const p = { kind, x, z, y, h: 0.6, vy: 3 + R.float(0, 2), vx: R.float(-1.5, 1.5), vz: R.float(-1.5, 1.5), value, t: 0, ox: x, oz: z, ok: false, ...extra };
-    if (kind === 'xp' && this.list.length > 350) { // merge into an existing orb
-      const o = this.list.find((q) => q.kind === 'xp'); if (o) { o.value += value; return o; }
-    }
+    if (this.list.length >= 350) this.trim(); // full: make room (never hide new drops in some far-away orb)
     this.list.push(p);
     return p;
+  }
+
+  // drop the stalest pickup, preferring ones left far behind; rare-or-better items are kept
+  trim() {
+    const P = this.g.player; let bi = -1, bs = -1;
+    for (let i = 0; i < this.list.length; i++) {
+      const p = this.list[i];
+      if (p.kind === 'item' && p.item.rarity >= 2) continue;
+      const s = p.t + (Math.hypot(p.x - P.x, p.z - P.z) > 30 ? 1e4 : 0);
+      if (s > bs) { bs = s; bi = i; }
+    }
+    if (bi >= 0) { this.list[bi] = this.list[this.list.length - 1]; this.list.pop(); }
   }
 
   dropXp(x, z, total) {
@@ -103,7 +113,8 @@ export class Pickups {
         if (this.collect(p)) { this.list[i] = this.list[this.list.length - 1]; this.list.pop(); continue; }
         if (auto && (!this.fullHint || performance.now() - this.fullHint > 4000)) { this.fullHint = performance.now(); g.overlay.text(P.x, P.y + 2.2, P.z, this.fullText(p), '#a09880', 13); }
       }
-      if (p.t > 240 && p.kind !== 'item') { this.list[i] = this.list[this.list.length - 1]; this.list.pop(); }
+      // supplies fade after 4 min; items you left behind (over 100 m away, 5 min old) too, except epic and legendary
+      if (p.kind !== 'item' ? p.t > 240 : p.t > 300 && d > 100 && p.item.rarity < 3) { this.list[i] = this.list[this.list.length - 1]; this.list.pop(); }
     }
   }
 
