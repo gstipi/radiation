@@ -63,7 +63,7 @@ export class Screens {
         <span class="ftab">FILE ${String(i + 1).padStart(2, '0')}</span><span class="clip"></span>
         <b>${k.name}</b><span class="loadout">${kitIcons(k)}</span><span class="desc">${k.locked ? k.unlock : k.desc}</span>
         ${k.locked ? '<span class="stamp lock">LOCKED</span>' : '<span class="stamp ok">ASSIGNED</span>'}</button>`).join('')}</div>
-      <div class="menu row"><button class="btn" data-a="back">Back</button><button class="btn big go" data-a="go">Descend</button></div>`, 'center');
+      <div class="menu row setupbar"><button class="btn" data-a="back">Back</button><button class="btn big go" data-a="go">Explore</button></div>`, 'center');
     let diff = g.settings.lastDiff || 'wastelander', kit = g.settings.lastKit || 'scav', mode = g.settings.lastMode || 'full';
     if (!kits.find((k) => k.id === kit && !k.locked)) kit = 'scav';
     const sync = () => { this.root.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('sel', b.dataset.m === mode)); this.root.querySelectorAll('[data-d]').forEach((b) => b.classList.toggle('sel', b.dataset.d === diff)); this.root.querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('sel', b.dataset.k === kit)); };
@@ -152,7 +152,7 @@ export class Screens {
       <div class="isobank plate">${ISO} <b>${m.iso}</b> isotopes <small>· upgrades apply from your next run</small></div>
       <div class="btabs">${BRANCHES.map(([id, n]) => `<button class="btn ${id === tab ? 'on' : ''}" data-b="${id}">${n}</button>`).join('')}</div>
       <div class="upgs">${rows}</div>
-      <div class="menu"><button class="btn big" data-a="back">Back</button></div>`, 'center dim');
+      <div class="menu setupbar"><button class="btn big" data-a="back">Back</button></div>`, 'center dim');
     this.on('[data-b]', (e, b) => { this.shelterTab = b.dataset.b; this.shelter(); });
     this.on('[data-u]', (e, b) => { if (Meta.buy(m, b.dataset.u)) g.audio.play('rare'); this.shelter(); });
     this.on('[data-a=back]', () => this.title());

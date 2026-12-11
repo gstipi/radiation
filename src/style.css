@@ -200,6 +200,13 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 #scr-diff h2, #scr-hall h2 { font-family: var(--stencil); font-size: 24px; letter-spacing: 0.12em; text-transform: uppercase; color: #ffc860; text-shadow: 0 2px 0 #000; }
 #scr-diff h3 { font-family: var(--stencil); font-weight: 400; color: #b8a888; }
 #scr-diff, #scr-hall { background: radial-gradient(ellipse at 50% 40%, rgba(12, 10, 7, 0.72), rgba(8, 6, 4, 0.92)); }
+/* run setup: compact enough to fit a phone, and Back / Explore pinned to the bottom so they never scroll away */
+#scr-diff, #scr-shelter { padding-bottom: 0; }
+#scr-diff h2 { margin: 0 0 10px; }
+#scr-diff h3 { margin: 12px 0 10px; }
+.menu.setupbar { position: sticky; bottom: 0; z-index: 2; width: calc(100% + 36px); margin: 12px -18px 0; padding: 14px 18px calc(12px + var(--safe-b)); justify-content: center;
+  background: linear-gradient(180deg, rgba(8, 6, 4, 0), rgba(8, 6, 4, 0.92) 30%); }
+#scr-diff > .menu.setupbar:last-child, #scr-shelter > .menu.setupbar:last-child { margin-bottom: 0; }
 /* tall content must stay scrollable to its top: centre with auto margins instead of justify-content */
 #scr-diff, #scr-hall, #scr-death, #scr-victory, #scr-pause, #scr-settings, #scr-level, #scr-shelter { justify-content: flex-start; }
 #scr-diff > :first-child, #scr-hall > :first-child, #scr-death > :first-child, #scr-victory > :first-child, #scr-pause > :first-child, #scr-settings > :first-child, #scr-shelter > :first-child, #scr-level > :last-child { margin-top: auto; }
@@ -217,7 +224,7 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 #scr-title .foot { text-shadow: 0 1px 2px #000; }
 /* run setup */
 .diffsel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: min(94vw, 600px); }
-.card.diff, .card.mode { width: auto; align-items: center; text-align: center; padding: 10px 8px; border: 0; border-radius: 3px; color: #e8d8b4;
+.card.diff, .card.mode { width: auto; align-items: center; text-align: center; padding: 8px 8px; gap: 3px; border: 0; border-radius: 3px; color: #e8d8b4;
   background: var(--grain), linear-gradient(180deg, #3e3a32, #24211c); box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.15), inset 0 -2px 0 rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.5); }
 .card.diff b, .card.mode b { font-family: var(--stencil); font-weight: 400; font-size: 15px; letter-spacing: 0.06em; color: #e8d8b4; }
 .card.diff .skulls { font-size: 15px; color: #c8b890; letter-spacing: 3px; }
@@ -225,13 +232,13 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .card.diff.sel, .card.mode.sel { box-shadow: inset 0 0 0 2px #ffc860, inset 0 0 18px rgba(255, 190, 80, 0.25), 0 2px 10px rgba(0, 0, 0, 0.6); }
 .card.diff.sel b, .card.diff.sel .skulls, .card.mode.sel b { color: #ffc860; }
 .card.diff[data-d=hardcore].sel { box-shadow: inset 0 0 0 2px #ff6040, inset 0 0 18px rgba(255, 80, 40, 0.25), 0 2px 10px rgba(0, 0, 0, 0.6); } .card.diff[data-d=hardcore].sel b, .card.diff[data-d=hardcore].sel .skulls { color: #ff7a58; }
-.dossiers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(44vw, 170px), 1fr)); gap: 14px 10px; width: min(94vw, 620px); padding-top: 8px; }
-.card.dossier { position: relative; width: auto; padding: 14px 12px 12px; border: 0; border-radius: 2px 6px 3px 3px; color: #3a2a14; text-shadow: none; rotate: var(--rot);
+.dossiers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(44vw, 170px), 1fr)); gap: 13px 10px; width: min(94vw, 620px); padding-top: 8px; }
+.card.dossier { position: relative; width: auto; padding: 12px 11px 10px; gap: 5px; border: 0; border-radius: 2px 6px 3px 3px; color: #3a2a14; text-shadow: none; rotate: var(--rot);
   background: var(--paper); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.55), inset 0 0 18px rgba(120, 80, 30, 0.25); transition: transform 0.15s, box-shadow 0.15s; }
 .card.dossier .ftab { position: absolute; left: 10px; top: -11px; padding: 1px 10px 0; font-size: 9px; letter-spacing: 0.12em; color: #5a4220; background: var(--paper); border-radius: 4px 4px 0 0; box-shadow: 0 -2px 3px rgba(0, 0, 0, 0.25); }
 .card.dossier .clip { position: absolute; right: 14px; top: -8px; width: 10px; height: 26px; border: 2px solid #8a8a8e; border-radius: 6px; box-shadow: 1px 1px 1px rgba(0, 0, 0, 0.4); }
 .card.dossier b { font-family: var(--stencil); font-weight: 400; font-size: 16px; letter-spacing: 0.04em; color: #2a1c0c; }
-.card.dossier .loadout { display: flex; gap: 4px; height: 50px; }
+.card.dossier .loadout { display: flex; gap: 4px; height: 42px; }
 .card.dossier .loadout .ic { position: relative; inset: auto; flex: 1; max-width: 64px; height: 100%; border-radius: 2px; background-color: rgba(60, 40, 15, 0.14); box-shadow: inset 0 0 0 1px rgba(90, 60, 25, 0.25); }
 .card.dossier .loadout .ic.unknown { display: flex; align-items: center; justify-content: center; font-style: normal; font-family: var(--stencil); font-size: 24px; color: rgba(60, 40, 15, 0.45); }
 .card.dossier .desc { font-size: 11px; color: #5a4424; line-height: 1.35; }
@@ -239,7 +246,7 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .card.dossier.locked { opacity: 1; filter: grayscale(0.7) brightness(0.72); }
 .stamp { position: absolute; font-family: var(--stencil); text-transform: uppercase; letter-spacing: 0.08em; border: 3px solid currentColor; border-radius: 4px; padding: 2px 8px 1px; pointer-events: none; mix-blend-mode: multiply;
   -webkit-mask-image: var(--stampmask); mask-image: var(--stampmask); -webkit-mask-size: 128px 64px; mask-size: 128px 64px; }
-.card.dossier .stamp { right: 10px; top: 52px; font-size: 14px; rotate: -12deg; }
+.card.dossier .stamp { right: 10px; top: 44px; font-size: 14px; rotate: -12deg; }
 .card.dossier .stamp.lock { color: #9a2018; opacity: 0.85; }
 .card.dossier .stamp.ok { color: #1e5a26; opacity: 0; transform: scale(1.6); transition: opacity 0.12s, transform 0.12s; }
 .card.dossier.sel .stamp.ok { opacity: 0.85; transform: none; }
@@ -326,7 +333,7 @@ h1.win { color: var(--rad); font-size: clamp(26px, 8vw, 46px); letter-spacing: 0
 /* isotopes and the Shelter */
 .isoic { width: 1.05em; height: 1.05em; vertical-align: -0.15em; color: #9aff40; filter: drop-shadow(0 0 3px rgba(154, 255, 64, 0.5)); }
 .modesel { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: min(94vw, 600px); margin-bottom: 8px; }
-.card.mode { align-items: center; text-align: center; padding: 9px 8px; border: 0; border-radius: 3px; color: #e8d8b4; background: var(--grain), linear-gradient(180deg, #3e3a32, #24211c); box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.15), inset 0 -2px 0 rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.5); }
+.card.mode { align-items: center; text-align: center; padding: 8px 8px 7px; gap: 3px; border: 0; border-radius: 3px; color: #e8d8b4; background: var(--grain), linear-gradient(180deg, #3e3a32, #24211c); box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.15), inset 0 -2px 0 rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.5); }
 .card.mode b { font-family: var(--stencil); font-weight: 400; font-size: 15px; letter-spacing: 0.06em; color: #e8d8b4; }
 #scr-title .btn.shelterbtn span { margin-left: 8px; font-family: ui-monospace, monospace; font-size: 13px; color: #9aff40; text-transform: none; }
 .isoline { margin-top: 10px; font-weight: 700; color: #b8ff80; text-shadow: 0 0 10px rgba(154, 255, 64, 0.35); } .isoline em { font-style: normal; font-weight: 400; color: var(--dim); }
