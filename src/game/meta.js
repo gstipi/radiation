@@ -20,6 +20,7 @@ export const UPGRADES = [
   { id: 'rad', branch: 'survival', name: 'Lead Lining', costs: [50, 90, 140], desc: (n) => `+${8 * n}% radiation resist`, mods: (n) => ({ radResist: 0.08 * n }) },
   { id: 'speed', branch: 'survival', name: 'Trail Legs', costs: [60, 110, 170], desc: (n) => `+${4 * n}% move speed`, mods: (n) => ({ speedPct: 0.04 * n }) },
   { id: 'dash', branch: 'survival', name: 'Light Pack', costs: [250], desc: () => '+1 dash charge', mods: () => ({ dashCharges: 1 }) },
+  { id: 'lab', branch: 'survival', name: 'Mutagen Lab', costs: [120, 260], desc: (n) => ['', 'Mutations offer 4 choices', 'Mutations offer 4 choices and one reroll'][n] },
   { id: 'gear', branch: 'survival', name: 'Quartermaster', costs: [70, 140, 260], desc: (n) => ['', 'Start with uncommon armor', 'Start with uncommon armor and helmet', 'Start with rare armor and helmet'][n] },
   // Trade
   { id: 'barter', branch: 'trade', name: 'Haggler', costs: [40, 80, 130], desc: (n) => `-${8 * n}% trader prices` },
@@ -61,7 +62,7 @@ export function runMeta(m) {
   for (const u of UPGRADES) if (u.mods && r(u.id)) for (const [k, v] of Object.entries(u.mods(r(u.id)))) mods[k] = (mods[k] || 0) + v;
   return {
     mods, rarity: r('armory'), meds: r('meds'), ammo: 1 + 0.5 * r('ammo'), grenades: r('ammo'), gear: r('gear'),
-    barter: 1 - 0.08 * r('barter'), caps: 40 * r('stash'), scrap: 25 * r('stash'), bag: 4 * r('bag'), perks: r('perk'),
+    mutChoices: 3 + (r('lab') >= 1 ? 1 : 0), mutRerolls: r('lab') >= 2 ? 1 : 0, barter: 1 - 0.08 * r('barter'), caps: 40 * r('stash'), scrap: 25 * r('stash'), bag: 4 * r('bag'), perks: r('perk'),
   };
 }
 

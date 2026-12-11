@@ -6,6 +6,7 @@ import { World } from '../world/world.js';
 import { WorldGen, EXPEDITION_DIST } from '../world/worldgen.js';
 import { Meta, runMeta, isotopesFor } from './meta.js';
 import { condSet, condIds, condNames, encodeSeed, Daily, dailyScore } from './conditions.js';
+import { rollMutations, MUT_BY_ID } from './mutations.js';
 import { BIOMES } from '../world/biomes.js';
 import { Input } from '../core/input.js';
 import { RNG, fx as R, hash2 } from '../core/rng.js';
@@ -66,7 +67,7 @@ export class Game {
     this.systems = []; // optional extra systems (POIs, bosses, weather...) with update(dt)/reset()/render()
     this.dayNight = null;
     this.unlocks = { kits: () => { const l = Save.life(); return KITS.map((k) => ({ ...k, locked: !k.test(l) })); } };
-    this.debug = { makeWeapon, randomItem, RNG, rollPerks, itemPower };
+    this.debug = { makeWeapon, randomItem, RNG, rollPerks, itemPower, rollMutations };
     this.bosses = this.addSystem(new Bosses(this));
     this.pois = this.addSystem(new POIs(this));
     this.env = this.addSystem(new Environment(this));
@@ -171,7 +172,7 @@ export class Game {
     this.initRunSystems();
     const P = this.player;
     setUid(d.uid || 1);
-    Object.assign(P, { x: d.p.x, z: d.p.z, level: d.p.level, xp: d.p.xp, perks: d.p.perks, backpackMax: d.p.bag || P.backpackMax, rad: d.p.rad, meds: d.p.meds, antirad: d.p.antirad, scrap: d.p.scrap, caps: d.p.caps, grenades: d.p.grenades, kills: d.p.kills });
+    Object.assign(P, { x: d.p.x, z: d.p.z, level: d.p.level, xp: d.p.xp, perks: d.p.perks, backpackMax: d.p.bag || P.backpackMax, muts: d.p.muts || [], mutTier: d.p.mutTier || 0, pendingMuts: d.p.pendingMuts || 0, revived: !!d.p.revived, rad: d.p.rad, meds: d.p.meds, antirad: d.p.antirad, scrap: d.p.scrap, caps: d.p.caps, grenades: d.p.grenades, kills: d.p.kills });
     P.ammo = { ...P.ammo, ...d.p.ammo };
     P.equip = d.p.equip; P.backpack = d.p.backpack;
     if (d.p.weapons.length === 4) P.weapons = d.p.weapons;
@@ -195,7 +196,7 @@ export class Game {
     const strip = (it) => (it ? { ...it, reloadT: 0 } : null);
     Save.saveRun({
       v: 1, seed: this.seed, diff: this.diffId, kit: this.kitId, mode: this.mode, meta: this.runMeta, isoPaid: this.isoPaid || 0, conds: condIds(this.conds), daily: this.daily, time: this.time, maxDist: this.maxDist, won: this.won, bossesKilled: this.bossesKilled, uid: nextUid(),
-      p: { x: this.inDungeon ? this.dungeon.E.x : P.x, z: this.inDungeon ? this.dungeon.E.z + 2.5 : P.z, hp: P.hp, bag: P.backpackMax, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
+      p: { x: this.inDungeon ? this.dungeon.E.x : P.x, z: this.inDungeon ? this.dungeon.E.z + 2.5 : P.z, hp: P.hp, bag: P.backpackMax, muts: P.muts, mutTier: P.mutTier, pendingMuts: P.pendingMuts, revived: P.revived, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
       sys: Object.fromEntries(this.systems.filter((s) => s.save).map((s) => [s.name, s.save()])),
     });
   }
@@ -207,7 +208,7 @@ export class Game {
   // render the carried items' inventory icons in idle time
   warmIcons() { const P = this.player; for (const it of [...P.weapons, ...Object.values(P.equip), ...P.backpack]) if (it) this.icons.warm(it); }
   quitToTitle() { this.persist(); this.toTitle(); }
-  abandon() { this.player.die('their own hand'); }
+  abandon() { this.player.revived = true; this.player.die('their own hand'); } // no Second Heart for giving up
   toTitle() {
     this.hud.show(false); this.state = 'title'; this.player && (this.player.rig.root.visible = false);
     this.enemies?.reset(); this.pickups?.reset(); this.combat?.reset(); this.fx.clear();
@@ -274,7 +275,7 @@ export class Game {
 
   makeRecord(cause, won) {
     const P = this.player;
-    return { cause, won, level: P.level, kills: P.kills, maxDist: this.maxDist, prog: this.maxDist * (this.gen.span || 1), time: this.time, diff: this.diffId, diffName: this.diff.name, mode: this.mode || 'full', vaults: this.bunkers.cleared?.size || 0, conds: condIds(this.conds), daily: this.daily, code: encodeSeed(this.seed, this.mode, condIds(this.conds)), date: Date.now(), epitaph: R.pick(EPITAPHS), bosses: this.bossesKilled };
+    return { cause, won, level: P.level, kills: P.kills, maxDist: this.maxDist, prog: this.maxDist * (this.gen.span || 1), time: this.time, diff: this.diffId, diffName: this.diff.name, mode: this.mode || 'full', vaults: this.bunkers.cleared?.size || 0, muts: [...P.muts], conds: condIds(this.conds), daily: this.daily, code: encodeSeed(this.seed, this.mode, condIds(this.conds)), date: Date.now(), epitaph: R.pick(EPITAPHS), bosses: this.bossesKilled };
   }
   applyLifetime(rec, win = false) {
     const before = this.unlocks.kits().filter((k) => !k.locked).map((k) => k.id);
@@ -393,6 +394,7 @@ export class Game {
     if (this.mode === 'expedition') this.gen.levelCap = Math.floor(1 + this.time / 60 * 1.1); // rushing can't outrun your build
     // level-ups
     if (P.pendingLevels > 0 && this.state === 'play' && !P.dead) this.levelUp();
+    else if (P.pendingMuts > 0 && this.state === 'play' && !P.dead) this.mutate();
     this.updateAtmosphere(P.x, P.z, dt);
     this.renderer.follow(P.x, P.y, P.z, dt);
     this.updateMusic();
@@ -434,6 +436,21 @@ export class Game {
       P.heal(P.maxHp * 0.25, true);
       this.resume();
     });
+  }
+
+  // radiation threshold crossed: choose a mutation (or resist it)
+  mutate() {
+    const P = this.player, M = this.runMeta || {};
+    const offers = rollMutations(this.rng, P.muts, M.mutChoices || 3);
+    if (!offers.length) { P.pendingMuts = 0; return; }
+    this.state = 'mutation'; this.input.endJoy();
+    this.audio.play('rare');
+    this.fx.burst(P.x, P.y + 1, P.z, 26, 0x9aff40, { glow: true, speed: 4, up: 5, life: 1 });
+    this.screens.mutation(offers, M.mutRerolls || 0, (m) => {
+      P.pendingMuts--;
+      if (m) { P.muts.push(m.id); P.recalc(); this.hud.toast(`Mutation: ${m.name}`, '#9aff40', 4); }
+      this.resume();
+    }, () => rollMutations(this.rng, P.muts, M.mutChoices || 3));
   }
 
   updateAtmosphere(x, z, dt) {

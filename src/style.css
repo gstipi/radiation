@@ -208,9 +208,9 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
   background: linear-gradient(180deg, rgba(8, 6, 4, 0), rgba(8, 6, 4, 0.92) 30%); }
 #scr-diff > .menu.setupbar:last-child, #scr-shelter > .menu.setupbar:last-child, #scr-conds > .menu.setupbar:last-child, #scr-daily > .menu.setupbar:last-child { margin-bottom: 0; }
 /* tall content must stay scrollable to its top: centre with auto margins instead of justify-content */
-#scr-diff, #scr-hall, #scr-death, #scr-victory, #scr-pause, #scr-settings, #scr-level, #scr-shelter, #scr-conds, #scr-daily { justify-content: flex-start; }
-#scr-diff > :first-child, #scr-hall > :first-child, #scr-death > :first-child, #scr-victory > :first-child, #scr-pause > :first-child, #scr-settings > :first-child, #scr-shelter > :first-child, #scr-conds > :first-child, #scr-daily > :first-child, #scr-level > :last-child { margin-top: auto; }
-#scr-diff > :last-child, #scr-hall > :last-child, #scr-death > :last-child, #scr-victory > :last-child, #scr-pause > :last-child, #scr-settings > :last-child, #scr-shelter > :last-child, #scr-conds > :last-child, #scr-daily > :last-child, #scr-level > :last-child { margin-bottom: auto; }
+#scr-diff, #scr-hall, #scr-death, #scr-victory, #scr-pause, #scr-settings, #scr-level, #scr-shelter, #scr-conds, #scr-daily, #scr-mut { justify-content: flex-start; }
+#scr-diff > :first-child, #scr-hall > :first-child, #scr-death > :first-child, #scr-victory > :first-child, #scr-pause > :first-child, #scr-settings > :first-child, #scr-shelter > :first-child, #scr-conds > :first-child, #scr-daily > :first-child, #scr-level > :last-child, #scr-mut > :last-child { margin-top: auto; }
+#scr-diff > :last-child, #scr-hall > :last-child, #scr-death > :last-child, #scr-victory > :last-child, #scr-pause > :last-child, #scr-settings > :last-child, #scr-shelter > :last-child, #scr-conds > :last-child, #scr-daily > :last-child, #scr-level > :last-child, #scr-mut > :last-child { margin-bottom: auto; }
 /* title */
 #scr-title { background: radial-gradient(ellipse at 50% 38%, rgba(10, 8, 6, 0.15), rgba(10, 8, 6, 0.8) 75%), linear-gradient(180deg, rgba(10,8,6,0.7), rgba(10,8,6,0.1) 40%, rgba(10,8,6,0.85)); }
 .title { display: flex; flex-direction: column; align-items: center; }
@@ -378,6 +378,15 @@ h1.win { color: var(--rad); font-size: clamp(26px, 8vw, 46px); letter-spacing: 0
 .dailyscore { margin-top: 8px; font-size: 14px; color: #e8dcc0; } .dailyscore b { font-size: 20px; color: #ffc860; }
 .seedline { margin-top: 8px; font-size: 12px; color: var(--dim); display: flex; align-items: center; justify-content: center; gap: 8px; } .seedline b { font-family: ui-monospace, monospace; letter-spacing: 0.1em; color: #e8dcc0; }
 #scr-death .btn.tiny, #scr-victory .btn.tiny { padding: 5px 10px; font-size: 11px; }
+
+/* mutation bio-scan: the terminal in radioactive green */
+.screen.term.mut { --amb: #9aff40; --amb-hi: #d0ff9a; --amb-dim: #5aa02a; --amb-line: rgba(154, 255, 64, 0.3); --amb-faint: rgba(154, 255, 64, 0.07); --ink: #e0f4c8; --dim: #8ab070;
+  color: var(--amb); text-shadow: 0 0 6px rgba(120, 255, 40, 0.35); background: radial-gradient(ellipse at 50% 40%, #0e2008 0%, #071204 60%, #030702 100%); }
+.card.perk.mutcard .mup { color: #b8ff80; } .card.perk.mutcard .mdown { color: #ff8a6a; font-size: 12px; }
+.muttags span { color: #9aff40; border-color: rgba(154, 255, 64, 0.5); background: rgba(10, 30, 4, 0.5); }
+.chip.mut { color: #9aff40; border-color: rgba(154, 255, 64, 0.4); }
+#scr-mut .btnrow { margin-top: 4px; } #scr-mut .btnrow .btn { height: 42px; }
+#scr-mut .lvlup { color: #d0ff9a; }
 
 /* inventory + trader: an amber CRT terminal. One tile size, one button size, one section style. */
 .screen.term { --amb: #ffb340; --amb-hi: #ffd890; --amb-dim: #b07a24; --amb-line: rgba(255, 179, 64, 0.3); --amb-faint: rgba(255, 179, 64, 0.07); --ink: #f2dcb0; --dim: #b8945a; --line: var(--amb-line);

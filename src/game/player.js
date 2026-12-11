@@ -1,6 +1,7 @@
 // Player: movement, dash, auto-aim/fire, reload, consumables, radiation, leveling, rig animation.
 import * as THREE from 'three';
 import { buildPlayer, buildWeaponMesh } from '../render/models.js';
+import { MUT_AT, mutMods, mutFlags } from './mutations.js';
 import { computeStats } from './stats.js';
 import { perkMods } from './perks.js';
 import { itemMods, weaponRuntime, nextUid, RARITY } from './loot.js';
@@ -34,6 +35,7 @@ export class Player {
     this.meds = 3; this.antirad = 1; this.scrap = 0; this.caps = 0;
     this.grenades = 2; this.grenadeT = 0;
     this.rad = 0; this.radRate = 0; this.dead = false; this.burnT = 0; this.burnDps = 0;
+    this.muts = []; this.mutFlags = {}; this.mutTier = 0; this.pendingMuts = 0; this.revived = false; this.auraT = 0;
     this.dashCharges = 1; this.dashT = 0; this.dashCd = 0; this.invuln = 0; this.dashDir = { x: 0, z: 1 };
     this.target = null; this.targetT = 0; this.swingT = 0; this.recoil = 0; this.recoilSide = 0; this.walk = 0; this.spin = 0;
     this.idleT = 0; this.healHot = 0; this.hurtFlash = 0; this.noise = 0; this.frenzyStacks = 0; this.frenzyT = 0;
@@ -50,7 +52,8 @@ export class Player {
 
   recalc(fill = false) {
     const prevMax = this.S ? this.maxHp : 0;
-    const sources = [perkMods(this.perks), { maxHp: (this.level - 1) * 3 }, this.g.runMeta?.mods, this.g.conds?.glass ? { dmgPct: 0.5, maxHpPct: -0.5 } : null]; // + Shelter upgrades, Glass Cannon
+    const sources = [perkMods(this.perks), { maxHp: (this.level - 1) * 3 }, this.g.runMeta?.mods, this.g.conds?.glass ? { dmgPct: 0.5, maxHpPct: -0.5 } : null, mutMods(this.muts)]; // + Shelter upgrades, Glass Cannon, mutations
+    this.mutFlags = mutFlags(this.muts);
     for (const k in this.equip) if (this.equip[k]) sources.push(itemMods(this.equip[k]));
     for (const w of this.weapons) if (w) sources.push(itemMods(w));
     for (const b of this.buffs) sources.push(b.mods);
@@ -140,7 +143,7 @@ export class Player {
   addRad(n) { this.rad = Math.min(1000, this.rad + n * (1 - Math.min(0.9, this.S.radResist))); }
   knock(vx, vz) { this.kx += vx; this.kz += vz; }
   // set on fire (enemy flamers): damage over time, refreshed by further hits
-  ignite(dps, dur) { const on = this.burnT > 0; this.burnDps = on ? Math.max(this.burnDps, dps) : dps; this.burnT = Math.max(this.burnT || 0, dur); }
+  ignite(dps, dur) { if (this.mutFlags.fireWeak) dps *= 1.5; const on = this.burnT > 0; this.burnDps = on ? Math.max(this.burnDps, dps) : dps; this.burnT = Math.max(this.burnT || 0, dur); }
 
   hurt(dmg, sx, sz, o = {}) {
     if (this.dead || this.invuln > 0 || this.g.godMode) return 0;
@@ -162,6 +165,11 @@ export class Player {
   }
   die(cause) {
     if (this.dead) return;
+    if (this.mutFlags.revive && !this.revived) { // Second Heart
+      this.revived = true; this.hp = this.maxHp * 0.5; this.invuln = 2.5; this.burnT = 0;
+      const g = this.g; g.fx.burst(this.x, this.y + 1, this.z, 30, 0x9aff40, { glow: true, speed: 6, up: 5, life: 0.9 }); g.fx.ring(this.x, this.y + 0.1, this.z, 5, 0x9aff40, 0.5, { grow: true });
+      g.hud.toast('Your second heart kicks in.', '#9aff40', 4); g.audio.play('heal'); return;
+    }
     this.dead = true; this.cause = cause;
     this.g.onPlayerDeath(cause);
   }
@@ -240,11 +248,15 @@ export class Player {
     // --- regen & radiation ---
     if (this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + S.regen * dt);
     const hot = g.conds?.hot ? 2 : 1; // Hot Zone: double exposure, half the clearing
-    const env = (world.gen.radAt(this.x, this.z) + world.hazardRad(this.x, this.z) + (g.env?.radBonus || 0)) * hot;
+    let env = (world.gen.radAt(this.x, this.z) + world.hazardRad(this.x, this.z) + (g.env?.radBonus || 0)) * hot;
+    if (this.mutFlags.gills && !g.inDungeon) { const pl = world.gen.pool(this.x, this.z); if (pl > 0.3) { env = Math.max(0, env - 6 * pl * hot); this.heal(6 * pl * dt, true); } } // Rad Gills
     this.radRate = env * (1 - Math.min(0.9, S.radResist));
     // the body clears low-level exposure: 0.35/s near the start, slowing to 0.2/s far out, so late hot zones build up
     const far = Math.min(1, Math.max(0, ((this.g.gen.areaLevel?.(this.x, this.z) ?? 1) - 6) / 20));
-    this.rad = Math.max(0, Math.min(1000, this.rad + (this.radRate - (0.35 - 0.15 * far) / hot) * dt));
+    this.rad = Math.max(0, Math.min(1000, this.rad + (this.radRate - (0.35 - 0.15 * far) / hot * (this.mutFlags.slowClear ? 0.6 : 1)) * dt));
+    // mutations: each radiation threshold, once per run
+    while (this.mutTier < MUT_AT.length && this.rad >= MUT_AT[this.mutTier]) { this.mutTier++; this.pendingMuts++; }
+    if (this.mutFlags.aura) this.glowAura(dt);
     if (this.hp > this.maxHp) this.hp = this.maxHp;
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 1.5);
     // burning
@@ -256,6 +268,16 @@ export class Player {
     // buffs
     for (let i = this.buffs.length - 1; i >= 0; i--) { this.buffs[i].t -= dt; if (this.buffs[i].t <= 0) { this.buffs.splice(i, 1); this.recalc(); } }
     this.animate(dt, moving, mag);
+  }
+
+  // Glow Skin: burn creatures within 3.5 m every half second
+  glowAura(dt) {
+    const g = this.g;
+    g.fx.glow(this.x, this.y + 0.9, this.z, 3.2, 0x9aff40, 0.22);
+    this.auraT -= dt; if (this.auraT > 0) return;
+    this.auraT = 0.5;
+    const dmg = (3 + this.level * 1.1) * 0.5;
+    for (const e of g.enemies.hash.query(this.x, this.z, 3.5, [])) if (e.alive && !e.hidden && Math.hypot(e.x - this.x, e.z - this.z) < 3.5 + e.r) g.combat.damage(e, dmg, { noCrit: true, noProc: true, quiet: true });
   }
 
   startReload(it, w) { if (it.reloadT > 0 || it.magAmmo >= w.mag) return; it.reloadT = w.reload; this.idleT = 0; this.g.audio.play('reload'); }

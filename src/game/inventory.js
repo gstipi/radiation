@@ -3,6 +3,7 @@ import { RARITY, LEGENDARY, itemPower, scrapValue, weaponRuntime, itemMods, upgr
 import { WEAPONS, FAMILIES, AMMO } from './weapons.js';
 import { fmtStat, STAT_LABELS } from './stats.js';
 import { MAX_MEDS, MAX_ANTIRAD } from './player.js';
+import { MUT_BY_ID } from './mutations.js';
 
 // terminal title bar shared by the inventory and trader screens
 export const termBar = (what) => `<div class="termbar"><span>WASTELINK OS v0.77 · ${what}</span><span class="cur">█</span></div>`;
@@ -155,6 +156,7 @@ export class Inventory {
     h += `<div class="sect">Supplies</div><div class="btnrow"><button class="btn" data-act="medkit" ${P.meds <= 0 || P.hp >= P.maxHp ? 'disabled' : ''}>✚ Medkit <b>${P.meds}</b></button><button class="btn" data-act="antirad" ${P.antirad <= 0 || P.rad <= 0 ? 'disabled' : ''}>☢ Rad-X <b>${P.antirad}</b></button></div>`;
     h += `<div class="sect">Workbench <span>⚙ ${P.scrap}</span></div><div class="btnrow">${RECIPES.map((r) => `<button class="btn" data-act="craft" data-r="${r.id}" ${P.scrap < r.cost || (r.ok && !r.ok(P)) ? 'disabled' : ''}>${r.short || r.name} <b>${r.cost}⚙</b></button>`).join('')}</div>`;
     const perks = Object.entries(P.perks);
+    if (P.muts?.length) h += `<div class="sect">Mutations</div><div class="chips">${P.muts.map((id) => { const m = MUT_BY_ID[id]; return `<span class="chip mut" title="${m.up} / ${m.down}">${m.name}</span>`; }).join('')}</div>`;
     if (perks.length) h += `<div class="sect">Perks</div><div class="chips">${perks.map(([id, r]) => `<span class="chip">${this.g.perkName(id)}${r > 1 ? ` <b>${r}</b>` : ''}</span>`).join('')}</div>`;
     return h;
   }

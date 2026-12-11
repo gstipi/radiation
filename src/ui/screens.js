@@ -5,6 +5,7 @@ import { termBar } from '../game/inventory.js';
 import { Meta, UPGRADES, BRANCHES } from '../game/meta.js';
 import { CONDITIONS, condMult, condNames, decodeSeed, daily, Daily, shareText } from '../game/conditions.js';
 import { KITS } from '../core/save.js';
+import { MUT_BY_ID } from '../game/mutations.js';
 
 // radiation trefoil for the title logo (an SVG, so it never turns into a colour emoji)
 const TREFOIL = `<svg class="trefoil" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="48" fill="#e0b040" stroke="#1a1408" stroke-width="4"/>${[60, 180, 300].map((a) => `<path d="M0 0 L${(40 * Math.sin((a - 30) * Math.PI / 180)).toFixed(1)} ${(-40 * Math.cos((a - 30) * Math.PI / 180)).toFixed(1)} A40 40 0 0 1 ${(40 * Math.sin((a + 30) * Math.PI / 180)).toFixed(1)} ${(-40 * Math.cos((a + 30) * Math.PI / 180)).toFixed(1)} Z" fill="#1a1408"/>`).join('')}<circle r="13" fill="#e0b040"/><circle r="8" fill="#1a1408"/></svg>`;
@@ -139,7 +140,7 @@ export class Screens {
 
   // seed code, conditions and the daily score on the death / victory screen
   runExtras(rec) {
-    let h = '';
+    let h = this.mutTags(rec.muts);
     if (rec.conds?.length) h += `<div class="condtags">${rec.conds.map((id) => `<span>${CONDITIONS.find((c) => c.id === id)?.name}</span>`).join('')}</div>`;
     if (rec.daily) h += `<div class="dailyscore">Daily score <b>${rec.score}</b>${rec.newBest ? ' · new best!' : ` · best ${rec.best}`}</div>`;
     if (rec.code && !rec.daily) h += `<div class="seedline">Seed <b>${rec.code}</b> <button class="btn tiny" data-a="seed">Copy</button></div>`;
@@ -149,6 +150,24 @@ export class Screens {
     this.on('[data-a=seed]', (e, b) => { navigator.clipboard?.writeText(rec.code).then(() => { b.textContent = 'Copied'; }, () => {}); });
     this.on('[data-a=sharedaily]', (e, b) => { const D = daily(new Date(rec.date)); this.share(shareText({ ...D, key: rec.daily }, Daily.get(rec.daily)), b); });
   }
+
+  // mutation: a bio-scan terminal offers mutations (upside + drawback); resist to skip
+  mutation(offers, rerolls, onPick, reroll) {
+    const g = this.g, P = g.player;
+    this.show('mut', `<div class="crt"></div><div class="manual">
+      ${termBar('Bio-scan')}
+      <h2 class="lvlup">&gt; Cellular mutation detected</h2>
+      <div class="sub">Radiation ${Math.round(P.rad)} rads. Your body is changing. Accept one mutation:</div>
+      <div class="cards perks">${offers.map((m, i) => `<button class="card perk mutcard" data-i="${i}"><div class="phead"><span class="psec">M-${String(i + 1).padStart(2, '0')}</span><b>${m.name}</b></div><span class="pdesc mup">▲ ${m.up}</span><span class="pdesc mdown">▼ ${m.down}</span></button>`).join('')}</div>
+      <div class="btnrow">${rerolls > 0 ? `<button class="btn" data-a="reroll">Reroll (${rerolls})</button>` : ''}<button class="btn ghost" data-a="resist">Resist the change</button></div></div>`, 'center term mut');
+    const cards = this.root.querySelectorAll('.perk');
+    cards.forEach((c) => (c.disabled = true));
+    setTimeout(() => cards.forEach((c) => (c.disabled = false)), 450);
+    this.on('.perk', (e, b) => onPick(offers[+b.dataset.i]));
+    this.on('[data-a=resist]', () => onPick(null));
+    this.on('[data-a=reroll]', () => this.mutation(reroll(), rerolls - 1, onPick, reroll));
+  }
+  mutTags(ids) { return ids?.length ? `<div class="condtags muttags">${ids.map((id) => `<span>${MUT_BY_ID[id]?.name || id}</span>`).join('')}</div>` : ''; }
 
   // level-up: pick a training entry from the field manual (terminal)
   levelUp(perks, onPick) {
@@ -176,6 +195,7 @@ export class Screens {
       <div class="hazard-head"><h2>Paused</h2></div>
       <div class="plate runinfo">${g.runInfoHtml()}</div>
       ${g.conds && Object.keys(g.conds).length ? `<div class="condtags">${CONDITIONS.filter((c) => g.conds[c.id]).map((c) => `<span>${c.name}</span>`).join('')}</div>` : ''}
+      ${this.mutTags(g.player.muts)}
       <div class="menu">
         <button class="btn big" data-a="resume">Resume</button>
         <button class="btn" data-a="inv">Inventory</button>

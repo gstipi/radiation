@@ -5,6 +5,7 @@ import { RARITY } from '../game/loot.js';
 import { xpForLevel } from '../game/player.js';
 import { fmtDist, fmtTime } from '../core/math.js';
 import { DOSE } from './theme.js';
+import { MUT_AT } from '../game/mutations.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
@@ -113,7 +114,8 @@ export class HUD {
     const low = P.hp / P.maxHp < 0.25;
     this.set('low', Q.hpbar, low ? 'hpbar low' : 'hpbar', 'className');
     const rr = Math.max(0, P.radRate - 0.35);
-    this.set('rad', Q.rad, P.rad > 1 || rr > 0.05 ? `☢ ${Math.round(P.rad)}${rr > 0.05 ? ' ▲' + rr.toFixed(1) + '/s' : ''}` : '');
+    const nextMut = MUT_AT[P.mutTier]; // next mutation threshold
+    this.set('rad', Q.rad, P.rad > 1 || rr > 0.05 ? `☢ ${Math.round(P.rad)}${nextMut ? '/' + nextMut : ''}${rr > 0.05 ? ' ▲' + rr.toFixed(1) + '/s' : ''}` : '');
     const st = []; if (g.vehicle) st.push(`⛟ ${Math.round(g.vehicle.hp / g.vehicle.def.hp * 100)}% · ⛽ ${Math.round(g.vehicle.fuel)}`); if (P.frenzyStacks) st.push(`FRENZY x${P.frenzyStacks}`); if (P.healHot > 0) st.push('HEALING');
     this.set('st', Q.st, st.join(' · '));
     // dosimeter: log-scale exposure rate, a spring needle kicked by the Geiger clicks
