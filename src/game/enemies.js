@@ -60,7 +60,7 @@ export class Enemies {
   pool(model, palKey, pal) {
     const k = model + '|' + palKey;
     let p = this.pools.get(k);
-    if (!p) { p = new InstPool(this.g.renderer.scene, buildEnemyGeometry(model, pal), this.mat, 16, { shadow: false, anim: true }); this.pools.set(k, p); }
+    if (!p) { const geo = buildEnemyGeometry(model, pal); p = new InstPool(this.g.renderer.scene, geo, this.mat, 16, { shadow: false, anim: true }); p.halos = geo.userData.halos; this.pools.set(k, p); }
     return p;
   }
 
@@ -374,6 +374,7 @@ export class Enemies {
     const g = this.g;
     for (const p of this.pools.values()) p.begin();
     const pulse = (Math.sin(time * 14) + 1) * 0.5;
+    const dark = g.inDungeon ? 0.8 : g.env.nightAmt, eyeA = 0.28 + 0.6 * dark, eyeS = 1 + 0.5 * dark;
     for (const e of this.list) {
       if (!e.alive) continue;
       const s = e.scale * Math.min(1, e.spawnT * 4 + 0.2);
@@ -401,6 +402,11 @@ export class Enemies {
       if (e.state === 'charge') rx = 0.35;
       if (e.flinch) { rx -= e.flinch * 0.8; e.flinch = Math.max(0, e.flinch - (g.frameDt ?? 0.016) * 4); }
       e.pool.push(e.x, y, e.z, e.yaw, s, sy, s, r, gg, b, rx, rz);
+      const H = e.pool.halos; // glowing eyes and cores
+      if (H?.length && !e.hidden) {
+        const cs = Math.cos(e.yaw), sn = Math.sin(e.yaw);
+        for (let k = 0; k < H.length; k += 5) { const lx = H[k] * s, lz = H[k + 2] * s; g.fx.glow(e.x + lx * cs + lz * sn, y + H[k + 1] * sy, e.z - lx * sn + lz * cs, (0.18 + H[k + 4] * 2.2) * s * eyeS, H[k + 3], eyeA); }
+      }
       // wounded enemies drip a blood trail (faster the closer they are to death)
       if (!e.def.metal && e.hp < e.maxHp * 0.4 && e.spawnT > 0.3) { e.drip = (e.drip ?? 0) - (g.frameDt ?? 0.016); if (e.drip <= 0) { e.drip = 0.35 + 1.2 * (e.hp / e.maxHp); g.fx.particle(e.x + R.float(-0.2, 0.2) * e.scale, y + 0.7 * e.scale, e.z + R.float(-0.2, 0.2) * e.scale, 0, -0.5, 0, 0.6, 0.05 * e.scale, e.blood, { ground: e.y, stain: true }); } }
       e.pool.setAnim(e.phase, e.animAmt, e.atkAnim);

@@ -1,6 +1,7 @@
 // Bunkers: overworld entrances + instanced tile-based mini-dungeons that temporarily replace the world.
 import * as THREE from 'three';
 import { RNG, hash2, fx as R } from '../core/rng.js';
+import { mergeHalos } from '../render/halos.js';
 import { GeoBuilder } from '../render/geo.js';
 import { World, CHUNK } from './world.js';
 import { ENEMIES } from '../game/enemyTypes.js';
@@ -135,6 +136,7 @@ export class Bunkers {
     const dgen = new DungeonGen(this.overGen, E.lvl, E);
     const dw = new DungeonWorld(g.renderer.scene, dgen, g.renderer.q, L);
     const tg = new GeoBuilder({ tex: true, texDefault: TEX.gSlab }), wg = new GeoBuilder({ aoBase: 0, aoH: 1.6, aoMin: 0.5, tex: true, texOf: texLayer, texDefault: TEX.concrete }), glow = new GeoBuilder();
+    glow.halos = []; glow.haloAll = true;
     const wx = (x) => ORIGIN + x * T, wz = (z) => ORIGIN + z * T;
     const at = (x, z) => (x >= 0 && z >= 0 && x < L.W && z < L.W ? L.tiles[z * L.W + x] : 0);
     for (let z = -1; z <= L.W; z++) for (let x = -1; x <= L.W; x++) {
@@ -164,6 +166,7 @@ export class Bunkers {
     glow.add('disc', { x: ex - 1.2, y: 0.03, z: ez, s: 1.8 }, 0x60c0ff);
     const add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.matrixAutoUpdate = false; m.receiveShadow = true; dw.group.add(m); };
     add(tg.build(), dw.terrainMat); add(wg.build(), dw.propMat); if (!glow.empty()) add(glow.build(), dw.glowMat);
+    dw.halos = mergeHalos(glow.halos, 200);
     this.exitPos = { x: ex - 1.2, z: ez };
     // swap in
     g.world = dw; g.gen = dgen; g.inDungeon = true;

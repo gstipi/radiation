@@ -76,7 +76,7 @@ function T(name) {
 }
 
 const _tq = new Float64Array(9);
-const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _nm = new THREE.Matrix3(), _pv = new THREE.Vector3();
+const _hc = new THREE.Vector3(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _nm = new THREE.Matrix3(), _pv = new THREE.Vector3();
 
 // deterministic hash → [-1,1] so shared vertices displace identically (no cracks)
 function h3(x, y, z, k) {
@@ -127,6 +127,11 @@ export class GeoBuilder {
     if (Array.isArray(color)) [r, g, b] = color; else { r = ((color >> 16) & 255) / 255; g = ((color >> 8) & 255) / 255; b = (color & 255) / 255; }
     if (jitter) { const j = 1 + (Math.random() * 2 - 1) * jitter; r *= j; g *= j; b *= j; }
     if (emissive) { r *= emissive; g *= emissive; b *= emissive; }
+    // halo spots: glow builders (haloAll) record every piece, others only emissive ones
+    if (this.halos && (this.haloAll || emissive >= 1.2) && !Array.isArray(color)) {
+      _hc.set(0, /^(cyl|cone|boxb)/.test(name) ? 0.5 : 0, 0).applyMatrix4(_m);
+      this.halos.push(_hc.x, _hc.y, _hc.z, color, Math.max(_s.x, _s.y, _s.z));
+    }
     const limb = t.limb || 0;
     if (this.anim) { _pv.set(t.px ?? t.x ?? 0, t.py ?? t.y ?? 0, t.pz ?? t.z ?? 0); if (t.parent) _pv.applyMatrix4(t.parent); }
     const ao = this.aoBase !== undefined && !emissive, warp = t.warp || 0;

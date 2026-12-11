@@ -430,8 +430,11 @@ export const ENEMY_MODELS = {
 
 export function buildEnemyGeometry(model, pal = {}) {
   const g = new GeoBuilder({ anim: true, aoBase: 0, aoH: 1.0, aoMin: 0.6, tex: true, texOf: creatureTex, texDefault: TEX.skin });
+  g.halos = [];
   ENEMY_MODELS[model](g, pal);
-  return g.build();
+  const geo = g.build();
+  geo.userData.halos = g.halos.slice(0, 30); // up to 6 emissive points (eyes, cores) for light halos
+  return geo;
 }
 
 // --- Player rig ---

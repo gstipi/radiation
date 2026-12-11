@@ -265,6 +265,7 @@ export class Game {
     if (k === 'sfxVol' || k === 'musicVol') this.audio.applyVolumes();
     if (k === 'zoom') this.renderer.setZoom(this.settings.zoom);
     if (k === 'reduceFx') this.theme.apply();
+    if (k === 'quality' && (this.settings.quality === 'medium' || this.settings.quality === 'high')) this.settings.noAA = false; // an explicit choice re-enables antialiasing (next launch)
     if (k === 'quality') { const q = this.settings.quality === 'auto' ? 'medium' : this.settings.quality; this.renderer.setQuality(q); }
   }
 
@@ -305,6 +306,12 @@ export class Game {
       if (!this.player.dead) this.fx.shadow(this.player.x, this.player.y, this.player.z, 0.45);
       for (const s of this.systems) s.render?.(this.clock);
     }
+    // light halos on lamps, fires, crystals, pools and vault strips (around the player or the title camera)
+    if (this.world) {
+      const live = this.player && this.state !== 'title' && this.state !== 'intro';
+      const hx = live ? this.player.x : Math.sin(this.titleAng || 0) * (this.titleR || 0), hz = live ? this.player.z : Math.cos(this.titleAng || 0) * (this.titleR || 0);
+      this.world.pushHalos?.(this.fx, hx, hz, this.inDungeon ? 0.8 : this.env?.nightAmt ?? 0, this.clock);
+    }
     // always flush per-frame effect lists (paused states advance with dt = 0, so nothing piles up)
     this.fx.update(this.state === 'title' || this.state === 'intro' ? dt : this.frameDt);
     R_.render();
@@ -322,8 +329,12 @@ export class Game {
     const R_ = this.renderer;
     R_.autoT = (R_.autoT || 0) + 1;
     if (R_.autoT < 4) return;
-    if (R_.fps < 42 && R_.qName !== 'low') { R_.setQuality(R_.qName === 'high' ? 'medium' : 'low'); R_.autoT = 0; }
-    else if (R_.fps > 58 && R_.qName === 'low' && R_.autoT > 30) { R_.setQuality('medium'); R_.autoT = 0; }
+    if (R_.fps < 42 && R_.qName !== 'low') {
+      R_.setQuality(R_.qName === 'high' ? 'medium' : 'low'); R_.autoT = 0;
+      if (R_.qName === 'low' && !this.settings.noAA) { this.settings.noAA = true; this.saveSettings(); } // antialiasing off from the next launch
+    } else if (R_.fps > 58 && R_.qName === 'low' && R_.autoT > 30) {
+      R_.setQuality('medium'); R_.autoT = 0;
+    }
   }
 
   update(dt) {

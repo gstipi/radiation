@@ -15,7 +15,10 @@ export class Renderer {
     this.settings = settings;
     this.q = QUALITY[settings.quality === 'auto' ? 'medium' : settings.quality] || QUALITY.medium;
     this.qName = settings.quality === 'auto' ? 'medium' : settings.quality;
-    this.r = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: true }); // stencil: player x-ray
+    // 4x MSAA: cheap on phones' tile-based GPUs. It can only be chosen when the context is created, so
+    // low quality (picked, or forced by auto quality on a slow device: settings.noAA) turns it off next launch.
+    this.aa = settings.quality !== 'low' && !settings.noAA;
+    this.r = new THREE.WebGLRenderer({ antialias: this.aa, powerPreference: 'high-performance', stencil: true }); // stencil: player x-ray
     this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.q.pr));
     this.r.shadowMap.enabled = this.q.shadows;
     this.r.shadowMap.type = THREE.PCFShadowMap;

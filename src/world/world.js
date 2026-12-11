@@ -6,6 +6,7 @@ import { BIOMES } from './biomes.js';
 import { PROPS, PROP_SIZE, BIG_PROPS, ROADSIDE, texLayer } from './props.js';
 import { TEX, TEX_GLSL, surfaceTextures } from '../render/textures.js';
 import { hexToRgb, mixColor, clamp, smoothstep } from '../core/math.js';
+import { mergeHalos, pushHalos, HALO } from '../render/halos.js';
 
 export const CHUNK = 32;
 const N = 16; // terrain segments per chunk side
@@ -204,11 +205,13 @@ export class World {
     terrain.matrixAutoUpdate = false;
     chunk.meshes.push(terrain);
     // --- toxic pools: 1 m overlay carrying the signed shoreline field, shaded per pixel ---
-    if (poolAny) { const pm = yield* this.buildPools(x0, z0, hs, V, step); if (pm) chunk.meshes.push(pm); }
+    const poolSpots = [];
+    if (poolAny) { const pm = yield* this.buildPools(x0, z0, hs, V, step, poolSpots); if (pm) chunk.meshes.push(pm); }
     if (this.sliceOver()) yield;
 
     // --- props ---
     const gb = new GeoBuilder({ aoBase: 0, aoH: 1.6, aoMin: 0.58, tex: true, texOf: texLayer }), glow = new GeoBuilder();
+    glow.halos = []; glow.haloAll = true; // every glowing piece also gets a light halo
     const placed = [];
     const centerB = gen.biome(x0 + CHUNK / 2, z0 + CHUNK / 2);
     const dens = BIOMES[centerB].density;
@@ -272,6 +275,7 @@ export class World {
     if (!sg.empty()) { const m = new THREE.Mesh(sg.build(), this.scatterMat); m.receiveShadow = true; m.matrixAutoUpdate = false; chunk.meshes.push(m); }
     if (this.sliceOver()) yield;
     if (!glow.empty()) { const m = new THREE.Mesh(glow.build(), this.glowMat); m.matrixAutoUpdate = false; chunk.meshes.push(m); }
+    chunk.halos = mergeHalos(glow.halos, 24).concat(mergeHalos(poolSpots, 4, HALO.pool));
     for (const m of chunk.meshes) this.group.add(m);
 
     // collision grid
@@ -433,7 +437,7 @@ export class World {
   // Pool liquid: a 1 m grid over every cell near a shoreline. Each vertex carries the signed pool
   // field; the shader cuts a smooth organic shore, a wet-mud rim, scum, ripples and bubbles from it.
   // The surface sits over the dug-in basin and is lifted toward the middle so it reads as level water.
-  *buildPools(x0, z0, hs, V, step) {
+  *buildPools(x0, z0, hs, V, step, spots = []) {
     const gen = this.gen, R = 32, S = R + 1, P = new Float32Array(S * S), Hh = new Float32Array(S * S), col = new Float32Array(S * S * 3);
     const c = new THREE.Color();
     let any = false;
@@ -442,7 +446,9 @@ export class World {
       const k = j * S + i, x = x0 + i, z = z0 + j, pn = gen.poolN(x, z);
       P[k] = pn; if (pn > -0.09) any = true;
       Hh[k] = facetHeight(hs, V, step, i, j) + 0.05 + smoothstep(-0.01, 0.13, pn) * 0.42;
-      c.setHex(BIOMES[gen.biome(x, z)].pool || 0x6ab032); col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+      const pc = BIOMES[gen.biome(x, z)].pool || 0x6ab032;
+      c.setHex(pc); col[k * 3] = c.r; col[k * 3 + 1] = c.g; col[k * 3 + 2] = c.b;
+      if (i % 8 === 4 && j % 8 === 4 && pn > 0.12) spots.push(x, Hh[k] + 0.3, z, pc, 4.2); // glow hotspot over deep liquid
     }
     if (!any) return null;
     const pos = [], pf = [], cl = [];
@@ -462,6 +468,16 @@ export class World {
     const m = new THREE.Mesh(g, this.liquidMat);
     m.receiveShadow = true; m.matrixAutoUpdate = false; m.renderOrder = -1;
     return m;
+  }
+
+  // light halos of the loaded chunks near (px, pz) (a DungeonWorld keeps one list in this.halos)
+  pushHalos(fx, px, pz, dark, t) {
+    if (this.halos) { pushHalos(fx, this.halos, px, pz, dark, t); return; }
+    for (const c of this.chunks.values()) {
+      if (!c.halos?.length) continue;
+      const dx = c.x0 + CHUNK / 2 - px, dz = c.z0 + CHUNK / 2 - pz;
+      if (dx * dx + dz * dz < 64 * 64) pushHalos(fx, c.halos, px, pz, dark, t);
+    }
   }
 
   _cellsAround(x, z, r, fn) {

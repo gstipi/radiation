@@ -593,7 +593,13 @@ export const ROADSIDE = {
     A('cyl6', { sx: 0.15, sy: 5.4, sz: 0.15 }, C.metalDark);
     A('box', { x: -0.25, y: 5.45, sx: 0.6, sy: 0.08, sz: 0.08, rz: -0.5 }, C.metalDark);
     A('box', { x: -1.1, y: 5.62, sx: 1.3, sy: 0.08, sz: 0.08 }, C.metalDark);
-    if (r.chance(0.8)) { A('box', { x: -1.75, y: 5.52, sx: 0.6, sy: 0.14, sz: 0.3 }, 0x3a3a3a); D.add('box', { x: -1.75, y: 5.43, z: 0, sx: 0.5, sy: 0.03, sz: 0.24, parent: M }, r.chance(0.3) ? 0x8a8a70 : 0x2a2a2a); }
+    if (r.chance(0.8)) { // head; about a third still work and glow (lens in the glow mesh gets a halo)
+      A('box', { x: -1.75, y: 5.52, sx: 0.6, sy: 0.14, sz: 0.3 }, 0x3a3a3a);
+      if (r.chance(0.45)) {
+        g.add('box', { x: -1.75, y: 5.43, z: 0, sx: 0.5, sy: 0.03, sz: 0.24, parent: M }, 0xffe0a0);
+        if (g.halos) { const p = new THREE.Vector3(-1.75, 0.3, 0).applyMatrix4(M); g.halos.push(p.x, p.y, p.z, 0xffc880, 2.4); } // pool of light on the road
+      } else D.add('box', { x: -1.75, y: 5.43, z: 0, sx: 0.5, sy: 0.03, sz: 0.24, parent: M }, 0x2a2a2a);
+    }
     else D.add('box', { x: -1.7, y: 4.6, z: 0, sx: 0.03, sy: 1.0, sz: 0.03, parent: M }, 0x1a1a1a); // ripped-off head, dangling wire
     col.push({ t: 'c', x, z, r: 0.2 });
   },
