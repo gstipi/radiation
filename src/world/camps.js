@@ -38,7 +38,7 @@ export class Camps {
     let C = null;
     if (rx === 0 && rz === 0) { // guaranteed starter camp
       const a = r.float(0, 6.28); C = { x: Math.sin(a) * 70, z: Math.cos(a) * 70 };
-    } else if (r.chance(0.42)) {
+    } else if (r.chance(0.42) && !this.g.conds?.ironman) { // Ironman: only Last Light
       C = { x: (rx + 0.2 + r.float(0, 0.6)) * REG, z: (rz + 0.2 + r.float(0, 0.6)) * REG };
       if (gen.distToEpicenter(C.x, C.z) < 450 || gen.biome(C.x, C.z) === 'crater') C = null;
     }
@@ -159,7 +159,7 @@ export class Camps {
     C.offer = { faction: f, need: 15 + C.lvl * 2, count: 0, caps: Math.round(40 * (1 + C.lvl * 0.25)), lvl: C.lvl };
     return C;
   }
-  price(C, base) { return Math.round(base * (1 + C.lvl * 0.12) * (this.g.runMeta?.barter ?? 1)); } // Haggler upgrade
+  price(C, base) { return Math.round(base * (1 + C.lvl * 0.12) * (this.g.runMeta?.barter ?? 1) * (this.g.conds?.scarce ? 1.5 : 1)); } // Haggler upgrade, Scarcity
 
   openTrade(C) {
     const g = this.g;

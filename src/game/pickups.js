@@ -56,7 +56,7 @@ export class Pickups {
     // thins out while every equipped ammo type is mostly full, so reserves don't sit at the cap.
     const taper = 1 - 0.5 * Math.min(1, Math.max(0, (lvl - 6) / 20));
     const full = P.wr.some((w) => w && w.ammo) && P.wr.every((w) => !w || !w.ammo || P.ammo[w.ammo] >= AMMO[w.ammo].max * 0.75);
-    const sup = g.modeDef?.supply || 1; // expeditions are shorter: more supplies per kill
+    const sup = (g.modeDef?.supply || 1) * (g.conds?.scarce ? 0.5 : 1); // expeditions: more supplies per kill; Scarcity: half
     if (rng.chance((0.27 * dm * taper * sup + (e.elite ? 0.5 : 0)) * (full ? 0.35 : 1))) this.dropAmmo(e.x, e.z, rng);
     if (rng.chance(0.015 * taper * sup + (e.elite ? 0.2 : 0) + (e.boss ? 1 : 0))) this.add('med', e.x, e.z, 1);
     // Rad-X is need-based: scarce while clean, common once radiation has built up

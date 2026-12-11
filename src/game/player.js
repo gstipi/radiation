@@ -50,7 +50,7 @@ export class Player {
 
   recalc(fill = false) {
     const prevMax = this.S ? this.maxHp : 0;
-    const sources = [perkMods(this.perks), { maxHp: (this.level - 1) * 3 }, this.g.runMeta?.mods]; // + Shelter upgrades
+    const sources = [perkMods(this.perks), { maxHp: (this.level - 1) * 3 }, this.g.runMeta?.mods, this.g.conds?.glass ? { dmgPct: 0.5, maxHpPct: -0.5 } : null]; // + Shelter upgrades, Glass Cannon
     for (const k in this.equip) if (this.equip[k]) sources.push(itemMods(this.equip[k]));
     for (const w of this.weapons) if (w) sources.push(itemMods(w));
     for (const b of this.buffs) sources.push(b.mods);
@@ -239,11 +239,12 @@ export class Player {
     if (this.healHot > 0) { const h = Math.min(this.healHot, this.maxHp * 0.25 * dt); this.healHot -= h; this.heal(h, true); }
     // --- regen & radiation ---
     if (this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + S.regen * dt);
-    const env = world.gen.radAt(this.x, this.z) + world.hazardRad(this.x, this.z) + (g.env?.radBonus || 0);
+    const hot = g.conds?.hot ? 2 : 1; // Hot Zone: double exposure, half the clearing
+    const env = (world.gen.radAt(this.x, this.z) + world.hazardRad(this.x, this.z) + (g.env?.radBonus || 0)) * hot;
     this.radRate = env * (1 - Math.min(0.9, S.radResist));
     // the body clears low-level exposure: 0.35/s near the start, slowing to 0.2/s far out, so late hot zones build up
     const far = Math.min(1, Math.max(0, ((this.g.gen.areaLevel?.(this.x, this.z) ?? 1) - 6) / 20));
-    this.rad = Math.max(0, Math.min(1000, this.rad + (this.radRate - (0.35 - 0.15 * far)) * dt));
+    this.rad = Math.max(0, Math.min(1000, this.rad + (this.radRate - (0.35 - 0.15 * far) / hot) * dt));
     if (this.hp > this.maxHp) this.hp = this.maxHp;
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 1.5);
     // burning

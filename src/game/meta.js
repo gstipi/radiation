@@ -1,5 +1,7 @@
 // Meta progression: isotopes earned by every run (kept on death) and permanent Shelter upgrades
 // bought with them. Upgrades are snapshotted into `g.runMeta` when a run starts (and saved with it).
+import { condMult } from './conditions.js';
+
 const KEY = 'rad.meta';
 
 // cost of the next rank: costs[rank]
@@ -68,5 +70,5 @@ export function isotopesFor(rec) {
   const prog = Math.min(3600, rec.prog ?? rec.maxDist ?? 0); // capped: a run is 2.8 km (as if) to the Epicenter
   const base = prog / 20 + rec.kills / 12 + (rec.bosses || 0) * 30 + (rec.vaults || 0) * 15 + rec.level * 3 + (rec.won ? 150 : 0);
   const diff = { survivor: 0.8, wastelander: 1, hardcore: 1.4 }[rec.diff] ?? 1;
-  return Math.max(1, Math.round(base * diff * (rec.mode === 'expedition' ? 0.5 : 1)));
+  return Math.max(1, Math.round(base * diff * condMult(rec.conds) * (rec.mode === 'expedition' ? 0.5 : 1)));
 }

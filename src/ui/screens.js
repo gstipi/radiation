@@ -3,6 +3,8 @@ import { DIFFICULTY } from '../game/enemyTypes.js';
 import { fmtDist, fmtTime } from '../core/math.js';
 import { termBar } from '../game/inventory.js';
 import { Meta, UPGRADES, BRANCHES } from '../game/meta.js';
+import { CONDITIONS, condMult, condNames, decodeSeed, daily, Daily, shareText } from '../game/conditions.js';
+import { KITS } from '../core/save.js';
 
 // radiation trefoil for the title logo (an SVG, so it never turns into a colour emoji)
 const TREFOIL = `<svg class="trefoil" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="48" fill="#e0b040" stroke="#1a1408" stroke-width="4"/>${[60, 180, 300].map((a) => `<path d="M0 0 L${(40 * Math.sin((a - 30) * Math.PI / 180)).toFixed(1)} ${(-40 * Math.cos((a - 30) * Math.PI / 180)).toFixed(1)} A40 40 0 0 1 ${(40 * Math.sin((a + 30) * Math.PI / 180)).toFixed(1)} ${(-40 * Math.cos((a + 30) * Math.PI / 180)).toFixed(1)} Z" fill="#1a1408"/>`).join('')}<circle r="13" fill="#e0b040"/><circle r="8" fill="#1a1408"/></svg>`;
@@ -31,6 +33,7 @@ export class Screens {
       <div class="menu">
         ${save ? '<button class="btn big" data-a="continue">Continue run</button>' : ''}
         <button class="btn big" data-a="new">New run</button>
+        <button class="btn dailybtn" data-a="daily">Daily expedition <span>#${daily().num}${Daily.get(daily().key).best ? ' · best ' + Daily.get(daily().key).best : ''}</span></button>
         <button class="btn shelterbtn" data-a="shelter">Shelter <span>${ISO} ${Meta.load().iso}</span></button>
         <button class="btn" data-a="hall">Hall of the Dead</button>
         <button class="btn" data-a="settings">Settings</button>
@@ -40,6 +43,7 @@ export class Screens {
     this.on('[data-a=continue]', () => g.continueRun());
     this.on('[data-a=hall]', () => this.hall());
     this.on('[data-a=shelter]', () => this.shelter());
+    this.on('[data-a=daily]', () => this.daily());
     this.on('[data-a=settings]', () => this.settings(() => this.title()));
   }
 
@@ -47,6 +51,7 @@ export class Screens {
   difficulty() {
     const g = this.g, kits = g.unlocks.kits();
     const skulls = { survivor: 1, wastelander: 2, hardcore: 3 };
+    const st = this.setup || (this.setup = { conds: [], seed: null, code: '' });
     const kitIcons = (k) => (Array.isArray(k.weapons) ? k.weapons : [null, null]).map((b) => {
       const c = b && g.icons.cls({ kind: 'weapon', base: b });
       return c ? `<i class="ic ${c}"></i>` : '<i class="ic unknown">?</i>';
@@ -63,16 +68,86 @@ export class Screens {
         <span class="ftab">FILE ${String(i + 1).padStart(2, '0')}</span><span class="clip"></span>
         <b>${k.name}</b><span class="loadout">${kitIcons(k)}</span><span class="desc">${k.locked ? k.unlock : k.desc}</span>
         ${k.locked ? '<span class="stamp lock">LOCKED</span>' : '<span class="stamp ok">ASSIGNED</span>'}</button>`).join('')}</div>
-      <div class="menu row setupbar"><button class="btn" data-a="back">Back</button><button class="btn big go" data-a="go">Explore</button></div>`, 'center');
-    let diff = g.settings.lastDiff || 'wastelander', kit = g.settings.lastKit || 'scav', mode = g.settings.lastMode || 'full';
+      <div class="menu row setupbar"><button class="btn" data-a="back">Back</button><button class="btn condbtn" data-a="conds">Conditions${st.conds.length || st.seed != null ? ` <span>×${condMult(st.conds).toFixed(2)}${st.seed != null ? ' · seed' : ''}</span>` : ''}</button><button class="btn big go" data-a="go">Explore</button></div>`, 'center');
+    let diff = st.diff || g.settings.lastDiff || 'wastelander', kit = st.kit || g.settings.lastKit || 'scav', mode = st.mode || g.settings.lastMode || 'full';
     if (!kits.find((k) => k.id === kit && !k.locked)) kit = 'scav';
     const sync = () => { this.root.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('sel', b.dataset.m === mode)); this.root.querySelectorAll('[data-d]').forEach((b) => b.classList.toggle('sel', b.dataset.d === diff)); this.root.querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('sel', b.dataset.k === kit)); };
     sync();
-    this.on('[data-m]', (e, b) => { mode = b.dataset.m; sync(); });
+    this.on('[data-m]', (e, b) => { mode = b.dataset.m; if (st.seed != null) { st.seed = null; st.code = ''; } sync(); });
     this.on('[data-d]', (e, b) => { diff = b.dataset.d; sync(); });
     this.on('[data-k]', (e, b) => { kit = b.dataset.k; sync(); });
+    this.on('[data-a=conds]', () => { Object.assign(st, { diff, kit, mode }); this.conditions(); });
+    this.on('[data-a=back]', () => { this.setup = null; this.title(); });
+    this.on('[data-a=go]', () => { g.settings.lastDiff = diff; g.settings.lastKit = kit; g.settings.lastMode = mode; g.saveSettings(); const o = { conds: st.conds, seed: st.seed ?? undefined }; this.setup = null; g.newRun(diff, kit, mode, o); });
+  }
+
+  // run conditions (isotope multipliers) and an optional seed code, opened from run setup
+  conditions() {
+    const st = this.setup;
+    this.show('conds', `
+      <div class="hazard-head"><h2>Conditions</h2></div>
+      <div class="isobank plate">${ISO} Isotopes <b>×${condMult(st.conds).toFixed(2)}</b> <small>· harder wastes, bigger payout</small></div>
+      <div class="condlist">${CONDITIONS.map((c) => `<button class="cond plate ${st.conds.includes(c.id) ? 'on' : ''}" data-c="${c.id}"><span class="ctick"></span><span class="cinfo"><b>${c.name}</b><span>${c.desc}</span></span><span class="cbonus">+${Math.round(c.bonus * 100)}%</span></button>`).join('')}</div>
+      <div class="seedrow plate"><label for="seedin">Seed code</label><input id="seedin" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="11" placeholder="XXX-XXX-XXX" value="${st.code}"><span class="seedhint">${st.seed != null ? 'Seed set: same world, mode and conditions as the code.' : 'Optional: play a world someone shared with you.'}</span></div>
+      <div class="menu row setupbar"><button class="btn" data-a="clear">Clear</button><button class="btn big" data-a="done">Done</button></div>`, 'center dim');
+    this.on('[data-c]', (e, b) => { const id = b.dataset.c, i = st.conds.indexOf(id); if (i >= 0) st.conds.splice(i, 1); else st.conds.push(id); this.conditions(); });
+    // decode while typing and update in place (re-rendering on blur would eat the tap on Done)
+    const inp = this.root.querySelector('#seedin');
+    const sync = () => {
+      this.root.querySelectorAll('[data-c]').forEach((b) => b.classList.toggle('on', st.conds.includes(b.dataset.c)));
+      this.root.querySelector('.isobank b').textContent = '×' + condMult(st.conds).toFixed(2);
+      this.root.querySelector('.seedhint').textContent = st.seed != null ? 'Seed set: same world, mode and conditions as the code.' : 'Optional: play a world someone shared with you.';
+    };
+    const apply = () => {
+      const v = inp.value.trim(), d = decodeSeed(v);
+      if (d) { st.seed = d.seed; st.mode = d.mode; st.conds = d.conds; st.code = v.toUpperCase(); }
+      else if (st.seed != null) { st.seed = null; st.code = ''; }
+      inp.classList.toggle('bad', !d && v.replace(/[^0-9a-z]/gi, '').length >= 9);
+      sync();
+    };
+    inp.addEventListener('input', apply);
+    this.on('[data-a=clear]', () => { st.conds = []; st.seed = null; st.code = ''; this.conditions(); });
+    this.on('[data-a=done]', () => { apply(); this.difficulty(); });
+  }
+
+  // share text through the phone's share sheet, or copy it
+  share(text, btn) {
+    const done = (msg) => { if (btn) { const t = btn.textContent; btn.textContent = msg; setTimeout(() => (btn.textContent = t), 1500); } };
+    if (navigator.share) navigator.share({ text }).catch(() => {});
+    else navigator.clipboard?.writeText(text).then(() => done('Copied'), () => done('Copy failed'));
+  }
+
+  // daily expedition briefing: same seed, kit and conditions for everyone today, no Shelter upgrades
+  daily() {
+    const g = this.g, D = daily(), e = Daily.get(D.key), kit = KITS.find((k) => k.id === D.kit);
+    const icons = (Array.isArray(kit.weapons) ? kit.weapons : [null, null]).map((b) => { const c = b && g.icons.cls({ kind: 'weapon', base: b }); return c ? `<i class="ic ${c}"></i>` : '<i class="ic unknown">?</i>'; }).join('');
+    const date = new Date().toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
+    this.show('daily', `
+      <div class="hazard-head"><h2>Daily expedition</h2></div>
+      <div class="card dossier dbrief"><span class="ftab">ORDERS #${D.num}</span><span class="clip"></span>
+        <b>${date} · Expedition</b><span class="desc">Everyone gets the same wasteland today. Shelter upgrades are off; isotopes pay as usual.</span>
+        <span class="dkit"><span class="loadout">${icons}</span><span><b>${kit.name}</b><span class="desc">${kit.weapons === 'rare' ? 'A random rare gun and melee weapon' : kit.desc}</span></span></span>
+        ${D.conds.map((id) => { const c = CONDITIONS.find((x) => x.id === id); return `<span class="dcond"><b>${c.name}</b> +${Math.round(c.bonus * 100)}%<br><span class="desc">${c.desc}</span></span>`; }).join('')}
+        <span class="dbest">${e.attempts ? `Your best today: <b>${e.best}</b> · ${e.attempts} attempt${e.attempts > 1 ? 's' : ''}` : 'No attempt yet today'}</span>
+        ${e.best ? '<span class="stamp ok" style="opacity:.85;transform:none">LOGGED</span>' : ''}
+      </div>
+      <div class="menu row setupbar"><button class="btn" data-a="back">Back</button>${e.best ? '<button class="btn" data-a="share">Share</button>' : ''}<button class="btn big" data-a="go">Explore</button></div>`, 'center dim');
     this.on('[data-a=back]', () => this.title());
-    this.on('[data-a=go]', () => { g.settings.lastDiff = diff; g.settings.lastKit = kit; g.settings.lastMode = mode; g.saveSettings(); g.newRun(diff, kit, mode); });
+    this.on('[data-a=share]', (ev, b) => this.share(shareText(D, Daily.get(D.key)), b));
+    this.on('[data-a=go]', () => g.newRun(D.diff, D.kit, D.mode, { seed: D.seed, conds: D.conds, daily: D.key }));
+  }
+
+  // seed code, conditions and the daily score on the death / victory screen
+  runExtras(rec) {
+    let h = '';
+    if (rec.conds?.length) h += `<div class="condtags">${rec.conds.map((id) => `<span>${CONDITIONS.find((c) => c.id === id)?.name}</span>`).join('')}</div>`;
+    if (rec.daily) h += `<div class="dailyscore">Daily score <b>${rec.score}</b>${rec.newBest ? ' · new best!' : ` · best ${rec.best}`}</div>`;
+    if (rec.code && !rec.daily) h += `<div class="seedline">Seed <b>${rec.code}</b> <button class="btn tiny" data-a="seed">Copy</button></div>`;
+    return h;
+  }
+  bindExtras(rec) {
+    this.on('[data-a=seed]', (e, b) => { navigator.clipboard?.writeText(rec.code).then(() => { b.textContent = 'Copied'; }, () => {}); });
+    this.on('[data-a=sharedaily]', (e, b) => { const D = daily(new Date(rec.date)); this.share(shareText({ ...D, key: rec.daily }, Daily.get(rec.daily)), b); });
   }
 
   // level-up: pick a training entry from the field manual (terminal)
@@ -100,6 +175,7 @@ export class Screens {
     this.show('pause', `
       <div class="hazard-head"><h2>Paused</h2></div>
       <div class="plate runinfo">${g.runInfoHtml()}</div>
+      ${g.conds && Object.keys(g.conds).length ? `<div class="condtags">${CONDITIONS.filter((c) => g.conds[c.id]).map((c) => `<span>${c.name}</span>`).join('')}</div>` : ''}
       <div class="menu">
         <button class="btn big" data-a="resume">Resume</button>
         <button class="btn" data-a="inv">Inventory</button>
@@ -176,13 +252,14 @@ export class Screens {
         <div class="cause">Killed by ${rec.cause}</div>
         <div class="runinfo">${g.recordHtml(rec)}</div>
         ${rec.unlocked?.length ? `<div class="unlock">Unlocked: ${rec.unlocked.join(', ')}</div>` : ''}
-        ${this.isoLine(rec)}
+        ${this.isoLine(rec)}${this.runExtras(rec)}
         <div class="epitaph">${rec.epitaph}</div>
-        <div class="menu row"><button class="btn" data-a="shelter">Shelter</button><button class="btn big" data-a="title">Return</button></div>
+        <div class="menu row"><button class="btn" data-a="shelter">Shelter</button>${rec.daily ? '<button class="btn" data-a="sharedaily">Share</button>' : ''}<button class="btn big" data-a="title">Return</button></div>
       </div></div>`, 'center dim red');
     const b = this.root.querySelector('[data-a=title]'); b.disabled = true; setTimeout(() => (b.disabled = false), 1200);
     this.on('[data-a=title]', () => g.toTitle());
     this.on('[data-a=shelter]', () => { g.toTitle(); this.shelter(); });
+    this.bindExtras(rec);
   }
 
   victory(rec) {
@@ -194,11 +271,12 @@ export class Screens {
         <div class="cause">The Epicenter goes quiet. For the first time in decades, the Geiger counter stops screaming.</div>
         <div class="runinfo">${g.recordHtml(rec)}</div>
         ${rec.unlocked?.length ? `<div class="unlock">Unlocked: ${rec.unlocked.join(', ')}</div>` : ''}
-        ${this.isoLine(rec)}
+        ${this.isoLine(rec)}${this.runExtras(rec)}
         <div class="menu"><button class="btn big" data-a="cont">Keep wandering (endless)</button><button class="btn" data-a="end">End run</button></div>
       </div></div>`, 'center dim');
     this.on('[data-a=cont]', () => g.resume());
     this.on('[data-a=end]', () => g.endVictorious());
+    this.bindExtras(rec);
   }
 
   // memorial wall: one pinned Polaroid per run
@@ -208,7 +286,7 @@ export class Screens {
       <h2>Hall of the Dead</h2>
       <div class="hall">${recs.length ? recs.map((r, i) => `<div class="memo ${r.won ? 'won' : ''}" style="--rot:${((i * 53) % 7 - 3) * 0.7}deg"><span class="pin"></span>
         <div class="photo ${r.thumb ? '' : 'none'}" ${r.thumb ? `style="background-image:url(${r.thumb})"` : ''}>${r.thumb ? '' : 'NO PHOTO'}</div>
-        <b>${r.won ? '★' : '†'} Lv ${r.level} · ${fmtDist(r.maxDist)}</b><span>${r.won ? 'Defeated the Radiant' : 'Killed by ' + r.cause}</span><em>${r.kills} kills · ${fmtTime(r.time)} · ${r.diffName}${r.mode === 'expedition' ? ' · Expedition' : ''}<br>${new Date(r.date).toLocaleDateString()}</em></div>`).join('') : '<div class="empty">No one has walked into the wastes yet.</div>'}</div>
+        <b>${r.won ? '★' : '†'} Lv ${r.level} · ${fmtDist(r.maxDist)}</b><span>${r.won ? 'Defeated the Radiant' : 'Killed by ' + r.cause}</span><em>${r.kills} kills · ${fmtTime(r.time)} · ${r.diffName}${r.mode === 'expedition' ? ' · Expedition' : ''}${r.daily ? ' · Daily' : ''}${r.conds?.length ? ' · ' + condNames(r.conds) : ''}<br>${new Date(r.date).toLocaleDateString()}</em></div>`).join('') : '<div class="empty">No one has walked into the wastes yet.</div>'}</div>
       <div class="menu"><button class="btn big" data-a="back">Back</button></div>`, 'center');
     this.on('[data-a=back]', () => this.title());
   }

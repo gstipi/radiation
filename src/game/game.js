@@ -5,6 +5,7 @@ import { FX } from '../render/fx.js';
 import { World } from '../world/world.js';
 import { WorldGen, EXPEDITION_DIST } from '../world/worldgen.js';
 import { Meta, runMeta, isotopesFor } from './meta.js';
+import { condSet, condIds, condNames, encodeSeed, Daily, dailyScore } from './conditions.js';
 import { BIOMES } from '../world/biomes.js';
 import { Input } from '../core/input.js';
 import { RNG, fx as R, hash2 } from '../core/rng.js';
@@ -117,11 +118,14 @@ export class Game {
 
   setMode(mode) { this.mode = mode === 'expedition' ? 'expedition' : 'full'; this.modeDef = MODES[this.mode]; }
 
-  newRun(diffId, kitId, mode = 'full') {
-    const seed = (Math.random() * 2 ** 32) >>> 0;
+  // opts: seed (from a seed code or the daily), conds (condition ids), daily (date key: Shelter upgrades off)
+  newRun(diffId, kitId, mode = 'full', opts = {}) {
+    const seed = opts.seed ?? ((Math.random() * 2 ** 32) >>> 0);
     this.seed = seed; this.diffId = diffId; this.diff = DIFFICULTY[diffId]; this.kitId = kitId;
     this.setMode(mode);
-    this.runMeta = runMeta(Meta.load()); this.isoPaid = 0; // the Shelter as it is when the run starts
+    this.conds = condSet(opts.conds); this.daily = opts.daily || null;
+    if (this.daily) Daily.start(this.daily);
+    this.runMeta = runMeta(this.daily ? { up: {} } : Meta.load()); this.isoPaid = 0; // the Shelter as it is when the run starts (daily: standard issue)
     this.buildWorld(seed, this.mode);
     this.initRunSystems();
     const P = this.player, kit = KITS.find((k) => k.id === kitId) || KITS[0];
@@ -142,7 +146,7 @@ export class Game {
     this.renderer.snap(0, 0, 0);
     this.player.rig.root.visible = true;
     this.warmIcons();
-    const go = () => { this.screens.hide(); this.hud.show(true); this.state = 'play'; this.hud.toast(this.mode === 'expedition' ? 'Expedition: the Epicenter is 900 m out. Follow the ☢ arrow.' : 'Find the Epicenter. Follow the ☢ arrow.', '#9aff40', 5); this.persist(); };
+    const go = () => { this.screens.hide(); this.hud.show(true); this.state = 'play'; this.hud.toast(this.mode === 'expedition' ? 'Expedition: the Epicenter is 900 m out. Follow the ☢ arrow.' : 'Find the Epicenter. Follow the ☢ arrow.', '#9aff40', 5); const cn = condNames(condIds(this.conds)); if (cn) this.hud.toast('Conditions: ' + cn, '#ff9a60', 6); this.persist(); };
     if (!this.settings.seenIntro) { this.settings.seenIntro = true; this.saveSettings(); this.state = 'intro'; this.screens.intro(go); }
     else go();
   }
@@ -162,6 +166,7 @@ export class Game {
     if (!d) return this.screens.title();
     this.seed = d.seed; this.diffId = d.diff; this.diff = DIFFICULTY[d.diff]; this.kitId = d.kit;
     this.setMode(d.mode); this.runMeta = d.meta || runMeta({ up: {} }); this.isoPaid = d.isoPaid || 0;
+    this.conds = condSet(d.conds); this.daily = d.daily || null;
     this.buildWorld(d.seed, this.mode);
     this.initRunSystems();
     const P = this.player;
@@ -189,7 +194,7 @@ export class Game {
     const P = this.player;
     const strip = (it) => (it ? { ...it, reloadT: 0 } : null);
     Save.saveRun({
-      v: 1, seed: this.seed, diff: this.diffId, kit: this.kitId, mode: this.mode, meta: this.runMeta, isoPaid: this.isoPaid || 0, time: this.time, maxDist: this.maxDist, won: this.won, bossesKilled: this.bossesKilled, uid: nextUid(),
+      v: 1, seed: this.seed, diff: this.diffId, kit: this.kitId, mode: this.mode, meta: this.runMeta, isoPaid: this.isoPaid || 0, conds: condIds(this.conds), daily: this.daily, time: this.time, maxDist: this.maxDist, won: this.won, bossesKilled: this.bossesKilled, uid: nextUid(),
       p: { x: this.inDungeon ? this.dungeon.E.x : P.x, z: this.inDungeon ? this.dungeon.E.z + 2.5 : P.z, hp: P.hp, bag: P.backpackMax, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
       sys: Object.fromEntries(this.systems.filter((s) => s.save).map((s) => [s.name, s.save()])),
     });
@@ -235,7 +240,7 @@ export class Game {
     Save.clearRun();
     const rec = this.makeRecord(cause, false);
     rec.unlocked = this.applyLifetime(rec);
-    this.payIsotopes(rec);
+    this.payIsotopes(rec); this.scoreDaily(rec);
     Save.addHall(rec);
     this.takePhoto(0.45, (p) => { rec.photo = p.full; Save.setHallPhoto(rec.date, p.thumb); });
     this.state = 'dying';
@@ -246,7 +251,7 @@ export class Game {
     this.won = true;
     const rec = this.makeRecord('', true);
     rec.unlocked = this.applyLifetime(rec, true);
-    this.payIsotopes(rec);
+    this.payIsotopes(rec); this.scoreDaily(rec);
     this.victoryRec = rec;
     this.takePhoto(0.6, (p) => { rec.photo = p.full; rec.thumb = p.thumb; });
     setTimeout(() => { if (this.player.dead) return; this.state = 'victory'; this.input.endJoy(); this.screens.victory(rec); }, 3500);
@@ -257,6 +262,9 @@ export class Game {
   takePhoto(delay, cb) { setTimeout(() => { this.snapCb = cb; }, delay * 1000); }
 
   // isotopes for the run so far (a run that wins and then dies in endless mode is paid the difference)
+  // daily expedition: score the run and keep the day's best
+  scoreDaily(rec) { if (!rec.daily) return; rec.score = dailyScore(rec); rec.newBest = Daily.submit(rec.daily, rec.score, rec); rec.best = Daily.get(rec.daily).best; }
+
   payIsotopes(rec) {
     const total = isotopesFor(rec), pay = Math.max(0, total - (this.isoPaid || 0));
     this.isoPaid = total;
@@ -266,7 +274,7 @@ export class Game {
 
   makeRecord(cause, won) {
     const P = this.player;
-    return { cause, won, level: P.level, kills: P.kills, maxDist: this.maxDist, prog: this.maxDist * (this.gen.span || 1), time: this.time, diff: this.diffId, diffName: this.diff.name, mode: this.mode || 'full', vaults: this.bunkers.cleared?.size || 0, date: Date.now(), epitaph: R.pick(EPITAPHS), bosses: this.bossesKilled };
+    return { cause, won, level: P.level, kills: P.kills, maxDist: this.maxDist, prog: this.maxDist * (this.gen.span || 1), time: this.time, diff: this.diffId, diffName: this.diff.name, mode: this.mode || 'full', vaults: this.bunkers.cleared?.size || 0, conds: condIds(this.conds), daily: this.daily, code: encodeSeed(this.seed, this.mode, condIds(this.conds)), date: Date.now(), epitaph: R.pick(EPITAPHS), bosses: this.bossesKilled };
   }
   applyLifetime(rec, win = false) {
     const before = this.unlocks.kits().filter((k) => !k.locked).map((k) => k.id);

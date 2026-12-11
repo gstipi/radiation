@@ -34,7 +34,7 @@ export class Environment {
 
   update(dt) {
     const g = this.g, P = g.player;
-    this.dayT = (this.dayT + dt / DAY_LEN) % 1;
+    this.dayT = g.conds?.night ? 0.79 : (this.dayT + dt / DAY_LEN) % 1; // Long Night: the clock stays at 01:00
     // The clock keeps running underground, but vaults have no day/night: nightAmt (lighting, night
     // buff, danger, music and ambience) is 0 inside and only the outdoor clock advances.
     this.outNight = 1 - this.dayAmt;
@@ -54,6 +54,7 @@ export class Environment {
       this.wDur -= dt;
       this.wAmt = this.wDur > 0 ? Math.min(1, this.wAmt + dt / 8) : Math.max(0, this.wAmt - dt / 8);
       if (this.wDur <= 0 && this.wAmt <= 0) { this.weather = null; this.wT = R.float(150, 300); }
+    } else if (g.conds?.acid) { this.startWeather('rain'); this.wDur = 1e9; // Acid Season: the rain never stops
     } else {
       this.wT -= dt;
       if (this.wT <= 0) this.startWeather();
