@@ -35,7 +35,7 @@ export class Player {
     this.grenades = 2; this.grenadeT = 0;
     this.rad = 0; this.radRate = 0; this.dead = false; this.burnT = 0; this.burnDps = 0;
     this.dashCharges = 1; this.dashT = 0; this.dashCd = 0; this.invuln = 0; this.dashDir = { x: 0, z: 1 };
-    this.target = null; this.targetT = 0; this.swingT = 0; this.recoil = 0; this.walk = 0; this.spin = 0;
+    this.target = null; this.targetT = 0; this.swingT = 0; this.recoil = 0; this.recoilSide = 0; this.walk = 0; this.spin = 0;
     this.idleT = 0; this.healHot = 0; this.hurtFlash = 0; this.noise = 0; this.frenzyStacks = 0; this.frenzyT = 0;
     this.buffs = []; this.kills = 0; this.dmgTaken = 0;
     this.recalc(true);
@@ -96,15 +96,15 @@ export class Player {
     this.rig.setLook({ armor: a ? a.base : 'none', helmet: h ? h.base : 'none', accA: acc(a), accH: acc(h) });
   }
 
-  // Weapon feel per shot, scaled by its punch (damage x pellets): camera kick and shake, arm/body
-  // recoil, a shove back for heavy guns, bigger muzzle flash with smoke, ejected casings.
+  // Weapon feel per shot, scaled by its punch (damage x pellets): arm recoil animation (kick back,
+  // muzzle flip, a slight shoulder rock), bigger muzzle flash with smoke, ejected casings.
   shotFeel(w, mx, my, mz, sy, cy, side) {
-    const g = this.g, punch = Math.max(0.15, Math.min(1.4, (w.dmg * (w.pellets || 1)) / 30));
+    const g = this.g, b = w.base || w, punch = Math.max(0.15, Math.min(1.4, (b.dmg * (b.pellets || 1)) / 30)); // by weapon type, not item level
     this.lastPunch = punch;
-    this.recoil = Math.min(0.45, this.recoil + 0.05 + 0.13 * punch);
-    g.renderer.kick(sy, cy, 0.03 + 0.12 * punch);
-    if (punch > 0.6) g.renderer.addShake(0.04 * punch);
-    if (punch > 0.8 && !g.vehicle?.driving) this.knock(-sy * punch * 1.6, -cy * punch * 1.6);
+    // recoil is an animation of the arms only: the player and the camera stay put
+    this.recoil = Math.min(1, Math.max(this.recoil, 0.35 + 0.45 * punch));
+    this.recoilSide = side > 0 ? 1 : side < 0 ? -1 : 0;
+    if (punch > 1.1) g.renderer.addShake(0.02 * punch); // only launchers and anti-materiel rifles thump the screen a little
     if (w.proj !== 'flame') {
       const col = w.proj === 'laser' ? 0xff6040 : w.proj === 'rail' || w.proj === 'arc' ? 0x60c0ff : 0xffc060;
       g.fx.flash(mx, my, mz, (w.proj === 'pellet' ? 0.9 : 0.5) * (0.8 + punch * 0.5), col, 0.05 + 0.02 * punch);
@@ -402,14 +402,17 @@ export class Player {
     }
     this.stepN = stepN;
     rig.body.position.y = moving ? Math.abs(Math.cos(this.walk)) * 0.06 : 0;
-    rig.body.rotation.x = (this.dashT > 0 ? 0.4 : moving ? 0.08 : 0) - this.recoil * 0.3; // rock back on heavy shots
-    this.recoil = Math.max(0, this.recoil - dt * 2.2);
-    rig.arms.position.z = 0.05 - this.recoil * 0.4;
+    // recoil: snaps to its peak on the shot and eases back within ~0.1-0.2 s
+    this.recoil = Math.max(0, this.recoil - dt * 6);
+    const rk = this.recoil * this.recoil * (3 - 2 * this.recoil);
+    rig.body.rotation.x = (this.dashT > 0 ? 0.4 : moving ? 0.08 : 0) - rk * 0.06; // slight shoulder rock
+    rig.arms.position.z = 0.05 - rk * 0.12;                                       // kick back into the shoulder
+    rig.arms.rotation.z = rk * 0.07 * (this.recoilSide || 0);                     // the firing hand twists out
     if (this.swingT > 0) {
       this.swingT -= dt;
       const k = 1 - this.swingT / this.swingDur;
       rig.arms.rotation.y = (-1.2 + k * 2.4) * this.swingDir; rig.arms.rotation.x = -0.3 * Math.sin(k * Math.PI);
-    } else { rig.arms.rotation.y *= 0.8; rig.arms.rotation.x = rig.arms.rotation.x * 0.8 - this.recoil * 0.35; } // muzzle climb
+    } else { const k = Math.exp(-dt * 14); rig.arms.rotation.y *= k; rig.arms.rotation.x = -rk * 0.32; } // muzzle flip
     // blink while invulnerable after dash
     rig.root.visible = !(this.invuln > 0 && this.dashT <= 0 && Math.floor(this.invuln * 30) % 2 === 0);
   }
