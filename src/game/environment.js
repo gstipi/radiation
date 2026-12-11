@@ -66,7 +66,7 @@ export class Environment {
   }
 
   startWeather(force) {
-    const g = this.g, P = g.player, b = g.gen.biome(P.x, P.z), d = Math.hypot(P.x, P.z);
+    const g = this.g, P = g.player, b = g.gen.biome(P.x, P.z), d = g.gen.prog(P.x, P.z);
     const opts = Object.entries(WEATHER).filter(([id, w]) => (force ? id === force : w.biomes.includes(b) && d >= (w.minDist || 0)));
     if (!opts.length) { this.wT = R.float(60, 120); return; }
     const [id, w] = R.pick(opts);

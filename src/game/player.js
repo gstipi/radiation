@@ -50,7 +50,7 @@ export class Player {
 
   recalc(fill = false) {
     const prevMax = this.S ? this.maxHp : 0;
-    const sources = [perkMods(this.perks), { maxHp: (this.level - 1) * 3 }];
+    const sources = [perkMods(this.perks), { maxHp: (this.level - 1) * 3 }, this.g.runMeta?.mods]; // + Shelter upgrades
     for (const k in this.equip) if (this.equip[k]) sources.push(itemMods(this.equip[k]));
     for (const w of this.weapons) if (w) sources.push(itemMods(w));
     for (const b of this.buffs) sources.push(b.mods);
@@ -129,7 +129,7 @@ export class Player {
 
   addAmmo(type, n) { const m = AMMO[type].max; const before = this.ammo[type]; this.ammo[type] = Math.min(m, this.ammo[type] + n); return this.ammo[type] - before; }
   addXp(n) {
-    this.xp += n * (1 + this.S.xpPct) * this.g.diff.xp;
+    this.xp += n * (1 + this.S.xpPct) * this.g.diff.xp * (this.g.modeDef?.xp || 1);
     while (this.xp >= xpForLevel(this.level)) { this.xp -= xpForLevel(this.level); this.level++; this.pendingLevels++; this.recalc(); }
   }
   heal(n, silent) {

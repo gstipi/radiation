@@ -26,7 +26,8 @@ Everything is procedural: low-poly meshes, terrain, biomes, enemies, loot, sound
 - Survivor camps with traders and bounties, bunker mini-dungeons with Wardens and vaults, and drivable buggies and motorbikes.
 - Generative music that intensifies in combat and boss fights, plus biome ambience.
 - Permadeath with suspend-save, the Hall of the Dead, and unlockable starting kits.
-- Difficulties: Survivor, Wastelander and Hardcore.
+- Difficulties: Survivor, Wastelander and Hardcore. Two modes: the full run (2.8 km, 1–2 h) or a 20–30 minute **Expedition** (900 m, danger ramps up faster).
+- **The Shelter:** every run, win or lose, recovers isotopes. Spend them on permanent upgrades across five branches (Vitals, Arsenal, Survival, Trade, Recon): more health and armor, better starting weapons and gear, cheaper traders, free perks at the start, and more.
 - Scrap-metal HUD: segmented health bar with a damage trail, an analog Geiger dosimeter, magazine pips, a radar minimap and duct-tape notices. **Settings → Reduce screen effects** (also on when the system asks for reduced motion) stops HUD motion and camera shake. The inventory and traders run on an amber terminal, with item icons rendered from the actual 3D models. Every death leaves a Polaroid of its last moment, stamped DECEASED and pinned in the Hall of the Dead.
 
 ## Credits

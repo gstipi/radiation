@@ -2,9 +2,13 @@
 import { DIFFICULTY } from '../game/enemyTypes.js';
 import { fmtDist, fmtTime } from '../core/math.js';
 import { termBar } from '../game/inventory.js';
+import { Meta, UPGRADES, BRANCHES } from '../game/meta.js';
 
 // radiation trefoil for the title logo (an SVG, so it never turns into a colour emoji)
 const TREFOIL = `<svg class="trefoil" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="48" fill="#e0b040" stroke="#1a1408" stroke-width="4"/>${[60, 180, 300].map((a) => `<path d="M0 0 L${(40 * Math.sin((a - 30) * Math.PI / 180)).toFixed(1)} ${(-40 * Math.cos((a - 30) * Math.PI / 180)).toFixed(1)} A40 40 0 0 1 ${(40 * Math.sin((a + 30) * Math.PI / 180)).toFixed(1)} ${(-40 * Math.cos((a + 30) * Math.PI / 180)).toFixed(1)} Z" fill="#1a1408"/>`).join('')}<circle r="13" fill="#e0b040"/><circle r="8" fill="#1a1408"/></svg>`;
+
+// isotope icon (an SVG atom, so phones don't swap in a colour emoji)
+export const ISO = '<svg class="isoic" viewBox="-12 -12 24 24" aria-label="isotopes"><circle r="2.8" fill="currentColor"/>' + [0, 60, 120].map((a) => `<ellipse rx="10" ry="3.7" transform="rotate(${a})" fill="none" stroke="currentColor" stroke-width="1.6"/>`).join('') + '</svg>';
 
 export class Screens {
   constructor(game, root) {
@@ -27,6 +31,7 @@ export class Screens {
       <div class="menu">
         ${save ? '<button class="btn big" data-a="continue">Continue run</button>' : ''}
         <button class="btn big" data-a="new">New run</button>
+        <button class="btn shelterbtn" data-a="shelter">Shelter <span>${ISO} ${Meta.load().iso}</span></button>
         <button class="btn" data-a="hall">Hall of the Dead</button>
         <button class="btn" data-a="settings">Settings</button>
       </div>
@@ -34,6 +39,7 @@ export class Screens {
     this.on('[data-a=new]', () => this.difficulty());
     this.on('[data-a=continue]', () => g.continueRun());
     this.on('[data-a=hall]', () => this.hall());
+    this.on('[data-a=shelter]', () => this.shelter());
     this.on('[data-a=settings]', () => this.settings(() => this.title()));
   }
 
@@ -47,6 +53,10 @@ export class Screens {
     }).join('');
     this.show('diff', `
       <h2>Choose your fate</h2>
+      <div class="modesel">
+        <button class="card mode" data-m="full"><b>Full run</b><span>2.8 km to the Epicenter · 1–2 h</span></button>
+        <button class="card mode" data-m="expedition"><b>Expedition</b><span>900 m · 20–30 min · faster danger · half isotopes</span></button>
+      </div>
       <div class="diffsel">${Object.entries(DIFFICULTY).map(([id, d]) => `<button class="card diff" data-d="${id}"><b>${d.name}</b><span class="skulls">${'☠'.repeat(skulls[id] || 2)}</span><span>${d.desc}</span></button>`).join('')}</div>
       <h3>Personnel file · starting kit</h3>
       <div class="dossiers">${kits.map((k, i) => `<button class="card kit dossier ${k.locked ? 'locked' : ''}" data-k="${k.id}" ${k.locked ? 'disabled' : ''} style="--rot:${((i * 37) % 5 - 2) * 0.6}deg">
@@ -54,14 +64,15 @@ export class Screens {
         <b>${k.name}</b><span class="loadout">${kitIcons(k)}</span><span class="desc">${k.locked ? k.unlock : k.desc}</span>
         ${k.locked ? '<span class="stamp lock">LOCKED</span>' : '<span class="stamp ok">ASSIGNED</span>'}</button>`).join('')}</div>
       <div class="menu row"><button class="btn" data-a="back">Back</button><button class="btn big go" data-a="go">Descend</button></div>`, 'center');
-    let diff = g.settings.lastDiff || 'wastelander', kit = g.settings.lastKit || 'scav';
+    let diff = g.settings.lastDiff || 'wastelander', kit = g.settings.lastKit || 'scav', mode = g.settings.lastMode || 'full';
     if (!kits.find((k) => k.id === kit && !k.locked)) kit = 'scav';
-    const sync = () => { this.root.querySelectorAll('[data-d]').forEach((b) => b.classList.toggle('sel', b.dataset.d === diff)); this.root.querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('sel', b.dataset.k === kit)); };
+    const sync = () => { this.root.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('sel', b.dataset.m === mode)); this.root.querySelectorAll('[data-d]').forEach((b) => b.classList.toggle('sel', b.dataset.d === diff)); this.root.querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('sel', b.dataset.k === kit)); };
     sync();
+    this.on('[data-m]', (e, b) => { mode = b.dataset.m; sync(); });
     this.on('[data-d]', (e, b) => { diff = b.dataset.d; sync(); });
     this.on('[data-k]', (e, b) => { kit = b.dataset.k; sync(); });
     this.on('[data-a=back]', () => this.title());
-    this.on('[data-a=go]', () => { g.settings.lastDiff = diff; g.settings.lastKit = kit; g.saveSettings(); g.newRun(diff, kit); });
+    this.on('[data-a=go]', () => { g.settings.lastDiff = diff; g.settings.lastKit = kit; g.settings.lastMode = mode; g.saveSettings(); g.newRun(diff, kit, mode); });
   }
 
   // level-up: pick a training entry from the field manual (terminal)
@@ -71,7 +82,7 @@ export class Screens {
     const page = (id) => { let h = 7; for (const c of id) h = (h * 31 + c.charCodeAt(0)) % 997; return String(h % 48 + 1).padStart(2, '0'); };
     this.show('level', `<div class="crt"></div><div class="manual">
       ${termBar('Field manual')}
-      <h2 class="lvlup">&gt; Level ${lvl} reached</h2>
+      <h2 class="lvlup">&gt; ${lvl <= 1 ? 'Head start training' : `Level ${lvl} reached`}</h2>
       <div class="sub">Training available. Select one entry:</div>
       <div class="cards perks">${perks.map((p, i) => {
         const r = g.player.perks[p.id] || 0, tag = p.tags.find((t) => t !== 'general') || 'general';
@@ -125,6 +136,28 @@ export class Screens {
     this.on('[data-a=back]', () => { g.saveSettings(); back(); });
   }
 
+  isoLine(rec) { return rec.iso != null ? `<div class="isoline">${ISO} +${rec.iso} isotopes recovered <em>· ${rec.isoBank} in the Shelter</em></div>` : ''; }
+
+  // Shelter: spend isotopes on permanent upgrades (applied when the next run starts)
+  shelter() {
+    const g = this.g, m = Meta.load(), tab = this.shelterTab || 'vitals';
+    const rows = UPGRADES.filter((u) => u.branch === tab).map((u) => {
+      const r = Meta.rank(m, u.id), max = u.costs.length, cost = Meta.nextCost(m, u.id);
+      return `<div class="upg plate"><div class="uinfo"><b>${u.name}</b><span class="upips">${'■'.repeat(r)}<i>${'□'.repeat(max - r)}</i></span>
+        <span class="unow">${r ? u.desc(r) : 'Not installed'}</span>${cost != null ? `<span class="unext">Next: ${u.desc(r + 1)}</span>` : ''}</div>
+        ${cost != null ? `<button class="btn buy" data-u="${u.id}" ${m.iso < cost ? 'disabled' : ''}>${ISO} ${cost}</button>` : '<span class="umax">MAX</span>'}</div>`;
+    }).join('');
+    this.show('shelter', `
+      <div class="hazard-head"><h2>Shelter</h2></div>
+      <div class="isobank plate">${ISO} <b>${m.iso}</b> isotopes <small>· upgrades apply from your next run</small></div>
+      <div class="btabs">${BRANCHES.map(([id, n]) => `<button class="btn ${id === tab ? 'on' : ''}" data-b="${id}">${n}</button>`).join('')}</div>
+      <div class="upgs">${rows}</div>
+      <div class="menu"><button class="btn big" data-a="back">Back</button></div>`, 'center dim');
+    this.on('[data-b]', (e, b) => { this.shelterTab = b.dataset.b; this.shelter(); });
+    this.on('[data-u]', (e, b) => { if (Meta.buy(m, b.dataset.u)) g.audio.play('rare'); this.shelter(); });
+    this.on('[data-a=back]', () => this.title());
+  }
+
   // instant-film print of the run's last moment with a rubber stamp
   polaroid(rec, stamp) {
     const photo = rec.photo || rec.thumb;
@@ -143,11 +176,13 @@ export class Screens {
         <div class="cause">Killed by ${rec.cause}</div>
         <div class="runinfo">${g.recordHtml(rec)}</div>
         ${rec.unlocked?.length ? `<div class="unlock">Unlocked: ${rec.unlocked.join(', ')}</div>` : ''}
+        ${this.isoLine(rec)}
         <div class="epitaph">${rec.epitaph}</div>
-        <div class="menu"><button class="btn big" data-a="title">Return</button></div>
+        <div class="menu row"><button class="btn" data-a="shelter">Shelter</button><button class="btn big" data-a="title">Return</button></div>
       </div></div>`, 'center dim red');
     const b = this.root.querySelector('[data-a=title]'); b.disabled = true; setTimeout(() => (b.disabled = false), 1200);
     this.on('[data-a=title]', () => g.toTitle());
+    this.on('[data-a=shelter]', () => { g.toTitle(); this.shelter(); });
   }
 
   victory(rec) {
@@ -159,6 +194,7 @@ export class Screens {
         <div class="cause">The Epicenter goes quiet. For the first time in decades, the Geiger counter stops screaming.</div>
         <div class="runinfo">${g.recordHtml(rec)}</div>
         ${rec.unlocked?.length ? `<div class="unlock">Unlocked: ${rec.unlocked.join(', ')}</div>` : ''}
+        ${this.isoLine(rec)}
         <div class="menu"><button class="btn big" data-a="cont">Keep wandering (endless)</button><button class="btn" data-a="end">End run</button></div>
       </div></div>`, 'center dim');
     this.on('[data-a=cont]', () => g.resume());
@@ -172,7 +208,7 @@ export class Screens {
       <h2>Hall of the Dead</h2>
       <div class="hall">${recs.length ? recs.map((r, i) => `<div class="memo ${r.won ? 'won' : ''}" style="--rot:${((i * 53) % 7 - 3) * 0.7}deg"><span class="pin"></span>
         <div class="photo ${r.thumb ? '' : 'none'}" ${r.thumb ? `style="background-image:url(${r.thumb})"` : ''}>${r.thumb ? '' : 'NO PHOTO'}</div>
-        <b>${r.won ? '★' : '†'} Lv ${r.level} · ${fmtDist(r.maxDist)}</b><span>${r.won ? 'Defeated the Radiant' : 'Killed by ' + r.cause}</span><em>${r.kills} kills · ${fmtTime(r.time)} · ${r.diffName}<br>${new Date(r.date).toLocaleDateString()}</em></div>`).join('') : '<div class="empty">No one has walked into the wastes yet.</div>'}</div>
+        <b>${r.won ? '★' : '†'} Lv ${r.level} · ${fmtDist(r.maxDist)}</b><span>${r.won ? 'Defeated the Radiant' : 'Killed by ' + r.cause}</span><em>${r.kills} kills · ${fmtTime(r.time)} · ${r.diffName}${r.mode === 'expedition' ? ' · Expedition' : ''}<br>${new Date(r.date).toLocaleDateString()}</em></div>`).join('') : '<div class="empty">No one has walked into the wastes yet.</div>'}</div>
       <div class="menu"><button class="btn big" data-a="back">Back</button></div>`, 'center');
     this.on('[data-a=back]', () => this.title());
   }

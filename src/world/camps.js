@@ -126,7 +126,7 @@ export class Camps {
     }
     if (inCamp && P.hp < P.maxHp) P.heal(P.maxHp * 0.04 * dt, true);
     // radio voice
-    const d0 = Math.hypot(P.x, P.z);
+    const d0 = g.gen.prog(P.x, P.z);
     while (this.radioIdx < RADIO.length && d0 >= RADIO[this.radioIdx].dist) { g.hud.toast('📻 ' + RADIO[this.radioIdx].text, '#b0e0a0', 8); g.audio.play('geiger', { vol: 0.3 }); this.radioIdx++; }
   }
 
@@ -159,7 +159,7 @@ export class Camps {
     C.offer = { faction: f, need: 15 + C.lvl * 2, count: 0, caps: Math.round(40 * (1 + C.lvl * 0.25)), lvl: C.lvl };
     return C;
   }
-  price(C, base) { return Math.round(base * (1 + C.lvl * 0.12)); }
+  price(C, base) { return Math.round(base * (1 + C.lvl * 0.12) * (this.g.runMeta?.barter ?? 1)); } // Haggler upgrade
 
   openTrade(C) {
     const g = this.g;

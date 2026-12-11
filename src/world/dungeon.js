@@ -65,7 +65,7 @@ export class Bunkers {
     const gen = this.g.gen, r = new RNG(hash2(gen.seed ^ 0xb0b0, rx, rz));
     let E = null;
     const x = (rx + 0.2 + r.float(0, 0.6)) * REG, z = (rz + 0.2 + r.float(0, 0.6)) * REG;
-    if (r.chance(0.45) && Math.hypot(x, z) > 160 && gen.distToEpicenter(x, z) > 400) {
+    if (r.chance(0.45) && gen.prog(x, z) > 160 && gen.progEpi(x, z) > 400) {
       E = { id: `B${rx},${rz}`, x, z, lvl: gen.areaLevel(x, z) + 1, seed: r.int(0, 1e9), name: `${r.pick(NAMES)} ${r.pick(GREEK)}-${r.int(1, 99)}` };
       if ((this.g.camps && this.g.camps.near(x, z, 30).length) || (this.g.pois && this.g.pois.lairsNear(x, z, 30).length)) E = null;
     }

@@ -41,8 +41,8 @@ export class POIs {
     const r = new RNG(hash2(gen.seed ^ 0x1a1a1a, rx, rz));
     let L = null;
     const x = (rx + 0.2 + r.float(0, 0.6)) * REG, z = (rz + 0.2 + r.float(0, 0.6)) * REG;
-    const d = Math.hypot(x, z);
-    if (r.chance(0.62) && d > 260 && gen.distToEpicenter(x, z) > 520) {
+    const d = gen.prog(x, z);
+    if (r.chance(0.62) && d > 260 && gen.progEpi(x, z) > 520) {
       const lvl = gen.areaLevel(x, z), biome = gen.biome(x, z);
       let pool = Object.entries(BOSSES).filter(([id, b]) => !b.final && b.biome.includes(biome) && b.minLvl <= lvl + 3);
       if (!pool.length) pool = Object.entries(BOSSES).filter(([id, b]) => !b.final && b.minLvl <= lvl + 2);
@@ -74,7 +74,7 @@ export class POIs {
       if (E.x >= x0 && E.x < x0 + CHUNK && E.z >= z0 && E.z < z0 + CHUNK) this.buildEpicenter(E, gb, glow, cols);
     }
     // supply cache
-    const d = Math.hypot(cx, cz);
+    const d = gen.prog(cx, cz);
     if (d > 40 && rng.chance(0.07 + Math.min(0.06, d / 30000))) {
       for (let t = 0; t < 6; t++) {
         const x = x0 + rng.float(3, CHUNK - 3), z = z0 + rng.float(3, CHUNK - 3);

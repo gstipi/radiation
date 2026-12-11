@@ -8,16 +8,22 @@ export const CELL = 260;
 export const EPICENTER_DIST = 2800;
 export const START_SAFE = 40;
 
+export const EXPEDITION_DIST = 900;
+
 export class WorldGen {
-  constructor(seed) {
+  // opts.epiDist: distance to the Epicenter (expeditions are shorter). Progression rules work on
+  // prog() = distance from start scaled to the full run (span), so a 900 m expedition ramps up 3x faster.
+  constructor(seed, opts = {}) {
     this.seed = seed >>> 0;
+    this.epiDist = opts.epiDist || EPICENTER_DIST; this.span = EPICENTER_DIST / this.epiDist;
+    this.levelCap = Infinity; // expeditions also cap danger by elapsed time (set by the game)
     const r = mulberry32(this.seed);
     this.nWarpX = createNoise2D(r); this.nWarpZ = createNoise2D(r);
     this.nHeight = createNoise2D(r); this.nDetail = createNoise2D(r);
     this.nRoadA = createNoise2D(r); this.nRoadB = createNoise2D(r);
     this.nPool = createNoise2D(r); this.nMisc = createNoise2D(r);
     const ang = r() * Math.PI * 2;
-    this.epicenter = { x: Math.sin(ang) * EPICENTER_DIST, z: Math.cos(ang) * EPICENTER_DIST };
+    this.epicenter = { x: Math.sin(ang) * this.epiDist, z: Math.cos(ang) * this.epiDist };
     this.epiCell = { ix: Math.floor(this.epicenter.x / CELL), iz: Math.floor(this.epicenter.z / CELL) };
     this.cellCache = new Map();
     this._out = { a: null, b: null, t: 0 };
@@ -34,9 +40,9 @@ export class WorldGen {
     if (ix === 0 && iz === 0) { cx = 0; cz = 0; biome = 'suburbs'; }
     else if (ix === this.epiCell.ix && iz === this.epiCell.iz) { cx = this.epicenter.x; cz = this.epicenter.z; biome = 'crater'; }
     else {
-      const d = Math.hypot(cx, cz), de = Math.hypot(cx - this.epicenter.x, cz - this.epicenter.z);
+      const d = Math.hypot(cx, cz) * this.span, de = Math.hypot(cx - this.epicenter.x, cz - this.epicenter.z) * this.span;
       if (de < 430) biome = 'crater';
-      else if (Math.abs(ix) <= 1 && Math.abs(iz) <= 1) biome = r() < 0.5 ? 'suburbs' : 'forest';
+      else if (Math.abs(ix) <= 1 && Math.abs(iz) <= 1 && (this.span < 1.5 || (ix === 0 && iz === 0))) biome = r() < 0.5 ? 'suburbs' : 'forest';
       else {
         const pool = BIOME_IDS.filter((id) => BIOMES[id].weight > 0 && BIOMES[id].minDist <= d && BIOMES[id].maxDist >= d);
         let total = 0; for (const id of pool) total += BIOMES[id].weight;
@@ -122,9 +128,11 @@ export class WorldGen {
     return h;
   }
 
+  prog(x, z) { return Math.hypot(x, z) * this.span; } // distance as if on the full run
+  progEpi(x, z) { return this.distToEpicenter(x, z) * this.span; }
   areaLevel(x, z) {
-    const d = Math.hypot(x, z);
-    return Math.max(1, Math.floor(1 + d / 95));
+    const d = this.prog(x, z);
+    return Math.max(1, Math.min(this.levelCap, Math.floor(1 + d / 95)));
   }
   distFromStart(x, z) { return Math.hypot(x, z); }
   distToEpicenter(x, z) { return Math.hypot(x - this.epicenter.x, z - this.epicenter.z); }
@@ -137,7 +145,7 @@ export class WorldGen {
     const p = this.pool(x, z);
     if (p > 0.3) r += 6 * p;
     const de = this.distToEpicenter(x, z);
-    if (de < 600) r += (1 - de / 600) * 4;
+    if (de * this.span < 600) r += (1 - de * this.span / 600) * 4;
     return r;
   }
 }

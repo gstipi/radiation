@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { Renderer } from '../render/renderer.js';
 import { FX } from '../render/fx.js';
 import { World } from '../world/world.js';
-import { WorldGen } from '../world/worldgen.js';
+import { WorldGen, EXPEDITION_DIST } from '../world/worldgen.js';
+import { Meta, runMeta, isotopesFor } from './meta.js';
 import { BIOMES } from '../world/biomes.js';
 import { Input } from '../core/input.js';
 import { RNG, fx as R, hash2 } from '../core/rng.js';
@@ -39,6 +40,9 @@ const EPITAPHS = [
   'The wasteland keeps what it takes.', 'Another name the wind will forget.', 'The Geiger counter clicks on, for no one.',
   'Somewhere, a radio still calls for help.', 'Dust to dust. Glowing dust.', 'They will find your boots, eventually.',
 ];
+
+// run modes: the full 2.8 km run, or a 900 m expedition that ramps up 3x faster (more XP and loot per kill to keep pace)
+export const MODES = { full: { name: 'Full run', xp: 1, loot: 1, supply: 1 }, expedition: { name: 'Expedition', xp: 2.6, loot: 2.6, supply: 1.5 } }; // expedition: about the full run's rewards per metre
 
 export class Game {
   constructor(root) {
@@ -86,10 +90,10 @@ export class Game {
   perkName(id) { return PERK_BY_ID[id]?.name || id; }
 
   // ---------- run lifecycle ----------
-  buildWorld(seed) {
+  buildWorld(seed, mode = 'full') {
     if (this.inDungeon) this.bunkers.exit(true);
     if (this.world) this.world.dispose();
-    this.gen = new WorldGen(seed);
+    this.gen = new WorldGen(seed, { epiDist: mode === 'expedition' ? EXPEDITION_DIST : undefined });
     this.world = new World(this.renderer.scene, this.gen, this.renderer.q);
     this.lootRng = new RNG(hash2(seed, 77, 99));
     this.rng = new RNG(hash2(seed, 1, 2));
@@ -111,25 +115,34 @@ export class Game {
     this.time = 0; this.maxDist = 0; this.won = false; this.activeBoss = null; this.bossesKilled = 0; this.pendingPerkShown = false;
   }
 
-  newRun(diffId, kitId) {
+  setMode(mode) { this.mode = mode === 'expedition' ? 'expedition' : 'full'; this.modeDef = MODES[this.mode]; }
+
+  newRun(diffId, kitId, mode = 'full') {
     const seed = (Math.random() * 2 ** 32) >>> 0;
     this.seed = seed; this.diffId = diffId; this.diff = DIFFICULTY[diffId]; this.kitId = kitId;
-    this.buildWorld(seed);
+    this.setMode(mode);
+    this.runMeta = runMeta(Meta.load()); this.isoPaid = 0; // the Shelter as it is when the run starts
+    this.buildWorld(seed, this.mode);
     this.initRunSystems();
     const P = this.player, kit = KITS.find((k) => k.id === kitId) || KITS[0];
     const rng = new RNG(seed ^ 0x5eed);
     const pool = (melee) => Object.values(WEAPONS).filter((w) => w.minLvl <= 4 && !w.hidden && (w.family === 'melee') === melee);
     const ws = kit.weapons === 'rare' ? [rng.pick(pool(false)).id, rng.pick(pool(true)).id] : kit.weapons;
-    this.placeWeapons(ws.map((id) => makeWeapon(rng, id, 1, kit.weapons === 'rare' ? 2 : 0)));
+    const M = this.runMeta;
+    this.placeWeapons(ws.map((id) => makeWeapon(rng, id, 1, Math.max(kit.weapons === 'rare' ? 2 : 0, M.rarity))));
     if (kit.perks) Object.assign(P.perks, kit.perks);
-    for (const k in AMMO) P.ammo[k] = Math.round(AMMO[k].start * (P.wr.some((w) => w && w.ammo === k) ? 1 : 0.15));
+    // Shelter upgrades: starting gear and supplies
+    if (M.gear >= 1) this.inventory.setSlot('armor', randomItem(rng, 1, 0, { kind: 'armor', minRarity: M.gear >= 3 ? 2 : 1 }));
+    if (M.gear >= 2) this.inventory.setSlot('helmet', randomItem(rng, 1, 0, { kind: 'helmet', minRarity: M.gear >= 3 ? 2 : 1 }));
+    P.meds += M.meds; P.grenades += M.grenades; P.caps += M.caps; P.scrap += M.scrap; P.backpackMax += M.bag; P.pendingLevels += M.perks;
+    for (const k in AMMO) P.ammo[k] = Math.min(AMMO[k].max, Math.round(AMMO[k].start * M.ammo * (P.wr.some((w) => w && w.ammo === k) ? 1 : 0.15)));
     P.recalc(true);
     const life = Save.life(); life.runs++; Save.saveLife(life);
     this.world.ensureAround(0, 0);
     this.renderer.snap(0, 0, 0);
     this.player.rig.root.visible = true;
     this.warmIcons();
-    const go = () => { this.screens.hide(); this.hud.show(true); this.state = 'play'; this.hud.toast('Find the Epicenter. Follow the ☢ arrow.', '#9aff40', 5); this.persist(); };
+    const go = () => { this.screens.hide(); this.hud.show(true); this.state = 'play'; this.hud.toast(this.mode === 'expedition' ? 'Expedition: the Epicenter is 900 m out. Follow the ☢ arrow.' : 'Find the Epicenter. Follow the ☢ arrow.', '#9aff40', 5); this.persist(); };
     if (!this.settings.seenIntro) { this.settings.seenIntro = true; this.saveSettings(); this.state = 'intro'; this.screens.intro(go); }
     else go();
   }
@@ -148,11 +161,12 @@ export class Game {
     const d = Save.run();
     if (!d) return this.screens.title();
     this.seed = d.seed; this.diffId = d.diff; this.diff = DIFFICULTY[d.diff]; this.kitId = d.kit;
-    this.buildWorld(d.seed);
+    this.setMode(d.mode); this.runMeta = d.meta || runMeta({ up: {} }); this.isoPaid = d.isoPaid || 0;
+    this.buildWorld(d.seed, this.mode);
     this.initRunSystems();
     const P = this.player;
     setUid(d.uid || 1);
-    Object.assign(P, { x: d.p.x, z: d.p.z, level: d.p.level, xp: d.p.xp, perks: d.p.perks, rad: d.p.rad, meds: d.p.meds, antirad: d.p.antirad, scrap: d.p.scrap, caps: d.p.caps, grenades: d.p.grenades, kills: d.p.kills });
+    Object.assign(P, { x: d.p.x, z: d.p.z, level: d.p.level, xp: d.p.xp, perks: d.p.perks, backpackMax: d.p.bag || P.backpackMax, rad: d.p.rad, meds: d.p.meds, antirad: d.p.antirad, scrap: d.p.scrap, caps: d.p.caps, grenades: d.p.grenades, kills: d.p.kills });
     P.ammo = { ...P.ammo, ...d.p.ammo };
     P.equip = d.p.equip; P.backpack = d.p.backpack;
     if (d.p.weapons.length === 4) P.weapons = d.p.weapons;
@@ -175,8 +189,8 @@ export class Game {
     const P = this.player;
     const strip = (it) => (it ? { ...it, reloadT: 0 } : null);
     Save.saveRun({
-      v: 1, seed: this.seed, diff: this.diffId, kit: this.kitId, time: this.time, maxDist: this.maxDist, won: this.won, bossesKilled: this.bossesKilled, uid: nextUid(),
-      p: { x: this.inDungeon ? this.dungeon.E.x : P.x, z: this.inDungeon ? this.dungeon.E.z + 2.5 : P.z, hp: P.hp, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
+      v: 1, seed: this.seed, diff: this.diffId, kit: this.kitId, mode: this.mode, meta: this.runMeta, isoPaid: this.isoPaid || 0, time: this.time, maxDist: this.maxDist, won: this.won, bossesKilled: this.bossesKilled, uid: nextUid(),
+      p: { x: this.inDungeon ? this.dungeon.E.x : P.x, z: this.inDungeon ? this.dungeon.E.z + 2.5 : P.z, hp: P.hp, bag: P.backpackMax, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
       sys: Object.fromEntries(this.systems.filter((s) => s.save).map((s) => [s.name, s.save()])),
     });
   }
@@ -221,6 +235,7 @@ export class Game {
     Save.clearRun();
     const rec = this.makeRecord(cause, false);
     rec.unlocked = this.applyLifetime(rec);
+    this.payIsotopes(rec);
     Save.addHall(rec);
     this.takePhoto(0.45, (p) => { rec.photo = p.full; Save.setHallPhoto(rec.date, p.thumb); });
     this.state = 'dying';
@@ -231,6 +246,7 @@ export class Game {
     this.won = true;
     const rec = this.makeRecord('', true);
     rec.unlocked = this.applyLifetime(rec, true);
+    this.payIsotopes(rec);
     this.victoryRec = rec;
     this.takePhoto(0.6, (p) => { rec.photo = p.full; rec.thumb = p.thumb; });
     setTimeout(() => { if (this.player.dead) return; this.state = 'victory'; this.input.endJoy(); this.screens.victory(rec); }, 3500);
@@ -240,9 +256,17 @@ export class Game {
   // take an instant photo of the game view `delay` seconds from now (captured right after a render)
   takePhoto(delay, cb) { setTimeout(() => { this.snapCb = cb; }, delay * 1000); }
 
+  // isotopes for the run so far (a run that wins and then dies in endless mode is paid the difference)
+  payIsotopes(rec) {
+    const total = isotopesFor(rec), pay = Math.max(0, total - (this.isoPaid || 0));
+    this.isoPaid = total;
+    const m = Meta.load(); Meta.add(m, pay);
+    rec.iso = pay; rec.isoBank = m.iso;
+  }
+
   makeRecord(cause, won) {
     const P = this.player;
-    return { cause, won, level: P.level, kills: P.kills, maxDist: this.maxDist, time: this.time, diff: this.diffId, diffName: this.diff.name, date: Date.now(), epitaph: R.pick(EPITAPHS), bosses: this.bossesKilled };
+    return { cause, won, level: P.level, kills: P.kills, maxDist: this.maxDist, prog: this.maxDist * (this.gen.span || 1), time: this.time, diff: this.diffId, diffName: this.diff.name, mode: this.mode || 'full', vaults: this.bunkers.cleared?.size || 0, date: Date.now(), epitaph: R.pick(EPITAPHS), bosses: this.bossesKilled };
   }
   applyLifetime(rec, win = false) {
     const before = this.unlocks.kits().filter((k) => !k.locked).map((k) => k.id);
@@ -358,6 +382,7 @@ export class Game {
     else input.consume('interact');
     const d = Math.hypot(P.x, P.z);
     if (d > this.maxDist) this.maxDist = d;
+    if (this.mode === 'expedition') this.gen.levelCap = Math.floor(1 + this.time / 60 * 1.1); // rushing can't outrun your build
     // level-ups
     if (P.pendingLevels > 0 && this.state === 'play' && !P.dead) this.levelUp();
     this.updateAtmosphere(P.x, P.z, dt);
