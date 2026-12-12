@@ -141,6 +141,8 @@ export class Screens {
   // seed code, conditions and the daily score on the death / victory screen
   runExtras(rec) {
     let h = this.mutTags(rec.muts);
+    if (rec.nemesis) h += `<div class="nemline">${rec.nemesis.rank > 1 ? `<b>${rec.nemesis.name}</b> grows stronger (rank ${rec.nemesis.rank}). It will find you again.` : `<b>${rec.nemesis.name}</b> remembers you. It will hunt your next survivor.`}</div>`;
+    if (rec.legacy) h += `<div class="legline">${rec.name || 'This survivor'} rests with their ${rec.legacy.name}. A later survivor may find the grave.</div>`;
     if (rec.conds?.length) h += `<div class="condtags">${rec.conds.map((id) => `<span>${CONDITIONS.find((c) => c.id === id)?.name}</span>`).join('')}</div>`;
     if (rec.daily) h += `<div class="dailyscore">Daily score <b>${rec.score}</b>${rec.newBest ? ' · new best!' : ` · best ${rec.best}`}</div>`;
     if (rec.code && !rec.daily) h += `<div class="seedline">Seed <b>${rec.code}</b> <button class="btn tiny" data-a="seed">Copy</button></div>`;
@@ -254,12 +256,32 @@ export class Screens {
     this.on('[data-a=back]', () => this.title());
   }
 
+  // a fallen survivor's grave: their Polaroid, how they died, and the item they carried
+  grave(rec, onTake) {
+    const g = this.g, it = rec.legacy;
+    this.show('grave', `
+      <div class="obit">
+        <div class="polaroid">
+          <div class="photo ${rec.thumb ? '' : 'none'}" ${rec.thumb ? `style="background-image:url(${rec.thumb})"` : ''}>${rec.thumb ? '' : 'NO PHOTO'}</div>
+          <div class="pcap"><b>${rec.name || 'A survivor'}</b><br>${rec.date ? new Date(rec.date).toLocaleDateString() : ''}</div>
+        </div>
+        <div class="obit-info">
+          <h2 class="gravehead">Here lies ${rec.name || 'a survivor'}</h2>
+          <div class="cause">${rec.level ? `Level ${rec.level} · killed by ${rec.cause}` : ''}</div>
+          ${rec.epitaph ? `<div class="epitaph">${rec.epitaph}</div>` : ''}
+          ${it ? `<div class="legacy term-card"><div class="ihead r${it.rarity}">${g.inventory.icon(it, true)}<div><div class="iname">${it.name}</div><div class="isub">Left in the grave</div></div></div></div>` : '<div class="cause">The grave holds nothing but bones.</div>'}
+          <div class="menu row"><button class="btn big" data-a="take">${it ? 'Take it' : 'Pay respects'}</button></div>
+        </div>
+      </div>`, 'center dim');
+    this.on('[data-a=take]', () => onTake());
+  }
+
   // instant-film print of the run's last moment with a rubber stamp
   polaroid(rec, stamp) {
     const photo = rec.photo || rec.thumb;
     return `<div class="polaroid">
       <div class="photo ${photo ? '' : 'none'}" ${photo ? `style="background-image:url(${photo})"` : ''}>${photo ? '' : 'NO PHOTO'}</div>
-      <div class="pcap">Lv ${rec.level} · ${fmtDist(rec.maxDist)} · ${fmtTime(rec.time)}</div>
+      <div class="pcap">${rec.name ? `<b>${rec.name}</b><br>` : ''}Lv ${rec.level} · ${fmtDist(rec.maxDist)} · ${fmtTime(rec.time)}</div>
       ${stamp ? `<div class="stamp ${rec.won ? 'won' : 'dead'}">${stamp}</div>` : ''}</div>`;
   }
 
@@ -306,7 +328,7 @@ export class Screens {
       <h2>Hall of the Dead</h2>
       <div class="hall">${recs.length ? recs.map((r, i) => `<div class="memo ${r.won ? 'won' : ''}" style="--rot:${((i * 53) % 7 - 3) * 0.7}deg"><span class="pin"></span>
         <div class="photo ${r.thumb ? '' : 'none'}" ${r.thumb ? `style="background-image:url(${r.thumb})"` : ''}>${r.thumb ? '' : 'NO PHOTO'}</div>
-        <b>${r.won ? '★' : '†'} Lv ${r.level} · ${fmtDist(r.maxDist)}</b><span>${r.won ? 'Defeated the Radiant' : 'Killed by ' + r.cause}</span><em>${r.kills} kills · ${fmtTime(r.time)} · ${r.diffName}${r.mode === 'expedition' ? ' · Expedition' : ''}${r.daily ? ' · Daily' : ''}${r.conds?.length ? ' · ' + condNames(r.conds) : ''}<br>${new Date(r.date).toLocaleDateString()}</em></div>`).join('') : '<div class="empty">No one has walked into the wastes yet.</div>'}</div>
+        <b>${r.won ? '★' : '†'} ${r.name ? r.name + ' · ' : ''}Lv ${r.level} · ${fmtDist(r.maxDist)}</b><span>${r.won ? 'Defeated the Radiant' : 'Killed by ' + r.cause}</span><em>${r.kills} kills · ${fmtTime(r.time)} · ${r.diffName}${r.mode === 'expedition' ? ' · Expedition' : ''}${r.daily ? ' · Daily' : ''}${r.conds?.length ? ' · ' + condNames(r.conds) : ''}<br>${new Date(r.date).toLocaleDateString()}</em></div>`).join('') : '<div class="empty">No one has walked into the wastes yet.</div>'}</div>
       <div class="menu"><button class="btn big" data-a="back">Back</button></div>`, 'center');
     this.on('[data-a=back]', () => this.title());
   }

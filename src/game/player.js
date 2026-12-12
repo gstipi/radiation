@@ -157,10 +157,10 @@ export class Player {
     if (!o.dot) {
       this.g.audio.play('hurt'); this.g.renderer.addShake(Math.min(0.6, 0.12 + dmg / this.maxHp * 2));
       this.g.fx.burst(this.x, this.y + 1, this.z, 4 + Math.min(6, Math.round(dmg / 6)), 0x8a1a12, { speed: 3.5, life: 0.55, ground: this.y, stain: true });
-      this.lastHitBy = o.src?.name || (o.blast ? 'an explosion' : 'the wasteland');
+      this.lastHitBy = o.src?.name || (o.blast ? 'an explosion' : 'the wasteland'); this.lastHitSrc = o.src?.type ? o.src : null;
     }
     this.g.overlay.number(this.x, this.y + 2, this.z, dmg, false, 'player');
-    if (this.hp <= 0) { this.hp = 0; this.die(o.src?.name || (o.blast ? 'an explosion' : this.lastHitBy) || 'the wasteland'); }
+    if (this.hp <= 0) { this.hp = 0; this.killer = (o.src?.type ? o.src : null) || (o.dot ? this.lastHitSrc : null); this.die(o.src?.name || (o.blast ? 'an explosion' : this.lastHitBy) || 'the wasteland'); }
     return dmg;
   }
   die(cause) {

@@ -7,6 +7,7 @@ import { WorldGen, EXPEDITION_DIST } from '../world/worldgen.js';
 import { Meta, runMeta, isotopesFor } from './meta.js';
 import { condSet, condIds, condNames, encodeSeed, Daily, dailyScore } from './conditions.js';
 import { rollMutations, MUT_BY_ID } from './mutations.js';
+import { Memory, survivorName, legacyItem } from './memory.js';
 import { BIOMES } from '../world/biomes.js';
 import { Input } from '../core/input.js';
 import { RNG, fx as R, hash2 } from '../core/rng.js';
@@ -73,6 +74,7 @@ export class Game {
     this.env = this.addSystem(new Environment(this));
     this.camps = this.addSystem(new Camps(this));
     this.bunkers = this.addSystem(new Bunkers(this));
+    this.memory = this.addSystem(new Memory(this));
     this.vehicles = this.addSystem(new Vehicles(this));
     this.isSafeAt = (x, z) => this.camps.isSafeAt(x, z);
     this.music = new Music(this.audio);
@@ -127,8 +129,10 @@ export class Game {
     this.conds = condSet(opts.conds); this.daily = opts.daily || null;
     if (this.daily) Daily.start(this.daily);
     this.runMeta = runMeta(this.daily ? { up: {} } : Meta.load()); this.isoPaid = 0; // the Shelter as it is when the run starts (daily: standard issue)
+    this.survivor = survivorName(seed);
     this.buildWorld(seed, this.mode);
     this.initRunSystems();
+    this.memory.start();
     const P = this.player, kit = KITS.find((k) => k.id === kitId) || KITS[0];
     const rng = new RNG(seed ^ 0x5eed);
     const pool = (melee) => Object.values(WEAPONS).filter((w) => w.minLvl <= 4 && !w.hidden && (w.family === 'melee') === melee);
@@ -167,7 +171,7 @@ export class Game {
     if (!d) return this.screens.title();
     this.seed = d.seed; this.diffId = d.diff; this.diff = DIFFICULTY[d.diff]; this.kitId = d.kit;
     this.setMode(d.mode); this.runMeta = d.meta || runMeta({ up: {} }); this.isoPaid = d.isoPaid || 0;
-    this.conds = condSet(d.conds); this.daily = d.daily || null;
+    this.conds = condSet(d.conds); this.daily = d.daily || null; this.survivor = survivorName(d.seed);
     this.buildWorld(d.seed, this.mode);
     this.initRunSystems();
     const P = this.player;
@@ -242,6 +246,8 @@ export class Game {
     const rec = this.makeRecord(cause, false);
     rec.unlocked = this.applyLifetime(rec);
     this.payIsotopes(rec); this.scoreDaily(rec);
+    if (!this.daily) rec.legacy = legacyItem(P); // left in this survivor's grave for later runs
+    const nem = this.memory.onPlayerDeath(P.killer); if (nem) rec.nemesis = { name: nem.name, rank: nem.rank, type: nem.type };
     Save.addHall(rec);
     this.takePhoto(0.45, (p) => { rec.photo = p.full; Save.setHallPhoto(rec.date, p.thumb); });
     this.state = 'dying';
@@ -275,7 +281,7 @@ export class Game {
 
   makeRecord(cause, won) {
     const P = this.player;
-    return { cause, won, level: P.level, kills: P.kills, maxDist: this.maxDist, prog: this.maxDist * (this.gen.span || 1), time: this.time, diff: this.diffId, diffName: this.diff.name, mode: this.mode || 'full', vaults: this.bunkers.cleared?.size || 0, muts: [...P.muts], conds: condIds(this.conds), daily: this.daily, code: encodeSeed(this.seed, this.mode, condIds(this.conds)), date: Date.now(), epitaph: R.pick(EPITAPHS), bosses: this.bossesKilled };
+    return { name: this.survivor, cause, won, level: P.level, kills: P.kills, maxDist: this.maxDist, prog: this.maxDist * (this.gen.span || 1), time: this.time, diff: this.diffId, diffName: this.diff.name, mode: this.mode || 'full', vaults: this.bunkers.cleared?.size || 0, muts: [...P.muts], conds: condIds(this.conds), daily: this.daily, code: encodeSeed(this.seed, this.mode, condIds(this.conds)), date: Date.now(), epitaph: R.pick(EPITAPHS), bosses: this.bossesKilled };
   }
   applyLifetime(rec, win = false) {
     const before = this.unlocks.kits().filter((k) => !k.locked).map((k) => k.id);

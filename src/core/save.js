@@ -17,6 +17,7 @@ export const Save = {
   // records written while vaults counted toward the furthest distance (~283 km) can't be recovered: show them as unknown
   hall() { const h = get(K.hall, []); let fix = false; for (const r of h) if (r.maxDist > BAD_DIST) { r.maxDist = null; r.prog = null; fix = true; } if (fix) set(K.hall, h); return h; },
   addHall(rec) { const { photo, ...r } = rec; const h = get(K.hall, []); h.unshift(r); set(K.hall, h.slice(0, 30)); },
+  markLooted(date) { const h = get(K.hall, []), r = h.find((x) => x.date === date); if (r) { r.looted = true; set(K.hall, h); } },
   // attach a Polaroid thumbnail to a hall record; only the 20 newest keep theirs (localStorage space)
   setHallPhoto(date, thumb) { const h = get(K.hall, []), r = h.find((x) => x.date === date); if (!r) return; r.thumb = thumb; h.forEach((x, i) => { if (i >= 20) delete x.thumb; }); set(K.hall, h); },
   life() {
