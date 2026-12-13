@@ -21,9 +21,11 @@ export const condNames = (ids = []) => ids.map((id) => COND_BY_ID[id]?.name).fil
 
 // --- seed codes: seed (32 bits) + mode (1 bit) + conditions (8 bits), Crockford base32, "XXX-XXX-XXX" ---
 const B32 = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-export function encodeSeed(seed, mode, ids = []) {
+// ending sits above the seed (2 bits), so codes made before endings existed still decode (as Epicenter)
+const ENDS = ['epicenter', 'evac', 'vault0'];
+export function encodeSeed(seed, mode, ids = [], ending = 'epicenter') {
   let mask = 0; CONDITIONS.forEach((c, i) => { if (ids.includes(c.id)) mask |= 1 << i; });
-  let n = (seed >>> 0) * 512 + (mode === 'expedition' ? 256 : 0) + mask, s = '';
+  let n = Math.max(0, ENDS.indexOf(ending)) * 2 ** 41 + (seed >>> 0) * 512 + (mode === 'expedition' ? 256 : 0) + mask, s = '';
   for (let i = 0; i < 9; i++) { s = B32[n % 32] + s; n = Math.floor(n / 32); }
   return `${s.slice(0, 3)}-${s.slice(3, 6)}-${s.slice(6)}`;
 }
@@ -32,8 +34,8 @@ export function decodeSeed(code) {
   if (s.length !== 9) return null;
   let n = 0;
   for (const ch of s) { const v = B32.indexOf(ch); if (v < 0) return null; n = n * 32 + v; }
-  const mask = n % 256, mode = Math.floor(n / 256) % 2 ? 'expedition' : 'full', seed = Math.floor(n / 512) >>> 0;
-  return { seed, mode, conds: CONDITIONS.filter((c, i) => mask & (1 << i)).map((c) => c.id) };
+  const mask = n % 256, mode = Math.floor(n / 256) % 2 ? 'expedition' : 'full', seed = Math.floor(n / 512) % 2 ** 32, ending = ENDS[Math.floor(n / 2 ** 41)] || 'epicenter';
+  return { seed, mode, ending, conds: CONDITIONS.filter((c, i) => mask & (1 << i)).map((c) => c.id) };
 }
 
 // --- daily expedition: same seed, kit and two conditions for everyone on a given (local) date; no Shelter upgrades ---

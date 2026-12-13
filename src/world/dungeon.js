@@ -97,10 +97,10 @@ export class Bunkers {
 
   // ---------- layout ----------
   makeLayout(E) {
-    const r = new RNG(E.seed), G = 6, CELL = 8; // grid of cells, each 8 tiles (16 m)
+    const r = new RNG(E.seed), G = E.zero ? 8 : 6, CELL = 8; // grid of cells, each 8 tiles (16 m); Vault Zero is bigger
     const rooms = [], taken = new Set();
     let cx = 0, cz = Math.floor(G / 2);
-    const nRooms = r.int(6, 9);
+    const nRooms = E.zero ? r.int(10, 12) : r.int(6, 9);
     rooms.push({ gx: cx, gz: cz }); taken.add(cx + ',' + cz);
     const links = [];
     let guard = 0;
@@ -186,15 +186,16 @@ export class Bunkers {
     const types = Object.entries(ENEMIES).filter(([, d]) => d.faction === fac && d.minLvl <= lvl + 1 && d.behavior !== 'spawner' && d.behavior !== 'burrow').map(([id]) => id);
     const last = L.rooms[L.rooms.length - 1];
     for (const rm of L.rooms.slice(1)) {
-      const n = rm === last ? 2 : L.r.int(3, 5) + Math.floor(lvl / 8);
+      const n = rm === last ? 2 : L.r.int(3, 5) + Math.floor(lvl / (E.zero ? 14 : 8)); // Vault Zero: more rooms, fewer per room
       for (let i = 0; i < n; i++) {
         const x = wx(rm.x0) + L.r.float(1, rm.w * T - 1), z = wz(rm.z0) + L.r.float(1, rm.h * T - 1);
         g.enemies.spawn(L.r.pick(types), x, z, lvl, { noDespawn: true, elite: L.r.chance(0.08) });
       }
     }
     const bossType = types.reduce((b, t) => (ENEMIES[t].hp > ENEMIES[b].hp ? t : b), types[0]);
-    const warden = g.enemies.spawn(bossType, wx(last.cx), wz(last.cz), lvl + 1, { elite: true, hpMul: 3, scaleMul: 1.4, noDespawn: true });
-    if (warden) { warden.name = 'Warden ' + ENEMIES[bossType].name; warden.warden = true; this.warden = warden; }
+    const warden = E.zero ? g.enemies.spawn('overseer', wx(last.cx), wz(last.cz), lvl + 1, { boss: true, noDespawn: true }) // Vault Zero's final boss
+      : g.enemies.spawn(bossType, wx(last.cx), wz(last.cz), lvl + 1, { elite: true, hpMul: 3, scaleMul: 1.4, noDespawn: true });
+    if (warden) { warden.name = E.zero ? 'THE OVERSEER' : 'Warden ' + ENEMIES[bossType].name; warden.warden = true; this.warden = warden; }
     this.chest = { x: wx(last.cx) + 2, z: wz(last.cz) + 1, opened: this.cleared.has(E.id) };
     dw.addCollider({ t: 'b', x: this.chest.x, z: this.chest.z, hw: 0.8, hd: 0.5 });
     g.audio.play('heavy');

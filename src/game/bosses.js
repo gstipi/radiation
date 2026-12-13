@@ -40,7 +40,12 @@ const PATTERNS = {
     [['spiral', 3, { arms: 5, dur: 4, rate: 18, speed: 10, spin: -2.2, color: 0xd0ff60 }], ['pulse', 3, { speed: 11, maxR: 26, double: true }], ['sweep', 3, { arc: 6.28, dur: 4, range: 24, color: 0xd0ff60 }], ['mortar', 2, { n: 10, r: 3, windup: 1.0, color: 0x9aff40 }], ['summon', 1, { type: 'glowing', n: 3 }]],
   ],
 };
-const PHASE_NAMES = { radiant: ['', 'Fission', 'Meltdown'] };
+PATTERNS.overseer = [
+  [['volley', 3, { n: 5, spread: 0.5, speed: 16, burst: 5, gap: 0.12, color: 0xffb040, size: 0.3 }], ['mortar', 3, { n: 5, r: 2.4, windup: 1.2, rocket: true }], ['summon', 2, { type: 'drone', n: 3 }]],
+  [['sweep', 3, { arc: 3.2, dur: 2.6, range: 18, color: 0xffb040 }], ['mortar', 3, { n: 7, r: 2.4, windup: 1.1, rocket: true }], ['summon', 2, { type: 'spiderbot', n: 4 }], ['radial', 2, { n: 18, speed: 9, waves: 2, color: 0xffb040, size: 0.3 }]],
+  [['sweep', 3, { arc: 6.28, dur: 3.4, range: 20, color: 0xff7030 }], ['spiral', 3, { arms: 4, dur: 3.5, rate: 16, speed: 10, spin: 2.0, color: 0xffb040 }], ['mortar', 3, { n: 9, r: 2.6, windup: 1.0, rocket: true }], ['summon', 1, { type: 'spiderbot', n: 5 }]],
+];
+const PHASE_NAMES = { radiant: ['', 'Fission', 'Meltdown'], overseer: ['', 'Lockdown', 'Purge'] };
 
 export class Bosses {
   constructor(game) { this.g = game; this.name = 'bosses'; this.alphaT = 540; this.hazards = []; }

@@ -6,6 +6,7 @@ import { Meta, UPGRADES, BRANCHES } from '../game/meta.js';
 import { CONDITIONS, condMult, condNames, decodeSeed, daily, Daily, shareText } from '../game/conditions.js';
 import { KITS } from '../core/save.js';
 import { MUT_BY_ID } from '../game/mutations.js';
+import { ENDINGS } from '../game/endings.js';
 
 // radiation trefoil for the title logo (an SVG, so it never turns into a colour emoji)
 const TREFOIL = `<svg class="trefoil" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="48" fill="#e0b040" stroke="#1a1408" stroke-width="4"/>${[60, 180, 300].map((a) => `<path d="M0 0 L${(40 * Math.sin((a - 30) * Math.PI / 180)).toFixed(1)} ${(-40 * Math.cos((a - 30) * Math.PI / 180)).toFixed(1)} A40 40 0 0 1 ${(40 * Math.sin((a + 30) * Math.PI / 180)).toFixed(1)} ${(-40 * Math.cos((a + 30) * Math.PI / 180)).toFixed(1)} Z" fill="#1a1408"/>`).join('')}<circle r="13" fill="#e0b040"/><circle r="8" fill="#1a1408"/></svg>`;
@@ -69,7 +70,7 @@ export class Screens {
         <span class="ftab">FILE ${String(i + 1).padStart(2, '0')}</span><span class="clip"></span>
         <b>${k.name}</b><span class="loadout">${kitIcons(k)}</span><span class="desc">${k.locked ? k.unlock : k.desc}</span>
         ${k.locked ? '<span class="stamp lock">LOCKED</span>' : '<span class="stamp ok">ASSIGNED</span>'}</button>`).join('')}</div>
-      <div class="menu row setupbar"><button class="btn" data-a="back">Back</button><button class="btn condbtn" data-a="conds">Conditions${st.conds.length || st.seed != null ? ` <span>×${condMult(st.conds).toFixed(2)}${st.seed != null ? ' · seed' : ''}</span>` : ''}</button><button class="btn big go" data-a="go">Explore</button></div>`, 'center');
+      <div class="menu row setupbar"><button class="btn" data-a="back">Back</button><button class="btn condbtn" data-a="conds">Options${st.conds.length || st.seed != null || (st.ending && st.ending !== 'epicenter') ? ` <span>${st.ending && st.ending !== 'epicenter' ? ENDINGS[st.ending].icon + ' ' : ''}×${condMult(st.conds).toFixed(2)}${st.seed != null ? ' · seed' : ''}</span>` : ''}</button><button class="btn big go" data-a="go">Explore</button></div>`, 'center');
     let diff = st.diff || g.settings.lastDiff || 'wastelander', kit = st.kit || g.settings.lastKit || 'scav', mode = st.mode || g.settings.lastMode || 'full';
     if (!kits.find((k) => k.id === kit && !k.locked)) kit = 'scav';
     const sync = () => { this.root.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('sel', b.dataset.m === mode)); this.root.querySelectorAll('[data-d]').forEach((b) => b.classList.toggle('sel', b.dataset.d === diff)); this.root.querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('sel', b.dataset.k === kit)); };
@@ -79,35 +80,40 @@ export class Screens {
     this.on('[data-k]', (e, b) => { kit = b.dataset.k; sync(); });
     this.on('[data-a=conds]', () => { Object.assign(st, { diff, kit, mode }); this.conditions(); });
     this.on('[data-a=back]', () => { this.setup = null; this.title(); });
-    this.on('[data-a=go]', () => { g.settings.lastDiff = diff; g.settings.lastKit = kit; g.settings.lastMode = mode; g.saveSettings(); const o = { conds: st.conds, seed: st.seed ?? undefined }; this.setup = null; g.newRun(diff, kit, mode, o); });
+    this.on('[data-a=go]', () => { g.settings.lastDiff = diff; g.settings.lastKit = kit; g.settings.lastMode = mode; g.saveSettings(); const o = { conds: st.conds, seed: st.seed ?? undefined, ending: st.ending || 'epicenter' }; this.setup = null; g.newRun(diff, kit, mode, o); });
   }
 
   // run conditions (isotope multipliers) and an optional seed code, opened from run setup
   conditions() {
     const st = this.setup;
     this.show('conds', `
-      <div class="hazard-head"><h2>Conditions</h2></div>
+      <div class="hazard-head"><h2>Run options</h2></div>
+      <h3 class="optsect">Objective</h3>
+      <div class="endsel">${Object.entries(ENDINGS).map(([id, E]) => `<button class="card ending ${(st.ending || 'epicenter') === id ? 'sel' : ''}" data-e="${id}" style="--ec:${E.color}"><b>${E.icon} ${E.name}</b><span>${E.desc}</span></button>`).join('')}</div>
+      <h3 class="optsect">Conditions</h3>
       <div class="isobank plate">${ISO} Isotopes <b>×${condMult(st.conds).toFixed(2)}</b> <small>· harder wastes, bigger payout</small></div>
       <div class="condlist">${CONDITIONS.map((c) => `<button class="cond plate ${st.conds.includes(c.id) ? 'on' : ''}" data-c="${c.id}"><span class="ctick"></span><span class="cinfo"><b>${c.name}</b><span>${c.desc}</span></span><span class="cbonus">+${Math.round(c.bonus * 100)}%</span></button>`).join('')}</div>
       <div class="seedrow plate"><label for="seedin">Seed code</label><input id="seedin" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="11" placeholder="XXX-XXX-XXX" value="${st.code}"><span class="seedhint">${st.seed != null ? 'Seed set: same world, mode and conditions as the code.' : 'Optional: play a world someone shared with you.'}</span></div>
       <div class="menu row setupbar"><button class="btn" data-a="clear">Clear</button><button class="btn big" data-a="done">Done</button></div>`, 'center dim');
+    this.on('[data-e]', (e, b) => { st.ending = b.dataset.e; if (st.seed != null) { st.seed = null; st.code = ''; } this.conditions(); });
     this.on('[data-c]', (e, b) => { const id = b.dataset.c, i = st.conds.indexOf(id); if (i >= 0) st.conds.splice(i, 1); else st.conds.push(id); this.conditions(); });
     // decode while typing and update in place (re-rendering on blur would eat the tap on Done)
     const inp = this.root.querySelector('#seedin');
     const sync = () => {
       this.root.querySelectorAll('[data-c]').forEach((b) => b.classList.toggle('on', st.conds.includes(b.dataset.c)));
+      this.root.querySelectorAll('[data-e]').forEach((b) => b.classList.toggle('sel', (st.ending || 'epicenter') === b.dataset.e));
       this.root.querySelector('.isobank b').textContent = '×' + condMult(st.conds).toFixed(2);
       this.root.querySelector('.seedhint').textContent = st.seed != null ? 'Seed set: same world, mode and conditions as the code.' : 'Optional: play a world someone shared with you.';
     };
     const apply = () => {
       const v = inp.value.trim(), d = decodeSeed(v);
-      if (d) { st.seed = d.seed; st.mode = d.mode; st.conds = d.conds; st.code = v.toUpperCase(); }
+      if (d) { st.seed = d.seed; st.mode = d.mode; st.conds = d.conds; st.ending = d.ending; st.code = v.toUpperCase(); }
       else if (st.seed != null) { st.seed = null; st.code = ''; }
       inp.classList.toggle('bad', !d && v.replace(/[^0-9a-z]/gi, '').length >= 9);
       sync();
     };
     inp.addEventListener('input', apply);
-    this.on('[data-a=clear]', () => { st.conds = []; st.seed = null; st.code = ''; this.conditions(); });
+    this.on('[data-a=clear]', () => { st.conds = []; st.seed = null; st.code = ''; st.ending = 'epicenter'; this.conditions(); });
     this.on('[data-a=done]', () => { apply(); this.difficulty(); });
   }
 
@@ -141,6 +147,7 @@ export class Screens {
   // seed code, conditions and the daily score on the death / victory screen
   runExtras(rec) {
     let h = this.mutTags(rec.muts);
+    if (rec.contracts) h += `<div class="legline">${rec.contracts} contract${rec.contracts > 1 ? 's' : ''} completed</div>`;
     if (rec.nemesis) h += `<div class="nemline">${rec.nemesis.rank > 1 ? `<b>${rec.nemesis.name}</b> grows stronger (rank ${rec.nemesis.rank}). It will find you again.` : `<b>${rec.nemesis.name}</b> remembers you. It will hunt your next survivor.`}</div>`;
     if (rec.legacy) h += `<div class="legline">${rec.name || 'This survivor'} rests with their ${rec.legacy.name}. A later survivor may find the grave.</div>`;
     if (rec.conds?.length) h += `<div class="condtags">${rec.conds.map((id) => `<span>${CONDITIONS.find((c) => c.id === id)?.name}</span>`).join('')}</div>`;
@@ -198,6 +205,7 @@ export class Screens {
       <div class="plate runinfo">${g.runInfoHtml()}</div>
       ${g.conds && Object.keys(g.conds).length ? `<div class="condtags">${CONDITIONS.filter((c) => g.conds[c.id]).map((c) => `<span>${c.name}</span>`).join('')}</div>` : ''}
       ${this.mutTags(g.player.muts)}
+      ${g.contracts?.active().length ? `<div class="plate jobs">${g.contracts.active().map((c) => `<div class="job"><b>◆ ${g.contracts.title(c)}</b><span>${fmtDist(Math.hypot(c.x - g.player.x, c.z - g.player.z))}</span><button class="btn tiny ghost" data-ab="${c.id}">Abandon</button></div>`).join('')}</div>` : ''}
       <div class="menu">
         <button class="btn big" data-a="resume">Resume</button>
         <button class="btn" data-a="inv">Inventory</button>
@@ -206,6 +214,7 @@ export class Screens {
         <button class="btn ghost" data-a="abandon">Abandon run</button>
       </div>`, 'center dim');
     this.on('[data-a=resume]', () => g.resume());
+    this.on('[data-ab]', (e, b) => { g.contracts.abandon(+b.dataset.ab); this.pause(); });
     this.on('[data-a=inv]', () => g.openInventory());
     this.on('[data-a=settings]', () => this.settings(() => this.pause()));
     this.on('[data-a=quit]', () => g.quitToTitle());
@@ -309,8 +318,8 @@ export class Screens {
     this.show('victory', `<div class="obit">
       ${this.polaroid(rec, 'SURVIVED')}
       <div class="obit-info">
-        <h1 class="win">THE RADIANT FALLS</h1>
-        <div class="cause">The Epicenter goes quiet. For the first time in decades, the Geiger counter stops screaming.</div>
+        <h1 class="win">${(ENDINGS[rec.ending] || ENDINGS.epicenter).title}</h1>
+        <div class="cause">${(ENDINGS[rec.ending] || ENDINGS.epicenter).text}</div>
         <div class="runinfo">${g.recordHtml(rec)}</div>
         ${rec.unlocked?.length ? `<div class="unlock">Unlocked: ${rec.unlocked.join(', ')}</div>` : ''}
         ${this.isoLine(rec)}${this.runExtras(rec)}
@@ -328,7 +337,7 @@ export class Screens {
       <h2>Hall of the Dead</h2>
       <div class="hall">${recs.length ? recs.map((r, i) => `<div class="memo ${r.won ? 'won' : ''}" style="--rot:${((i * 53) % 7 - 3) * 0.7}deg"><span class="pin"></span>
         <div class="photo ${r.thumb ? '' : 'none'}" ${r.thumb ? `style="background-image:url(${r.thumb})"` : ''}>${r.thumb ? '' : 'NO PHOTO'}</div>
-        <b>${r.won ? '★' : '†'} ${r.name ? r.name + ' · ' : ''}Lv ${r.level} · ${fmtDist(r.maxDist)}</b><span>${r.won ? 'Defeated the Radiant' : 'Killed by ' + r.cause}</span><em>${r.kills} kills · ${fmtTime(r.time)} · ${r.diffName}${r.mode === 'expedition' ? ' · Expedition' : ''}${r.daily ? ' · Daily' : ''}${r.conds?.length ? ' · ' + condNames(r.conds) : ''}<br>${new Date(r.date).toLocaleDateString()}</em></div>`).join('') : '<div class="empty">No one has walked into the wastes yet.</div>'}</div>
+        <b>${r.won ? '★' : '†'} ${r.name ? r.name + ' · ' : ''}Lv ${r.level} · ${fmtDist(r.maxDist)}</b><span>${r.won ? (ENDINGS[r.ending] || ENDINGS.epicenter).won : 'Killed by ' + r.cause}</span><em>${r.kills} kills · ${fmtTime(r.time)} · ${r.diffName}${r.mode === 'expedition' ? ' · Expedition' : ''}${r.daily ? ' · Daily' : ''}${r.conds?.length ? ' · ' + condNames(r.conds) : ''}<br>${new Date(r.date).toLocaleDateString()}</em></div>`).join('') : '<div class="empty">No one has walked into the wastes yet.</div>'}</div>
       <div class="menu"><button class="btn big" data-a="back">Back</button></div>`, 'center');
     this.on('[data-a=back]', () => this.title());
   }

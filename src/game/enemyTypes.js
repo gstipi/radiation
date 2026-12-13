@@ -45,6 +45,7 @@ export const BOSSES = {
   sentinel:   { name: 'Sentinel Mk.IV', model: 'sentinel', hp: 4200, dmg: 16, speed: 1.8, r: 2.0, scale: 1.7, xp: 520, faction: 'machine', biome: ['industrial', 'city'], minLvl: 11 },
   broodmother:{ name: 'Broodmother', model: 'broodmother', hp: 4800, dmg: 20, speed: 3.0, r: 2.0, scale: 2.0, xp: 600, faction: 'mutant', biome: ['jungle', 'swamp'], minLvl: 13 },
   frostworm:  { name: 'Frost Wyrm', model: 'frostworm', hp: 5200, dmg: 26, speed: 6.0, r: 1.8, scale: 2.4, xp: 700, faction: 'mutant', biome: ['tundra'], minLvl: 14 },
+  overseer:   { name: 'THE OVERSEER', model: 'sentinel', hp: 16000, dmg: 26, speed: 1.9, r: 2.4, scale: 2.3, xp: 2600, faction: 'machine', biome: ['bunker'], minLvl: 26, final: true, vault: true },
   radiant:    { name: 'THE RADIANT', model: 'radiant', hp: 26000, dmg: 30, speed: 1.6, r: 3.2, scale: 1.6, xp: 3000, faction: 'ghoul', biome: ['crater'], minLvl: 28, final: true },
 };
 

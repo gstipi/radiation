@@ -397,6 +397,18 @@ h1.win { color: var(--rad); font-size: clamp(26px, 8vw, 46px); letter-spacing: 0
 .nemline { margin-top: 10px; font-size: 13px; color: #ff9a80; max-width: 420px; } .nemline b { color: #ff5a40; font-family: var(--stencil); font-weight: 400; letter-spacing: 0.04em; }
 .legline { margin-top: 6px; font-size: 12px; color: var(--dim); max-width: 420px; font-style: italic; }
 
+/* run options: objective */
+.optsect { font-family: var(--stencil); font-weight: 400; color: #b8a888; margin: 4px 0 8px !important; }
+.endsel { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; width: min(94vw, 700px); margin-bottom: 6px; }
+.card.ending { width: auto; align-items: center; text-align: center; padding: 8px 6px; gap: 3px; border: 0; border-radius: 3px; color: #e8d8b4;
+  background: var(--grain), linear-gradient(180deg, #3e3a32, #24211c); box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.15), inset 0 -2px 0 rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.5); }
+.card.ending b { font-family: var(--stencil); font-weight: 400; font-size: 13px; color: #e8d8b4; } .card.ending span { font-size: 10px; }
+.card.ending.sel { box-shadow: inset 0 0 0 2px var(--ec), inset 0 0 18px color-mix(in srgb, var(--ec) 25%, transparent), 0 2px 10px rgba(0, 0, 0, 0.6); } .card.ending.sel b { color: var(--ec); }
+
+.plate.jobs { width: min(86vw, 380px); margin-top: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
+.job { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #e8dcc0; text-align: left; } .job b { flex: 1; color: #ffb060; font-weight: 700; } .job span { color: var(--dim); }
+#scr-pause .btn.tiny { padding: 4px 8px; font-size: 10px; }
+
 /* inventory + trader: an amber CRT terminal. One tile size, one button size, one section style. */
 .screen.term { --amb: #ffb340; --amb-hi: #ffd890; --amb-dim: #b07a24; --amb-line: rgba(255, 179, 64, 0.3); --amb-faint: rgba(255, 179, 64, 0.07); --ink: #f2dcb0; --dim: #b8945a; --line: var(--amb-line);
   color: var(--amb); text-shadow: 0 0 6px rgba(255, 150, 30, 0.35);

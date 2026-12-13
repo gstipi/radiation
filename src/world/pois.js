@@ -140,7 +140,7 @@ export class POIs {
     }
     // epicenter
     const de = gen.distToEpicenter(P.x, P.z);
-    if (de < 18 && !g.won && !this.epiSpawned && !g.activeBoss) {
+    if (de < 18 && !g.won && !this.epiSpawned && !g.activeBoss && (g.goal?.id || 'epicenter') === 'epicenter') {
       this.epiSpawned = true;
       const lvl = Math.max(28, gen.areaLevel(P.x, P.z));
       const e = g.enemies.spawn('radiant', gen.epicenter.x, gen.epicenter.z, lvl, { boss: true, noDespawn: true, aggro: true });

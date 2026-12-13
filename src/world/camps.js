@@ -11,6 +11,7 @@ import { fmtDist } from '../core/math.js';
 import { RADIO } from '../game/lore.js';
 import { MAX_MEDS, MAX_ANTIRAD } from '../game/player.js';
 import { termBar } from '../game/inventory.js';
+import { JOBS } from '../game/contracts.js';
 
 const REG = 330, SAFE_R = 19;
 const NAMES = ['Last Light', 'Rustwater', 'Hope\'s End', 'Cinder Post', 'Dustbowl', 'Ironhold', 'Greenglass', 'The Hollow', 'Saint Jude\'s', 'Black Creek', 'Signal Hill', 'Mercy'];
@@ -173,7 +174,7 @@ export class Camps {
 
   tradeHtml() {
     const g = this.g, P = g.player, C = this.C, inv = g.inventory;
-    const tabs = ['buy', 'sell', 'services', 'bounty'];
+    const tabs = ['buy', 'sell', 'services', 'jobs'];
     let h = `<div class="crt"></div><div class="inv">${termBar('Trade link')}<div class="invhead"><div class="ttl">&gt; ${C.name}<span>Trader</span></div><div class="res">¢ ${P.caps} <em>caps</em> · ⚙ ${P.scrap}</div><button class="btn close" data-act="close" aria-label="Close">✕</button></div>`;
     h += `<div class="tabs">${tabs.map((t) => `<button class="btn ${this.tab === t ? 'on' : ''}" data-tab="${t}">${t}</button>`).join('')}</div>`;
     if (this.tab === 'buy') {
@@ -196,7 +197,10 @@ export class Camps {
       ];
       h += `<div class="detail"><div class="btnrow svc">${S.map(([id, name, base]) => { const c = id === 'bag' ? base : this.price(C, base); const dis = P.caps < c || (id === 'bag' && P.backpackMax >= 32) || (id === 'med' && P.meds >= MAX_MEDS) || (id === 'antirad' && P.antirad >= MAX_ANTIRAD); return `<button class="btn" data-act="svc" data-id="${id}" data-cost="${c}" ${dis ? 'disabled' : ''} title="${id === 'rest' ? 'Full heal and -400 radiation' : ''}"><span>${name}</span><b>${c}¢</b></button>`; }).join('')}</div><div class="hint">Rest restores full health and clears 400 rads.</div></div>`;
     } else {
-      const B = this.bounty, O = C.offer;
+      const B = this.bounty, O = C.offer, CT = this.g.contracts, jobs = CT.campJobs(C), full = CT.active().length >= 3;
+      h += `<div class="sect">Contracts <span>${CT.active().length} / 3 active</span></div>`;
+      h += jobs.length ? jobs.map((j, i) => `<div class="detail"><div class="card"><div class="iname">${j.type === 'vault' ? 'Salvage ' + j.bname : JOBS[j.type].name}</div><div>${JOBS[j.type].desc}</div><div class="isub">${fmtDist(Math.hypot(j.x - C.x, j.z - C.z))} from here · Reward: isotopes, caps and a rare item</div></div><div class="btnrow">${j.taken ? '<button class="btn" disabled>Accepted</button>' : `<button class="btn primary" data-act="takejob" data-i="${i}" ${full ? 'disabled' : ''}>${full ? 'Too many contracts' : 'Accept contract'}</button>`}</div></div>`).join('') : '<div class="detail"><div class="hint">No contracts today.</div></div>';
+      h += `<div class="sect">Bounty board</div>`;
       if (B) h += `<div class="detail"><div class="card"><div class="iname">Active bounty</div><div>Kill ${B.need} ${FACTIONS[B.faction]} — ${B.count}/${B.need}</div><div class="isub">Reward: ${B.caps} caps + a rare item</div></div><div class="btnrow"><button class="btn ghost" data-act="dropbounty">Abandon bounty</button></div></div>`;
       else if (O && !O.taken) h += `<div class="detail"><div class="card"><div class="iname">Bounty board</div><div>"${FACTIONS[O.faction][0].toUpperCase() + FACTIONS[O.faction].slice(1)} have been raiding the supply lines. Thin them out."</div><div class="isub">Kill ${O.need} ${FACTIONS[O.faction]} · Reward: ${O.caps} caps + a rare item</div></div><div class="btnrow"><button class="btn primary" data-act="takebounty">Accept bounty</button></div></div>`;
       else h += `<div class="detail"><div class="hint">No more work here today.</div></div>`;
@@ -227,6 +231,7 @@ export class Camps {
         }
         case 'takebounty': { const O = C.offer; O.taken = true; this.bounty = { faction: O.faction, need: O.need, count: 0, caps: O.caps, lvl: O.lvl }; g.hud.toast(`Bounty accepted: kill ${O.need} ${FACTIONS[O.faction]}`, '#e0c060', 4); break; }
         case 'dropbounty': this.bounty = null; break;
+        case 'takejob': { if (g.contracts.takeJob(C, +b.dataset.i)) { g.audio.play('item'); g.hud.toast('Contract accepted. Marked on your radar.', '#ffc890', 3); } break; }
       }
       this.refresh();
     }));

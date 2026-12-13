@@ -164,10 +164,10 @@ export class HUD {
     // location
     const gen = g.world.gen, b = gen.biome(P.x, P.z);
     this.set('bn', Q.bn, g.inDungeon ? g.dungeon.name : BIOMES[b].name);
-    const de = gen.distToEpicenter(P.x, P.z);
-    this.set('ed', Q.ed, `<span>Lv ${gen.areaLevel(P.x, P.z)} · ${g.env.clockStr()}</span><br>` + (g.won ? `☢ ${fmtDist(Math.hypot(P.x, P.z))} home` : `☢ ${fmtDist(de)}`), 'innerHTML');
+    const G = g.goal || { x: gen.epicenter.x, z: gen.epicenter.z, icon: '☢' }, here = g.inDungeon ? g.dungeon.E : P, de = Math.hypot(G.x - here.x, G.z - here.z);
+    this.set('ed', Q.ed, `<span>Lv ${gen.areaLevel(P.x, P.z)} · ${g.env.clockStr()}</span><br>` + (g.won ? `☢ ${fmtDist(Math.hypot(here.x, here.z))} home` : `${G.icon} ${fmtDist(de)}`), 'innerHTML');
     // boss bar
-    const boss = g.activeBoss;
+    const boss = g.activeBoss || g.objectiveBar; // objectiveBar: e.g. the evac countdown
     this.set('bossv', Q.boss, boss ? 'bossbar' : 'bossbar hidden', 'className');
     if (this.cache.bossh !== !!boss) { this.cache.bossh = !!boss; this.el.classList.toggle('boss', !!boss); }
     if (boss) { this.set('bossn', Q.bossn, boss.name + (boss.phaseName ? ' — ' + boss.phaseName : '')); this.set('bossf', Q.bossf.style, `scaleX(${Math.max(0, boss.hp / boss.maxHp).toFixed(3)})`, 'transform'); }
@@ -231,11 +231,11 @@ export class HUD {
     }
     ctx.restore();
     // epicenter arrow on the rim
-    if (!g.won) {
-      const [ex, ey] = toMap(gen.epicenter.x, gen.epicenter.z);
+    if (!g.won && !g.inDungeon) {
+      const G = g.goal || gen.epicenter, [ex, ey] = toMap(G.x, G.z);
       const a = Math.atan2(ey - S / 2, ex - S / 2), inside = Math.hypot(ex - S / 2, ey - S / 2) < S / 2 - 10;
       ctx.save(); ctx.translate(inside ? ex : S / 2 + Math.cos(a) * (S / 2 - 12), inside ? ey : S / 2 + Math.sin(a) * (S / 2 - 12)); ctx.rotate(a);
-      ctx.fillStyle = '#9aff40'; ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-7, -9); ctx.lineTo(-7, 9); ctx.closePath(); ctx.fill(); ctx.restore();
+      ctx.fillStyle = g.goal?.color || '#9aff40'; ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-7, -9); ctx.lineTo(-7, 9); ctx.closePath(); ctx.fill(); ctx.restore();
     }
     // player
     ctx.fillStyle = '#ffe080'; ctx.beginPath(); ctx.arc(S / 2, S / 2, 5, 0, Math.PI * 2); ctx.fill();
