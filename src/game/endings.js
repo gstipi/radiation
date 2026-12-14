@@ -27,6 +27,8 @@ export function goalFor(gen, id) {
 }
 
 const EVAC_T = { full: 120, expedition: 80 };
+// expeditions cap the area level by time, so an early flare would be a cheap win: the chopper takes 20 s longer per minute before 18:00 (max +160 s)
+const evacTime = (g) => (EVAC_T[g.mode] || EVAC_T.full) + (g.mode === 'expedition' ? Math.min(160, Math.max(0, 18 - g.time / 60) * 20) : 0);
 
 export class Endings {
   constructor(game) {
@@ -50,7 +52,7 @@ export class Endings {
   }
 
   reset() { this.evac = { state: 'idle', t: 0, waveT: 0, alpha: false, warnT: 0 }; this.chopper.visible = false; this.g.objectiveBar = null; this.zeroBoss = null; }
-  save() { return { evac: { state: this.evac.state === 'landed' || this.evac.state === 'inbound' ? 'landed' : this.evac.state, t: this.evac.t } }; }
+  save() { return { evac: { state: this.evac.state === 'landed' || this.evac.state === 'inbound' ? 'landed' : this.evac.state, t: this.evac.t, T: this.evac.T } }; }
   load(d) { if (d?.evac) Object.assign(this.evac, d.evac); }
   attachWorld(world) { if (world.halos) return; world.extraBuilders.push((chunk, rng, gb, glow, cols, placed) => this.build(chunk, gb, glow, cols, placed)); }
 
@@ -90,8 +92,8 @@ export class Endings {
       return;
     }
     if (G.id !== 'evac' || g.inDungeon) return;
-    const E = this.evac, d = Math.hypot(P.x - G.x, P.z - G.z), T = EVAC_T[g.mode] || EVAC_T.full;
-    if (E.state === 'idle' && !g.won && d < 5) g.interactable = { label: 'Fire the flare: call the evac chopper', action: () => { E.state = 'defend'; E.t = 0; E.waveT = 2; g.hud.toast('Flare up! Hold the landing zone until the chopper arrives.', '#60c8ff', 5); g.audio.play('bossRoar'); } };
+    const E = this.evac, d = Math.hypot(P.x - G.x, P.z - G.z), T = E.T || evacTime(g);
+    if (E.state === 'idle' && !g.won && d < 5) g.interactable = { label: 'Fire the flare: call the evac chopper', action: () => { E.state = 'defend'; E.t = 0; E.waveT = 2; E.T = Math.round(evacTime(g)); g.hud.toast(`Flare up! Chopper ETA ${Math.floor(E.T / 60)}:${String(E.T % 60).padStart(2, '0')}. Hold the landing zone.`, '#60c8ff', 5); g.audio.play('bossRoar'); } };
     if (E.state === 'defend') {
       if (d < 26) E.t += dt; else { E.warnT -= dt; if (E.warnT <= 0) { E.warnT = 4; g.hud.toast('Get back to the landing zone!', '#ff8060', 3); } }
       E.waveT -= dt;

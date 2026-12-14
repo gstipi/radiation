@@ -98,7 +98,7 @@ export class Bunkers {
   // ---------- layout ----------
   makeLayout(E) {
     const r = new RNG(E.seed), G = E.zero ? 8 : 6, CELL = 8; // grid of cells, each 8 tiles (16 m); Vault Zero is bigger
-    const rooms = [], taken = new Set();
+    const rooms = [], taken = new Set(), W = G * CELL, tiles = new Uint8Array(W * W);
     let cx = 0, cz = Math.floor(G / 2);
     const nRooms = E.zero ? r.int(10, 12) : r.int(6, 9);
     rooms.push({ gx: cx, gz: cz }); taken.add(cx + ',' + cz);
@@ -111,11 +111,11 @@ export class Bunkers {
       if (nx < 0 || nz < 0 || nx >= G || nz >= G || taken.has(nx + ',' + nz)) continue;
       taken.add(nx + ',' + nz); const room = { gx: nx, gz: nz }; rooms.push(room); links.push([from, room]);
     }
-    const W = G * CELL, tiles = new Uint8Array(W * W);
     const set = (x, z) => { if (x >= 0 && z >= 0 && x < W && z < W) tiles[z * W + x] = 1; };
     for (const rm of rooms) {
-      const w = r.int(4, 6), h = r.int(4, 6);
-      rm.x0 = rm.gx * CELL + Math.floor((CELL - w) / 2); rm.z0 = rm.gz * CELL + Math.floor((CELL - h) / 2); rm.w = w; rm.h = h;
+      let w = r.int(4, 6), h = r.int(4, 6);
+      if (E.zero && rm === rooms[rooms.length - 1]) w = h = 12; // Vault Zero: a 24 m arena for the Overseer (room to dodge its rockets)
+      rm.x0 = Math.max(0, Math.min(W - w, rm.gx * CELL + Math.floor((CELL - w) / 2))); rm.z0 = Math.max(0, Math.min(W - h, rm.gz * CELL + Math.floor((CELL - h) / 2))); rm.w = w; rm.h = h;
       for (let x = 0; x < w; x++) for (let z = 0; z < h; z++) set(rm.x0 + x, rm.z0 + z);
       rm.cx = rm.x0 + w / 2; rm.cz = rm.z0 + h / 2;
     }
@@ -193,7 +193,7 @@ export class Bunkers {
       }
     }
     const bossType = types.reduce((b, t) => (ENEMIES[t].hp > ENEMIES[b].hp ? t : b), types[0]);
-    const warden = E.zero ? g.enemies.spawn('overseer', wx(last.cx), wz(last.cz), lvl + 1, { boss: true, noDespawn: true }) // Vault Zero's final boss
+    const warden = E.zero ? g.enemies.spawn('overseer', wx(last.cx), wz(last.cz), Math.max(27, lvl + 1), { boss: true, noDespawn: true }) // Vault Zero's final boss (floor like the Radiant's 28)
       : g.enemies.spawn(bossType, wx(last.cx), wz(last.cz), lvl + 1, { elite: true, hpMul: 3, scaleMul: 1.4, noDespawn: true });
     if (warden) { warden.name = E.zero ? 'THE OVERSEER' : 'Warden ' + ENEMIES[bossType].name; warden.warden = true; this.warden = warden; }
     this.chest = { x: wx(last.cx) + 2, z: wz(last.cz) + 1, opened: this.cleared.has(E.id) };

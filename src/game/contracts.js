@@ -8,6 +8,7 @@ import { simpleGeo, buildEnemyGeometry } from '../render/models.js';
 import { patchSurface } from '../render/textures.js';
 import { randomItem } from './loot.js';
 import { Meta } from './meta.js';
+import { condMult, condIds } from './conditions.js';
 import { fmtDist } from '../core/math.js';
 
 export const JOBS = {
@@ -56,7 +57,9 @@ export class Contracts {
   add(type, x, z, src, extra = {}) {
     const g = this.g, lvl = g.gen.areaLevel(x, z);
     const c = { id: ++this.seq, type, x, z, src, lvl, state: 'active', phase: 'idle', t: 0, placed: type === 'vault', ...extra };
-    c.reward = { iso: 20 + 2 * lvl, caps: 25 + 4 * lvl };
+    // isotopes scale like a run's payout (difficulty, conditions, expeditions x0.5): about +50% for a run that takes every job
+    const mult = ({ survivor: 0.8, hardcore: 1.4 }[g.diffId] ?? 1) * condMult(condIds(g.conds)) * (g.mode === 'expedition' ? 0.5 : 1);
+    c.reward = { iso: Math.max(3, Math.round((10 + lvl) * mult)), caps: 25 + 4 * lvl };
     this.list.push(c);
     return c;
   }
