@@ -11,11 +11,10 @@ import { fmtDist } from '../core/math.js';
 import { RADIO } from '../game/lore.js';
 import { MAX_MEDS, MAX_ANTIRAD } from '../game/player.js';
 import { termBar } from '../game/inventory.js';
-import { JOBS } from '../game/contracts.js';
+import { JOBS, FACTION_NAMES } from '../game/contracts.js';
 
 const REG = 330, SAFE_R = 19;
 const NAMES = ['Last Light', 'Rustwater', 'Hope\'s End', 'Cinder Post', 'Dustbowl', 'Ironhold', 'Greenglass', 'The Hollow', 'Saint Jude\'s', 'Black Creek', 'Signal Hill', 'Mercy'];
-const FACTIONS = { mutant: 'mutants', raider: 'raiders', machine: 'machines', ghoul: 'ghouls' };
 
 export class Camps {
   constructor(game) {
@@ -27,9 +26,9 @@ export class Camps {
     this.fireLight = new THREE.PointLight(0xff9040, 0, 16, 1.5); game.renderer.scene.add(this.fireLight);
     this.reset();
   }
-  reset() { this.visited = new Set(); this.bounty = null; this.radioIdx = 0; this.bountiesDone = 0; this.backpackBuys = 0; this.cache.clear(); }
-  save() { return { visited: [...this.visited], bounty: this.bounty, radioIdx: this.radioIdx, bountiesDone: this.bountiesDone, backpackBuys: this.backpackBuys }; }
-  load(d) { if (!d) return; this.visited = new Set(d.visited); this.bounty = d.bounty; this.radioIdx = d.radioIdx; this.bountiesDone = d.bountiesDone || 0; this.backpackBuys = d.backpackBuys || 0; }
+  reset() { this.visited = new Set(); this.pendingBounty = null; this.radioIdx = 0; this.backpackBuys = 0; this.cache.clear(); }
+  save() { return { visited: [...this.visited], radioIdx: this.radioIdx, backpackBuys: this.backpackBuys }; }
+  load(d) { if (!d) return; this.visited = new Set(d.visited); this.radioIdx = d.radioIdx; this.backpackBuys = d.backpackBuys || 0; this.pendingBounty = d.bounty || null; } // old saves: an active bounty becomes a cull contract (update)
   attachWorld(world) { this.cache.clear(); world.extraBuilders.push((chunk, rng, gb, glow, cols, placed) => this.build(chunk, gb, glow, cols, placed)); }
 
   camp(rx, rz) {
@@ -106,6 +105,8 @@ export class Camps {
   update(dt) {
     const g = this.g, P = g.player;
     if (g.inDungeon || P.dead) { this.fireLight.intensity = 0; return; }
+    const B = this.pendingBounty;
+    if (B) { this.pendingBounty = null; if (!B.done) g.contracts.add('cull', P.x, P.z, 'camp', { faction: B.faction, need: B.need, count: B.count || 0 }); }
     let inCamp = null;
     for (const C of this.near(P.x, P.z, 60)) {
       const d = Math.hypot(C.x - P.x, C.z - P.z);
@@ -131,23 +132,6 @@ export class Camps {
     while (this.radioIdx < RADIO.length && d0 >= RADIO[this.radioIdx].dist) { g.hud.toast('📻 ' + RADIO[this.radioIdx].text, '#b0e0a0', 8); g.audio.play('geiger', { vol: 0.3 }); this.radioIdx++; }
   }
 
-  onKill(e) {
-    const B = this.bounty, g = this.g;
-    if (!B || B.done || e.def.faction !== B.faction) return;
-    B.count++;
-    if (B.count % 5 === 0 && B.count < B.need) g.hud.toast(`Bounty: ${B.count}/${B.need} ${FACTIONS[B.faction]}`, '#e0c060', 2);
-    if (B.count >= B.need) {
-      B.done = true;
-      const P = g.player;
-      P.caps += B.caps;
-      const it = randomItem(g.lootRng, B.lvl + 1, 1, { minRarity: 2 });
-      g.pickups.add('item', P.x, P.z, 1, { item: it });
-      g.hud.toast(`Bounty complete! +${B.caps} caps and a reward`, '#ffd040', 5);
-      g.audio.play('rare');
-      this.bountiesDone++; this.bounty = null;
-    }
-  }
-
   // ---------- trading UI ----------
   stock(C) {
     const g = this.g, day = Math.floor(g.time / 660);
@@ -155,9 +139,6 @@ export class Camps {
     const r = new RNG(C.seed + day * 7919);
     C.stockDay = day;
     C.items = Array.from({ length: 6 }, (_, i) => randomItem(r, C.lvl + 1, 0.8, i === 0 ? { minRarity: 2 } : {}));
-    const kinds = ['mutant', 'raider', 'machine', 'ghoul'];
-    const f = r.pick(kinds);
-    C.offer = { faction: f, need: 15 + C.lvl * 2, count: 0, caps: Math.round(40 * (1 + C.lvl * 0.25)), lvl: C.lvl };
     return C;
   }
   price(C, base) { return Math.round(base * (1 + C.lvl * 0.12) * (this.g.runMeta?.barter ?? 1) * (this.g.conds?.scarce ? 1.5 : 1)); } // Haggler upgrade, Scarcity
@@ -197,13 +178,9 @@ export class Camps {
       ];
       h += `<div class="detail"><div class="btnrow svc">${S.map(([id, name, base]) => { const c = id === 'bag' ? base : this.price(C, base); const dis = P.caps < c || (id === 'bag' && P.backpackMax >= 32) || (id === 'med' && P.meds >= MAX_MEDS) || (id === 'antirad' && P.antirad >= MAX_ANTIRAD); return `<button class="btn" data-act="svc" data-id="${id}" data-cost="${c}" ${dis ? 'disabled' : ''} title="${id === 'rest' ? 'Full heal and -400 radiation' : ''}"><span>${name}</span><b>${c}¢</b></button>`; }).join('')}</div><div class="hint">Rest restores full health and clears 400 rads.</div></div>`;
     } else {
-      const B = this.bounty, O = C.offer, CT = this.g.contracts, jobs = CT.campJobs(C), full = CT.active().length >= 3;
+      const CT = this.g.contracts, jobs = CT.campJobs(C), full = CT.active().length >= 3;
       h += `<div class="sect">Contracts <span>${CT.active().length} / 3 active</span></div>`;
-      h += jobs.length ? jobs.map((j, i) => `<div class="detail"><div class="card"><div class="iname">${j.type === 'vault' ? 'Salvage ' + j.bname : JOBS[j.type].name}</div><div>${JOBS[j.type].desc}</div><div class="isub">${fmtDist(Math.hypot(j.x - C.x, j.z - C.z))} from here · Reward: isotopes, caps and a rare item</div></div><div class="btnrow">${j.taken ? '<button class="btn" disabled>Accepted</button>' : `<button class="btn primary" data-act="takejob" data-i="${i}" ${full ? 'disabled' : ''}>${full ? 'Too many contracts' : 'Accept contract'}</button>`}</div></div>`).join('') : '<div class="detail"><div class="hint">No contracts today.</div></div>';
-      h += `<div class="sect">Bounty board</div>`;
-      if (B) h += `<div class="detail"><div class="card"><div class="iname">Active bounty</div><div>Kill ${B.need} ${FACTIONS[B.faction]} — ${B.count}/${B.need}</div><div class="isub">Reward: ${B.caps} caps + a rare item</div></div><div class="btnrow"><button class="btn ghost" data-act="dropbounty">Abandon bounty</button></div></div>`;
-      else if (O && !O.taken) h += `<div class="detail"><div class="card"><div class="iname">Bounty board</div><div>"${FACTIONS[O.faction][0].toUpperCase() + FACTIONS[O.faction].slice(1)} have been raiding the supply lines. Thin them out."</div><div class="isub">Kill ${O.need} ${FACTIONS[O.faction]} · Reward: ${O.caps} caps + a rare item</div></div><div class="btnrow"><button class="btn primary" data-act="takebounty">Accept bounty</button></div></div>`;
-      else h += `<div class="detail"><div class="hint">No more work here today.</div></div>`;
+      h += jobs.length ? jobs.map((j, i) => `<div class="detail"><div class="card"><div class="iname">${j.type === 'vault' ? 'Salvage ' + j.bname : j.type === 'cull' ? `Cull ${FACTION_NAMES[j.faction]}` : JOBS[j.type].name}</div><div>${j.type === 'cull' ? `"${FACTION_NAMES[j.faction][0].toUpperCase() + FACTION_NAMES[j.faction].slice(1)} have been raiding the supply lines. Kill ${j.need}, anywhere along your way."` : JOBS[j.type].desc}</div><div class="isub">${j.type === 'cull' ? 'No detour' : fmtDist(Math.hypot(j.x - C.x, j.z - C.z)) + ' from here'} · Reward: isotopes, caps and a rare item</div></div><div class="btnrow">${j.taken ? '<button class="btn" disabled>Accepted</button>' : `<button class="btn primary" data-act="takejob" data-i="${i}" ${full ? 'disabled' : ''}>${full ? 'Too many contracts' : 'Accept contract'}</button>`}</div></div>`).join('') : '<div class="detail"><div class="hint">No contracts today.</div></div>';
     }
     return h + '</div>';
   }
@@ -229,8 +206,6 @@ export class Camps {
           else if (id.startsWith('ammo:')) { const k = id.slice(5); P.addAmmo(k, AMMO[k].drop[1] * 2); }
           break;
         }
-        case 'takebounty': { const O = C.offer; O.taken = true; this.bounty = { faction: O.faction, need: O.need, count: 0, caps: O.caps, lvl: O.lvl }; g.hud.toast(`Bounty accepted: kill ${O.need} ${FACTIONS[O.faction]}`, '#e0c060', 4); break; }
-        case 'dropbounty': this.bounty = null; break;
         case 'takejob': { if (g.contracts.takeJob(C, +b.dataset.i)) { g.audio.play('item'); g.hud.toast('Contract accepted. Marked on your radar.', '#ffc890', 3); } break; }
       }
       this.refresh();

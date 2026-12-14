@@ -1,6 +1,7 @@
 // Contracts: optional objectives that pull you off the straight line to the goal. They come over the radio
 // (every 5-7 minutes) or from camp traders (Jobs tab). Types: destroy a nest, rescue a captive, repair a radio
-// tower and hold it, grab a supply drop, salvage a vault. Rewards: isotopes, caps, a rare item and XP.
+// tower and hold it, grab a supply drop, salvage a vault, or cull a faction (kill N of them anywhere: the one job
+// with no detour; it replaced the old camp bounty board). Rewards: isotopes, caps, a rare item and XP.
 import * as THREE from 'three';
 import { RNG, hash2, fx as R } from '../core/rng.js';
 import { InstPool } from '../render/instancer.js';
@@ -10,6 +11,7 @@ import { randomItem } from './loot.js';
 import { Meta } from './meta.js';
 import { condMult, condIds } from './conditions.js';
 import { fmtDist } from '../core/math.js';
+import { BIOMES } from '../world/biomes.js';
 
 export const JOBS = {
   nest: { name: 'Burn the nest', desc: 'A hive is breeding creatures here. Destroy the Hive Node.', radio: 'A hive is spreading out there. Burn it before it swallows the road.' },
@@ -17,7 +19,9 @@ export const JOBS = {
   tower: { name: 'Radio tower', desc: 'Repair the relay tower, then hold the area while it reboots.', radio: 'A relay tower is down. Fix it and the whole wasteland hears us.' },
   drop: { name: 'Supply drop', desc: 'A supply crate is coming down. Get to it before the scavengers do.', radio: 'Supply drop inbound. Grab it before the raiders do.' },
   vault: { name: 'Vault salvage', desc: 'Clear the marked vault and open its chest.' },
+  cull: { name: 'Cull', desc: 'Kill them anywhere along your way. No detour needed.', radio: 'There are too many of them out there. Thin them out.' },
 };
+export const FACTION_NAMES = { mutant: 'mutants', raider: 'raiders', machine: 'machines', ghoul: 'ghouls' };
 const COLOR = '#ffb060', TOWER_T = 25;
 
 export class Contracts {
@@ -56,7 +60,7 @@ export class Contracts {
 
   add(type, x, z, src, extra = {}) {
     const g = this.g, lvl = g.gen.areaLevel(x, z);
-    const c = { id: ++this.seq, type, x, z, src, lvl, state: 'active', phase: 'idle', t: 0, placed: type === 'vault', ...extra };
+    const c = { id: ++this.seq, type, x, z, src, lvl, state: 'active', phase: 'idle', t: 0, placed: type === 'vault' || type === 'cull', ...extra };
     // isotopes scale like a run's payout (difficulty, conditions, expeditions x0.5): about +50% for a run that takes every job
     const mult = ({ survivor: 0.8, hardcore: 1.4 }[g.diffId] ?? 1) * condMult(condIds(g.conds)) * (g.mode === 'expedition' ? 0.5 : 1);
     c.reward = { iso: Math.max(3, Math.round((10 + lvl) * mult)), caps: 25 + 4 * lvl };
@@ -70,14 +74,27 @@ export class Contracts {
     if (g.inDungeon || g.safeZone || this.active().length >= 2) return;
     this.radioT -= dt; if (this.radioT > 0) return;
     this.radioT = R.float(300, 420);
-    const type = R.pick(['nest', 'rescue', 'tower', 'drop']), s = this.pickSpot(P.x, P.z);
-    if (!s) return;
-    this.add(type, s.x, s.z, 'radio');
-    g.hud.toast(`📻 ${JOBS[type].radio} (${JOBS[type].name}, marked)`, '#ffc890', 7);
+    const type = R.pick(['nest', 'rescue', 'tower', 'drop', 'cull']);
+    if (type === 'cull') {
+      const c = this.add('cull', P.x, P.z, 'radio', this.cullOf(P.x, P.z, R));
+      g.hud.toast(`📻 There are too many ${FACTION_NAMES[c.faction]} out there. Kill ${c.need}. (Cull, tracked)`, '#ffc890', 7);
+    } else {
+      const s = this.pickSpot(P.x, P.z);
+      if (!s) return;
+      this.add(type, s.x, s.z, 'radio');
+      g.hud.toast(`📻 ${JOBS[type].radio} (${JOBS[type].name}, marked)`, '#ffc890', 7);
+    }
     g.audio.play('geiger', { vol: 0.3 });
   }
 
-  // two jobs per camp per day (Jobs tab at the trader)
+  // a faction that actually lives around (x, z), weighted like the spawner picks packs
+  cullOf(x, z, rng) {
+    const gen = this.g.gen, B = BIOMES[gen.biome(x, z)], fs = B?.factions ? Object.keys(B.factions) : Object.keys(FACTION_NAMES);
+    const faction = B?.factions ? rng.weighted(fs, (f) => B.factions[f]) : rng.pick(fs);
+    return { faction, need: Math.min(60, 15 + 2 * gen.areaLevel(x, z)), count: 0 };
+  }
+
+  // per camp per day (Jobs tab at the trader): two jobs out in the world plus a cull
   campJobs(C) {
     const g = this.g, day = Math.floor(g.time / 660);
     if (C.jobsDay === day && C.jobs) return C.jobs;
@@ -86,11 +103,12 @@ export class Contracts {
     const E = g.bunkers.near(C.x, C.z, 420).find((b) => !g.bunkers.cleared.has(b.id) && Math.hypot(b.x - C.x, b.z - C.z) > 60);
     if (E && r.chance(0.6)) C.jobs.push({ type: 'vault', x: E.x, z: E.z + 2.5, bunker: E.id, bname: E.name });
     while (C.jobs.length < 2) { const s = this.pickSpot(C.x, C.z, r); if (!s) break; C.jobs.push({ type: types[r.int(0, types.length - 1)], x: s.x, z: s.z }); }
+    C.jobs.push({ type: 'cull', x: C.x, z: C.z, ...this.cullOf(C.x, C.z, r) });
     return C.jobs;
   }
   takeJob(C, i) {
     const j = C.jobs[i]; if (!j || j.taken || this.active().length >= 3) return false;
-    j.taken = true; this.add(j.type, j.x, j.z, 'camp', j.bunker ? { bunker: j.bunker, bname: j.bname } : {}); return true;
+    j.taken = true; this.add(j.type, j.x, j.z, 'camp', j.bunker ? { bunker: j.bunker, bname: j.bname } : j.type === 'cull' ? { faction: j.faction, need: j.need, count: 0 } : {}); return true;
   }
 
   place(c) { // clear ground once the chunk is loaded
@@ -119,6 +137,7 @@ export class Contracts {
     for (const c of this.list) {
       if (c.state !== 'active') continue;
       if (c.type === 'vault') { if (g.bunkers.cleared.has(c.bunker)) this.complete(c); continue; }
+      if (c.type === 'cull') continue; // counted in onKill
       if (g.inDungeon) continue;
       const d = Math.hypot(c.x - P.x, c.z - P.z);
       if (!c.placed && d < 90) this.place(c);
@@ -170,7 +189,18 @@ export class Contracts {
   }
 
   abandon(id) { const c = this.list.find((x) => x.id === id); if (c) { c.state = 'abandoned'; for (const e of this.g.enemies.list) if (e.contract === id) e.noDespawn = false; } }
-  title(c) { return c.type === 'vault' ? `Salvage ${c.bname}` : JOBS[c.type].name; }
+  title(c) { return c.type === 'vault' ? `Salvage ${c.bname}` : c.type === 'cull' ? `Cull ${FACTION_NAMES[c.faction]}` : JOBS[c.type].name; }
+  // progress for lists: kills for a cull, else the distance
+  status(c) { const P = this.g.player; return c.type === 'cull' ? `${c.count}/${c.need}` : fmtDist(Math.hypot(c.x - P.x, c.z - P.z)); }
+
+  onKill(e) {
+    for (const c of this.list) {
+      if (c.state !== 'active' || c.type !== 'cull' || e.def.faction !== c.faction) continue;
+      c.count++;
+      if (c.count >= c.need) this.complete(c);
+      else if (c.count % 5 === 0) this.g.hud.toast(`Cull: ${c.count}/${c.need} ${FACTION_NAMES[c.faction]}`, COLOR, 2);
+    }
+  }
 
   render(time) {
     const g = this.g, P = g.player;
@@ -193,8 +223,8 @@ export class Contracts {
   markers() {
     const g = this.g, P = g.player, out = [];
     if (g.inDungeon) return out;
-    for (const c of this.active()) { const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > 6) out.push({ x: c.x, y: 2.5, z: c.z, label: '◆ ' + this.title(c), dist: fmtDist(d), color: COLOR, always: false }); }
+    for (const c of this.active()) { if (c.type === 'cull') continue; const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > 6) out.push({ x: c.x, y: 2.5, z: c.z, label: '◆ ' + this.title(c), dist: fmtDist(d), color: COLOR, always: false }); }
     return out;
   }
-  mapMarkers() { return this.g.inDungeon ? [] : this.active().map((c) => ({ x: c.x, z: c.z, icon: '◆', color: COLOR })); }
+  mapMarkers() { return this.g.inDungeon ? [] : this.active().filter((c) => c.type !== 'cull').map((c) => ({ x: c.x, z: c.z, icon: '◆', color: COLOR })); }
 }

@@ -205,7 +205,7 @@ export class Screens {
       <div class="plate runinfo">${g.runInfoHtml()}</div>
       ${g.conds && Object.keys(g.conds).length ? `<div class="condtags">${CONDITIONS.filter((c) => g.conds[c.id]).map((c) => `<span>${c.name}</span>`).join('')}</div>` : ''}
       ${this.mutTags(g.player.muts)}
-      ${g.contracts?.active().length ? `<div class="plate jobs">${g.contracts.active().map((c) => `<div class="job"><b>◆ ${g.contracts.title(c)}</b><span>${fmtDist(Math.hypot(c.x - g.player.x, c.z - g.player.z))}</span><button class="btn tiny ghost" data-ab="${c.id}">Abandon</button></div>`).join('')}</div>` : ''}
+      ${g.contracts?.active().length ? `<div class="plate jobs">${g.contracts.active().map((c) => `<div class="job"><b>◆ ${g.contracts.title(c)}</b><span>${g.contracts.status(c)}</span><button class="btn tiny ghost" data-ab="${c.id}">Abandon</button></div>`).join('')}</div>` : ''}
       <div class="menu">
         <button class="btn big" data-a="resume">Resume</button>
         <button class="btn" data-a="inv">Inventory</button>
