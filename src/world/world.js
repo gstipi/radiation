@@ -276,6 +276,12 @@ export class World {
     if (this.sliceOver()) yield;
     if (!glow.empty()) { const m = new THREE.Mesh(glow.build(), this.glowMat); m.matrixAutoUpdate = false; chunk.meshes.push(m); }
     chunk.halos = mergeHalos(glow.halos, 24).concat(mergeHalos(poolSpots, 4, HALO.pool));
+    // ground light pools lie flat just above the highest terrain under them, so no slope cuts into the disc
+    for (let i = 0; i < chunk.halos.length; i += 7) if (chunk.halos[i + 5] === HALO.ground) {
+      const hx = chunk.halos[i], hz = chunk.halos[i + 2], r = chunk.halos[i + 4] * 1.1; let h = this.gen.height(hx, hz);
+      for (let k = 0; k < 8; k++) h = Math.max(h, this.gen.height(hx + Math.sin(k * 0.785) * r, hz + Math.cos(k * 0.785) * r));
+      chunk.halos[i + 1] = h + 0.04;
+    }
     for (const m of chunk.meshes) this.group.add(m);
 
     // collision grid

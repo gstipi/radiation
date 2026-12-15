@@ -100,6 +100,8 @@ export class FX {
     this.smokePool = new InstPool(scene, bb.clone(), spriteMaterial(this.smokeTex, {}), 128, { extra: { name: 'iA', size: 2 }, order: 2 });
     const plane = new THREE.PlaneGeometry(1, 1); plane.rotateX(-Math.PI / 2);
     this.decalPool = new InstPool(scene, plane, spriteMaterial(this.atlas, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 160, { extra: { name: 'iA', size: 2 } });
+    // pools of light on the ground (street lamps): flat additive discs, one draw call
+    this.lightPool = new InstPool(scene, plane.clone(), spriteMaterial(this.glowTex, { blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 64, { extra: { name: 'iA', size: 2 } });
     const disc = new THREE.CircleGeometry(0.5, 16); disc.rotateX(-Math.PI / 2);
     this.shadowPool = new InstPool(scene, plane.clone(), spriteMaterial(this.glowTex, { color: 0x000000, opacity: 0.55, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }), 128, { extra: { name: 'iA', size: 2 } });
     const beamGeo = new THREE.BoxGeometry(1, 1, 1); beamGeo.translate(0, 0, 0.5);
@@ -114,7 +116,7 @@ export class FX {
     gibGeo.computeVertexNormals();
     this.gibPool = new InstPool(scene, gibGeo, new THREE.MeshLambertMaterial(), 128);
     this.gibs = [];
-    this.glows = [];
+    this.glows = []; this.groundGlows = [];
     this.parts = []; this.decals = []; this.beams = []; this.flashes = []; this.rings = []; this.shadows = [];
     this.stainBudget = 20;
     this.lights = [new THREE.PointLight(0xffc070, 0, 9, 1.6), new THREE.PointLight(0xff8040, 0, 14, 1.6)];
@@ -193,6 +195,8 @@ export class FX {
   shadow(x, y, z, r) { if (this.shadows.length < 2400) this.shadows.push(x, y, z, r); }
   // one-frame glow halo (projectiles, orbs, lamps)
   glow(x, y, z, size, color, a = 1) { if (this.glows.length < 3600) this.glows.push(x, y, z, size, color, a); }
+  // one-frame pool of light lying flat on the ground (size = disc diameter)
+  groundGlow(x, y, z, size, color, a = 1) { if (this.groundGlows.length < 384) this.groundGlows.push(x, y, z, size, color, a); }
 
   update(dt) {
     const c = this.c;
@@ -255,6 +259,10 @@ export class FX {
     const G = this.glows;
     for (let i = 0; i < G.length; i += 6) { c.setHex(G[i + 4]); this.glowPool.push(G[i], G[i + 1], G[i + 2], 0, G[i + 3], G[i + 3], G[i + 3], c.r, c.g, c.b); this.glowPool.setExtra(-1, G[i + 5]); }
     G.length = 0;
+    this.lightPool.begin();
+    const L = this.groundGlows;
+    for (let i = 0; i < L.length; i += 6) { c.setHex(L[i + 4]); this.lightPool.push(L[i], L[i + 1], L[i + 2], 0, L[i + 3], 1, L[i + 3], c.r, c.g, c.b); this.lightPool.setExtra(-1, L[i + 5]); }
+    L.length = 0; this.lightPool.end();
     this.partPool.end(); this.glowPool.end(); this.smokePool.end();
     // decals
     this.decalPool.begin();
@@ -298,5 +306,5 @@ export class FX {
     S.length = 0;
     for (const l of this.lights) { if (l._t > 0) { l._t -= dt; l.intensity = l._max * Math.max(0, l._t / l._d); } else l.intensity = 0; }
   }
-  clear() { this.gibs.length = 0; this.glows.length = 0; this.parts.length = 0; this.decals.length = 0; this.beams.length = 0; this.flashes.length = 0; this.rings.length = 0; }
+  clear() { this.gibs.length = 0; this.glows.length = 0; this.groundGlows.length = 0; this.parts.length = 0; this.decals.length = 0; this.beams.length = 0; this.flashes.length = 0; this.rings.length = 0; }
 }
