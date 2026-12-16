@@ -10,6 +10,7 @@ import { rollMutations, MUT_BY_ID } from './mutations.js';
 import { Memory, survivorName, legacyItem } from './memory.js';
 import { Endings, goalFor } from './endings.js';
 import { Contracts } from './contracts.js';
+import { Nav } from './nav.js';
 import { BIOMES } from '../world/biomes.js';
 import { Input } from '../core/input.js';
 import { RNG, fx as R, hash2 } from '../core/rng.js';
@@ -79,6 +80,7 @@ export class Game {
     this.memory = this.addSystem(new Memory(this));
     this.endings = this.addSystem(new Endings(this));
     this.contracts = this.addSystem(new Contracts(this));
+    this.nav = this.addSystem(new Nav(this));
     this.vehicles = this.addSystem(new Vehicles(this));
     this.isSafeAt = (x, z) => this.camps.isSafeAt(x, z);
     this.music = new Music(this.audio);

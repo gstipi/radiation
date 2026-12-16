@@ -8,7 +8,7 @@ import { fx as R } from '../core/rng.js';
 import { ENEMIES, BOSSES, BIOME_PALETTE, hpScale, dmgScale, xpScale } from './enemyTypes.js';
 import { BIOMES } from '../world/biomes.js';
 
-const _q = [];
+const _q = [], _v = { x: 0, z: 0 };
 // how each creature sounds when it is hunting you
 const VOICE = { radrat: 'squeal', dog: 'snarl', bloater: 'moan', roach: 'chitter', spitter: 'moan', brute: 'roar', mantis: 'chitter', worm: 'roar',
   scav: 'shout', gunner: 'shout', shotgunner: 'shout', bomber: 'shout', enforcer: 'shout', drone: 'servo', sentry: 'servo', secbot: 'servo',
@@ -169,6 +169,11 @@ export class Enemies {
       if (st.bleed > 0) { st.bleed -= dt; st.blt = (st.blt || 0) - dt; if (st.blt <= 0) { st.blt = 0.6; g.combat.damage(e, st.bleedDps * 0.6, { dot: true, kind: 'bleed', noCrit: true }); g.fx.burst(e.x, e.y + 0.8, e.z, 2, e.blood, { speed: 1, life: 0.5, ground: e.y }); } }
       if (st.shock > 0) st.shock -= dt;
       if (!e.alive) continue;
+      // sight, every 0.25 s per enemy (staggered): los = a clear shot, clear = a clear walk for its body
+      if (e.aggro && !e.def.flying) {
+        e.sightT = (e.sightT ?? R.float(0, 0.25)) - dt;
+        if (e.sightT <= 0) { e.sightT = 0.25; e.los = !world.lineBlocked(e.x, e.z, P.x, P.z); e.clear = e.los && world.segmentHit(e.x, e.z, P.x, P.z, Math.min(0.6, e.r * 0.8)) < 0; }
+      } else { e.los = true; e.clear = true; }
       if (st.stun > 0) { st.stun -= dt; e.state = e.state === 'under' ? 'under' : 'move'; }
       else if (e.boss && g.bosses) g.bosses.think(e, dt, d, dx, dz);
       else this.ai(e, dt, d, dx, dz);
@@ -203,8 +208,14 @@ export class Enemies {
   moveToward(e, tx, tz, speed, dt, faceTarget = true) {
     let dx = tx - e.x, dz = tz - e.z; const d = Math.hypot(dx, dz) || 1;
     dx /= d; dz /= d;
-    // simple obstacle steering: when blocked, slide perpendicular
-    if (e.blocked > 0.15) { const s = e.strafe; const nx = dx * 0.3 + -dz * s, nz = dz * 0.3 + dx * s; dx = nx; dz = nz; if (e.blocked > 1.5) { e.strafe *= -1; e.blocked = 0.2; } }
+    // chasing the player around walls: follow the flow field (nav.js) instead of walking into the obstacle
+    const P = this.g.player, nav = this.g.nav;
+    if (tx === P.x && tz === P.z && nav && !e.def.flying && (!e.clear || e.blocked > 0.3) && nav.flow(e.x, e.z, _v)) {
+      const k = Math.min(1, dt * 12); // smooth the turn between cells
+      e.fdx = (e.fdx ?? _v.x) + (_v.x - (e.fdx ?? _v.x)) * k; e.fdz = (e.fdz ?? _v.z) + (_v.z - (e.fdz ?? _v.z)) * k;
+      const l = Math.hypot(e.fdx, e.fdz) || 1; dx = e.fdx / l; dz = e.fdz / l;
+    } else if (e.blocked > 0.15) { // simple obstacle steering: when blocked, slide perpendicular
+      const s = e.strafe; const nx = dx * 0.3 + -dz * s, nz = dz * 0.3 + dx * s; dx = nx; dz = nz; if (e.blocked > 1.5) { e.strafe *= -1; e.blocked = 0.2; } }
     const sp = speed * (e.status.shock > 0 ? 0.6 : 1);
     e.x += dx * sp * dt; e.z += dz * sp * dt;
     if (faceTarget) e.yaw = turn(e.yaw, Math.atan2(dx, dz), dt * 10);
@@ -301,21 +312,19 @@ export class Enemies {
           break;
         }
         if (def.speed > 0) {
-          if (d > def.prefDist + 1.5) this.moveToward(e, P.x, P.z, e.speed, dt);
+          if (d > def.prefDist + 1.5 || !e.los) this.moveToward(e, P.x, P.z, e.speed, dt); // no line of fire: close in around the wall
           else if (d < def.prefDist - 2) this.moveToward(e, e.x - dx, e.z - dz, e.speed * 0.8, dt, false);
           else { this.moveToward(e, e.x + (-dz / d) * e.strafe * 3, e.z + (dx / d) * e.strafe * 3, e.speed * 0.5, dt, false); if (R.next() < dt * 0.4) e.strafe *= -1; }
           e.yaw = turn(e.yaw, face, dt * 6);
         } else e.yaw = turn(e.yaw, face, dt * 3);
         if (e.cd <= 0 && d < def.range) {
-          e.losT = (e.losT || 0) - dt;
-          if (e.losT <= 0) { e.losT = 0.3; e.los = def.flying || !g.world.lineBlocked(e.x, e.z, P.x, P.z); }
           if (e.los) { e.state = 'windup'; e.t = def.windup; if (def.laser) g.audio.play('windup', { at: e }); }
         }
         break;
       }
       case 'shriek': { // keeps its distance and screams: nearby enemies get faster and attack more often
         if (e.state === 'windup') { e.yaw = turn(e.yaw, face, dt * 6); if (e.t <= 0) { this.shriek(e); e.state = 'move'; e.cd = def.atkCd * R.float(0.9, 1.2); } break; }
-        if (d > def.prefDist + 1.5) this.moveToward(e, P.x, P.z, e.speed, dt);
+        if (d > def.prefDist + 1.5 || !e.los) this.moveToward(e, P.x, P.z, e.speed, dt);
         else if (d < def.prefDist - 2) this.moveToward(e, e.x - dx, e.z - dz, e.speed * 0.9, dt, false);
         else { this.moveToward(e, e.x + (-dz / d) * e.strafe * 3, e.z + (dx / d) * e.strafe * 3, e.speed * 0.5, dt, false); if (R.next() < dt * 0.4) e.strafe *= -1; }
         e.yaw = turn(e.yaw, face, dt * 6);
