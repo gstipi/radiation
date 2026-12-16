@@ -184,7 +184,7 @@ export class Game {
     this.initRunSystems();
     const P = this.player;
     setUid(d.uid || 1);
-    Object.assign(P, { x: d.p.x, z: d.p.z, level: d.p.level, xp: d.p.xp, perks: d.p.perks, backpackMax: d.p.bag || P.backpackMax, muts: d.p.muts || [], mutTier: d.p.mutTier || 0, pendingMuts: d.p.pendingMuts || 0, revived: !!d.p.revived, rad: d.p.rad, meds: d.p.meds, antirad: d.p.antirad, scrap: d.p.scrap, caps: d.p.caps, grenades: d.p.grenades, kills: d.p.kills });
+    Object.assign(P, { x: d.p.x, z: d.p.z, level: d.p.level, xp: d.p.xp, perks: d.p.perks, backpackMax: d.p.bag || P.backpackMax, muts: d.p.muts || [], mutTier: d.p.mutTier || 0, pendingLevels: d.p.pendingLevels || 0, pendingMuts: d.p.pendingMuts || 0, revived: !!d.p.revived, rad: d.p.rad, meds: d.p.meds, antirad: d.p.antirad, scrap: d.p.scrap, caps: d.p.caps, grenades: d.p.grenades, kills: d.p.kills });
     P.ammo = { ...P.ammo, ...d.p.ammo };
     P.equip = d.p.equip; P.backpack = d.p.backpack;
     if (d.p.weapons.length === 4) P.weapons = d.p.weapons;
@@ -204,12 +204,12 @@ export class Game {
   }
 
   persist() {
-    if (!this.player || this.player.dead || !['play', 'pause', 'inventory', 'levelup', 'trade', 'victory'].includes(this.state)) return;
+    if (!this.player || this.player.dead || !['play', 'pause', 'inventory', 'levelup', 'mutation', 'trade', 'victory'].includes(this.state)) return;
     const P = this.player;
     const strip = (it) => (it ? { ...it, reloadT: 0 } : null);
     Save.saveRun({
       v: 1, seed: this.seed, diff: this.diffId, kit: this.kitId, mode: this.mode, meta: this.runMeta, isoPaid: this.isoPaid || 0, conds: condIds(this.conds), daily: this.daily, ending: this.ending, time: this.time, maxDist: this.maxDist, won: this.won, bossesKilled: this.bossesKilled, uid: nextUid(),
-      p: { x: this.inDungeon ? this.dungeon.E.x : P.x, z: this.inDungeon ? this.dungeon.E.z + 2.5 : P.z, hp: P.hp, bag: P.backpackMax, muts: P.muts, mutTier: P.mutTier, pendingMuts: P.pendingMuts, revived: P.revived, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
+      p: { x: this.inDungeon ? this.dungeon.E.x : P.x, z: this.inDungeon ? this.dungeon.E.z + 2.5 : P.z, hp: P.hp, bag: P.backpackMax, muts: P.muts, mutTier: P.mutTier, pendingMuts: P.pendingMuts, pendingLevels: P.pendingLevels, revived: P.revived, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
       sys: Object.fromEntries(this.systems.filter((s) => s.save).map((s) => [s.name, s.save()])),
     });
   }
