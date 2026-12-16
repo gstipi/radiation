@@ -305,8 +305,8 @@ export class Screens {
         ${rec.unlocked?.length ? `<div class="unlock">Unlocked: ${rec.unlocked.join(', ')}</div>` : ''}
         ${this.isoLine(rec)}${this.runExtras(rec)}
         <div class="epitaph">${rec.epitaph}</div>
-        <div class="menu row"><button class="btn" data-a="shelter">Shelter</button>${rec.daily ? '<button class="btn" data-a="sharedaily">Share</button>' : ''}<button class="btn big" data-a="title">Return</button></div>
-      </div></div>`, 'center dim red');
+      </div></div>
+      <div class="menu row setupbar"><button class="btn" data-a="shelter">Shelter</button>${rec.daily ? '<button class="btn" data-a="sharedaily">Share</button>' : ''}<button class="btn big" data-a="title">Return</button></div>`, 'center dim red');
     const b = this.root.querySelector('[data-a=title]'); b.disabled = true; setTimeout(() => (b.disabled = false), 1200);
     this.on('[data-a=title]', () => g.toTitle());
     this.on('[data-a=shelter]', () => { g.toTitle(); this.shelter(); });
@@ -323,8 +323,8 @@ export class Screens {
         <div class="runinfo">${g.recordHtml(rec)}</div>
         ${rec.unlocked?.length ? `<div class="unlock">Unlocked: ${rec.unlocked.join(', ')}</div>` : ''}
         ${this.isoLine(rec)}${this.runExtras(rec)}
-        <div class="menu"><button class="btn big" data-a="cont">Keep wandering (endless)</button><button class="btn" data-a="end">End run</button></div>
-      </div></div>`, 'center dim');
+      </div></div>
+      <div class="menu row setupbar"><button class="btn" data-a="end">End run</button><button class="btn big" data-a="cont">Keep wandering</button></div>`, 'center dim');
     this.on('[data-a=cont]', () => g.resume());
     this.on('[data-a=end]', () => g.endVictorious());
     this.bindExtras(rec);

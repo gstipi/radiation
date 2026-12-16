@@ -192,7 +192,8 @@ export class Game {
     for (const w of P.weapons) if (w) w.reloadT = 0;
     P.recalc(true);
     P.hp = Math.min(P.maxHp, d.p.hp);
-    this.time = d.time; this.maxDist = d.maxDist > BAD_DIST ? Math.hypot(d.p.x, d.p.z) : d.maxDist; // repair saves hit by the vault-distance bug this.won = d.won; this.bossesKilled = d.bossesKilled || 0;
+    this.time = d.time; this.maxDist = d.maxDist > BAD_DIST ? Math.hypot(d.p.x, d.p.z) : d.maxDist; // repair saves hit by the vault-distance bug
+    this.won = d.won; this.bossesKilled = d.bossesKilled || 0;
     for (const s of this.systems) s.load?.(d.sys?.[s.name]);
     this.world.ensureAround(P.x, P.z);
     this.renderer.snap(P.x, P.y, P.z);
@@ -203,7 +204,7 @@ export class Game {
   }
 
   persist() {
-    if (!this.player || this.player.dead || !['play', 'pause', 'inventory', 'levelup', 'trade'].includes(this.state)) return;
+    if (!this.player || this.player.dead || !['play', 'pause', 'inventory', 'levelup', 'trade', 'victory'].includes(this.state)) return;
     const P = this.player;
     const strip = (it) => (it ? { ...it, reloadT: 0 } : null);
     Save.saveRun({
@@ -268,6 +269,7 @@ export class Game {
     rec.unlocked = this.applyLifetime(rec, true);
     this.payIsotopes(rec); this.scoreDaily(rec);
     this.victoryRec = rec;
+    this.persist(); // save the win now: leaving from the victory screen must not bring the final boss back
     this.takePhoto(0.6, (p) => { rec.photo = p.full; rec.thumb = p.thumb; });
     setTimeout(() => { if (this.player.dead) return; this.state = 'victory'; this.input.endJoy(); this.screens.victory(rec); }, 3500);
   }

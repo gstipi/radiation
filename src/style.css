@@ -201,12 +201,13 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 #scr-diff h3 { font-family: var(--stencil); font-weight: 400; color: #b8a888; }
 #scr-diff, #scr-hall { background: radial-gradient(ellipse at 50% 40%, rgba(12, 10, 7, 0.72), rgba(8, 6, 4, 0.92)); }
 /* run setup: compact enough to fit a phone, and Back / Explore pinned to the bottom so they never scroll away */
-#scr-diff, #scr-shelter, #scr-conds, #scr-daily { padding-bottom: 0; }
+#scr-diff, #scr-shelter, #scr-conds, #scr-daily, #scr-death, #scr-victory { padding-bottom: 0; }
+#scr-death .menu.setupbar .btn, #scr-victory .menu.setupbar .btn { white-space: nowrap; }
 #scr-diff h2 { margin: 0 0 10px; }
 #scr-diff h3 { margin: 12px 0 10px; }
 .menu.setupbar { position: sticky; bottom: 0; z-index: 2; width: calc(100% + 36px); margin: 12px -18px 0; padding: 14px 18px calc(12px + var(--safe-b)); justify-content: center;
   background: linear-gradient(180deg, rgba(8, 6, 4, 0), rgba(8, 6, 4, 0.92) 30%); }
-#scr-diff > .menu.setupbar:last-child, #scr-shelter > .menu.setupbar:last-child, #scr-conds > .menu.setupbar:last-child, #scr-daily > .menu.setupbar:last-child { margin-bottom: 0; }
+#scr-death > .menu.setupbar:last-child, #scr-victory > .menu.setupbar:last-child, #scr-diff > .menu.setupbar:last-child, #scr-shelter > .menu.setupbar:last-child, #scr-conds > .menu.setupbar:last-child, #scr-daily > .menu.setupbar:last-child { margin-bottom: 0; }
 /* tall content must stay scrollable to its top: centre with auto margins instead of justify-content */
 #scr-diff, #scr-hall, #scr-death, #scr-victory, #scr-pause, #scr-settings, #scr-level, #scr-shelter, #scr-conds, #scr-daily, #scr-mut, #scr-grave { justify-content: flex-start; }
 #scr-diff > :first-child, #scr-hall > :first-child, #scr-death > :first-child, #scr-victory > :first-child, #scr-pause > :first-child, #scr-settings > :first-child, #scr-shelter > :first-child, #scr-conds > :first-child, #scr-daily > :first-child, #scr-level > :last-child, #scr-mut > :last-child, #scr-grave > :first-child { margin-top: auto; }
