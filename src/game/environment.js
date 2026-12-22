@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { InstPool } from '../render/instancer.js';
 import { fx as R } from '../core/rng.js';
 import { smoothstep } from '../core/math.js';
+import { ic } from '../ui/glyphs.js';
 
 const DAY_LEN = 660; // seconds per full day
 const WEATHER = {
@@ -30,7 +31,8 @@ export class Environment {
   // about 1.5 h of twilight blended at dawn and dusk.
   get hour() { return (this.dayT * 24 + 6) % 24; }
   get dayAmt() { const h = this.hour; return smoothstep(4.25, 5.75, h) * (1 - smoothstep(20.25, 21.75, h)); }
-  clockStr() { const h = this.hour; return `${this.dayAmt > 0.5 ? '☀' : '☾'} ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`; }
+  // HTML (sun or moon icon)
+  clockStr() { const h = this.hour; return `${ic(this.dayAmt > 0.5 ? 'sun' : 'moon')} ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`; }
 
   update(dt) {
     const g = this.g, P = g.player;

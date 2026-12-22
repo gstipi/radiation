@@ -2,21 +2,20 @@
 // Ranged: dmg per projectile, rate (shots/s), range (m), speed (m/s), spread (rad), pellets, pierce, mag, reload (s), ammo
 // proj: bullet | pellet | bolt | rail | laser | flame | grenade | rocket | arc
 // Melee: dmg, rate (swings/s), reach (m), arc (rad), knock
+import { ic } from '../ui/glyphs.js';
 export const FAMILIES = {
   gun: { name: 'Gunslinger', color: '#e0b050' },
   sniper: { name: 'Marksman', color: '#60b0e0' },
   melee: { name: 'Brawler', color: '#e06050' },
   demo: { name: 'Demolitionist', color: '#e08a30' },
 };
-// Ammo icons are drawn, not font characters: phones render those at odd sizes or as colour emoji. Use as HTML.
-const ammoSvg = (d) => `<svg class="ammoic" viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
 export const AMMO = {
-  light: { name: 'Light rounds', icon: ammoSvg('<path d="M5.2 7V5.6a2.8 3.4 0 0 1 5.6 0V7z"/><path d="M5.2 7.9h5.6v5H5.2zM4.6 13.6h6.8v1.5H4.6z"/>'), start: 240, max: 360, drop: [12, 30] },
-  heavy: { name: 'Heavy rounds', icon: ammoSvg('<path d="M8 .4c1.7 1.9 2.3 3.5 2.3 5H5.7c0-1.5.6-3.1 2.3-5z"/><path d="M5.7 6.2h4.6l.7 1.7v5.2H5V7.9zM4.6 13.8h6.8v1.6H4.6z"/>'), start: 30, max: 90, drop: [4, 9] },
-  shell: { name: 'Shells', icon: ammoSvg('<path d="M4.2 2.2 5.4.8h5.2l1.2 1.4v7.3H4.2z"/><path d="M4.2 10.4h7.6v3.2H4.2zM3.5 14.2h9v1.4h-9z"/>'), start: 30, max: 96, drop: [6, 12] },
-  explosive: { name: 'Explosives', icon: ammoSvg('<circle cx="7" cy="10" r="5.2"/><path d="m9.3 5 1.6-1.7 2 1.9-1.7 1.7z"/><path d="M12.2 3.6c.3-1.4 1-2 2.3-2.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>'), start: 8, max: 24, drop: [2, 4] },
-  fuel: { name: 'Fuel', icon: ammoSvg('<path d="M8.8.6c.4 2.6 4.4 4.6 4.4 9a5.2 5.2 0 0 1-10.4 0c0-2 1-3.4 2.1-4.4.1 1.2.6 1.9 1.3 2.3C6 4.9 7 2.3 8.8.6z"/>'), start: 120, max: 300, drop: [25, 50] },
-  cell: { name: 'Energy cells', icon: ammoSvg('<path d="M9.8.5 3 9.2h4L5.9 15.5 13 6.5H8.8z"/>'), start: 60, max: 180, drop: [12, 25] },
+  light: { name: 'Light rounds', icon: ic('light'), start: 240, max: 360, drop: [12, 30] },
+  heavy: { name: 'Heavy rounds', icon: ic('heavy'), start: 30, max: 90, drop: [4, 9] },
+  shell: { name: 'Shells', icon: ic('shell'), start: 30, max: 96, drop: [6, 12] },
+  explosive: { name: 'Explosives', icon: ic('explosive'), start: 8, max: 24, drop: [2, 4] },
+  fuel: { name: 'Fuel', icon: ic('fuel'), start: 120, max: 300, drop: [25, 50] },
+  cell: { name: 'Energy cells', icon: ic('cell'), start: 60, max: 180, drop: [12, 25] },
 };
 
 export const WEAPONS = {

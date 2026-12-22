@@ -135,7 +135,7 @@ export class Renderer {
   }
   // screen-space joystick vector → world XZ direction
   screenToWorldDir(sx, sy, out) {
-    // camera right = (1,0,-1)/√2, screen-up on ground = (-1,0,-1)/√2
+    // camera right = (1,0,-1)/sqrt(2), screen-up on ground = (-1,0,-1)/sqrt(2)
     const r = Math.SQRT1_2;
     out.x = sx * r - sy * r; out.z = -sx * r - sy * r;
     return out;

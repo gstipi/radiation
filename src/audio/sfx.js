@@ -52,7 +52,7 @@ export class Audio {
   }
   throttle(key, ms) { const t = performance.now(); if (this.last[key] && t - this.last[key] < ms) return false; this.last[key] = t; return true; }
 
-  // world position → { gain, pan }: screen-right in world space is (1, 0, -1)/√2
+  // world position → { gain, pan }: screen-right in world space is (1, 0, -1)/sqrt(2)
   spatial(at) {
     if (!at) return { gain: 1, pan: 0 };
     const dx = at.x - this.listener.x, dz = at.z - this.listener.z, d = Math.hypot(dx, dz);

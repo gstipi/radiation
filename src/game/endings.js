@@ -9,11 +9,11 @@ import { CHUNK } from '../world/world.js';
 import { fmtDist } from '../core/math.js';
 
 export const ENDINGS = {
-  epicenter: { name: 'Epicenter', desc: 'Kill the Radiant at the heart of the crater.', icon: '☢', color: '#9aff40', label: 'EPICENTER', won: 'Defeated the Radiant',
-    title: 'THE RADIANT FALLS', text: 'The Epicenter goes quiet. For the first time in decades, the Geiger counter stops screaming.', start: 'Find the Epicenter. Follow the ☢ arrow.' },
-  evac: { name: 'Evacuation', desc: 'Reach the coastal landing zone and hold it until the chopper comes.', icon: '⊕', color: '#60c8ff', label: 'EVAC POINT', won: 'Evacuated by chopper',
+  epicenter: { name: 'Epicenter', desc: 'Kill the Radiant at the heart of the crater.', icon: 'rad', color: '#9aff40', label: 'EPICENTER', won: 'Defeated the Radiant',
+    title: 'THE RADIANT FALLS', text: 'The Epicenter goes quiet. For the first time in decades, the Geiger counter stops screaming.', start: 'Find the Epicenter. Follow the :rad: arrow.' },
+  evac: { name: 'Evacuation', desc: 'Reach the coastal landing zone and hold it until the chopper comes.', icon: 'evac', color: '#60c8ff', label: 'EVAC POINT', won: 'Evacuated by chopper',
     title: 'EVACUATED', text: 'The chopper lifts off over the glowing wastes. Below, the creatures claw at an empty landing zone.', start: 'Reach the evac point and call the chopper. Follow the arrow.' },
-  vault0: { name: 'Vault Zero', desc: 'Descend into the deepest vault and destroy the Overseer.', icon: '▣', color: '#ffb040', label: 'VAULT ZERO', won: 'Sealed Vault Zero',
+  vault0: { name: 'Vault Zero', desc: 'Descend into the deepest vault and destroy the Overseer.', icon: 'vault', color: '#ffb040', label: 'VAULT ZERO', won: 'Sealed Vault Zero',
     title: 'VAULT ZERO SEALED', text: 'The Overseer’s lights die one by one. The blast doors grind shut on forty years of secrets.', start: 'Find Vault Zero and end the Overseer. Follow the arrow.' },
 };
 
@@ -137,6 +137,6 @@ export class Endings {
     const g = this.g, P = g.player, G = g.goal;
     if (!G || G.id === 'epicenter' || g.inDungeon || g.won) return [];
     const d = Math.hypot(G.x - P.x, G.z - P.z);
-    return d < 500 && d > 8 ? [{ x: G.x, y: 3, z: G.z, label: `${G.icon} ${G.label}`, dist: fmtDist(d), color: G.color }] : [];
+    return d < 500 && d > 8 ? [{ x: G.x, y: 3, z: G.z, icon: G.icon, label: G.label, dist: fmtDist(d), color: G.color }] : [];
   }
 }

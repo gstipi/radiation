@@ -1,4 +1,6 @@
 // 2D canvas overlay: damage numbers, floating text, enemy health bars, off-screen markers.
+import { drawIcon } from './glyphs.js';
+
 export class Overlay {
   constructor(game, root) {
     this.g = game;
@@ -73,8 +75,10 @@ export class Overlay {
       if (!on) { ctx.rotate(a); ctx.fillStyle = m.color; ctx.beginPath(); ctx.moveTo(12, 0); ctx.lineTo(-6, -8); ctx.lineTo(-6, 8); ctx.closePath(); ctx.fill(); ctx.rotate(-a); }
       ctx.font = '700 11px ui-monospace, monospace'; ctx.fillStyle = m.color; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.lineWidth = 3;
       const label = m.label + (m.dist ? ' ' + m.dist : '');
-      const hw = ctx.measureText(label).width / 2, lx = Math.max(8 + hw, Math.min(R.w - 8 - hw, px)) - px; // keep the text on screen
-      ctx.strokeText(label, lx, on ? 0 : 20); ctx.fillText(label, lx, on ? 0 : 20);
+      const iw = m.icon ? 15 : 0, hw = (ctx.measureText(label).width + iw) / 2, lx = Math.max(8 + hw, Math.min(R.w - 8 - hw, px)) - px; // keep the text on screen
+      const ly = on ? 0 : 20;
+      ctx.strokeText(label, lx + iw / 2, ly); ctx.fillText(label, lx + iw / 2, ly);
+      if (iw) drawIcon(ctx, m.icon, lx - hw + 6, ly - 4, 12, m.color, 1.5);
       ctx.restore();
     }
   }

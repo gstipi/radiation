@@ -1,6 +1,8 @@
 // Rules that need no browser: seed codes, isotopes, save backups.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { ICON_NAMES } from '../src/ui/glyphs.js';
 
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => (mem.has(k) ? mem.get(k) : null), setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
@@ -61,4 +63,18 @@ test('a backup that does not fit leaves the old data in place', () => {
   mem.clear(); Meta.save(sample()); const old = mem.get('rad.meta'); let n = 0;
   const store = { getItem: localStorage.getItem, removeItem: localStorage.removeItem, setItem: (k, v) => { if (++n === 2) throw new Error('full'); mem.set(k, v); } };
   assert.equal(restoreBackup({ hall: [], life: {}, meta: { iso: 1 } }, store), false); assert.equal(mem.get('rad.meta'), old); assert.equal(mem.has('rad.hall'), false);
+});
+
+test('no font symbols: phones draw them at odd sizes, cut off or as emoji (use ui/glyphs.js)', () => {
+  const ok = /[\x00-\x7f\u00a0-\u017f–—‘’“”…→−₂∞≤]/u, bad = [];
+  const files = readdirSync('src', { recursive: true }).filter((f) => /\.(js|css)$/.test(f)).map((f) => 'src/' + f).concat('index.html');
+  for (const f of files) readFileSync(f, 'utf8').split('\n').forEach((l, n) => {
+    const text = l.replace(/\\u\{?([0-9a-f]{4,6})\}?|&#x([0-9a-f]+);/gi, (m, a, b) => String.fromCodePoint(parseInt(a || b, 16)));
+    for (const c of text) if (!ok.test(c)) bad.push(`${f}:${n + 1} ${c}`);
+  });
+  assert.deepEqual(bad, []);
+  // every icon named in the code exists
+  const names = new Set(ICON_NAMES); let used = 0;
+  for (const f of files) for (const m of readFileSync(f, 'utf8').matchAll(/\bic\('([a-z]+)'\)|\bicon: '([^']+)'|[ `'(]:([a-z]+):/g)) { used++; assert.ok(names.has(m[1] || m[2] || m[3]), `${f}: ${m[0]}`); }
+  assert.ok(used > 40);
 });

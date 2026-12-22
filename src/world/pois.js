@@ -181,7 +181,7 @@ export class POIs {
     if (rng.chance(0.5)) g.pickups.add('med', p.x, p.z, 1);
     if (rng.chance(0.35)) g.pickups.add('antirad', p.x, p.z, 1);
     g.pickups.add('scrap', p.x, p.z, rng.int(3, 8));
-    if (rng.chance(0.4)) g.hud.toast('📜 ' + NOTES[Math.floor(R.next() * NOTES.length)], '#d8c8a0', 8);
+    if (rng.chance(0.4)) g.hud.toast(':note: ' + NOTES[Math.floor(R.next() * NOTES.length)], '#d8c8a0', 8);
   }
 
   render(time) {
@@ -210,16 +210,16 @@ export class POIs {
       if (!this.known.has(L.id) || this.cleared.has(L.id)) continue;
       const d = Math.hypot(L.x - P.x, L.z - P.z);
       if (d < 14) continue;
-      out.push({ x: L.x, y: 3, z: L.z, label: '☠ ' + BOSSES[L.boss].name, dist: fmtDist(d), color: '#ff8060' });
+      out.push({ x: L.x, y: 3, z: L.z, icon: 'skull', label: BOSSES[L.boss].name, dist: fmtDist(d), color: '#ff8060' });
     }
-    if (!g.won && g.goal?.id === 'epicenter') { const E = g.gen.epicenter, d = Math.hypot(E.x - P.x, E.z - P.z); if (d < 500 && d > 20) out.push({ x: E.x, y: 2, z: E.z, label: '☢ EPICENTER', dist: fmtDist(d), color: '#9aff40' }); }
+    if (!g.won && g.goal?.id === 'epicenter') { const E = g.gen.epicenter, d = Math.hypot(E.x - P.x, E.z - P.z); if (d < 500 && d > 20) out.push({ x: E.x, y: 2, z: E.z, icon: 'rad', label: 'EPICENTER', dist: fmtDist(d), color: '#9aff40' }); }
     return out;
   }
   mapMarkers() {
     const g = this.g, P = g.player, out = [];
     if (g.inDungeon) return out;
-    for (const L of this.lairsNear(P.x, P.z, 120)) if (this.known.has(L.id)) out.push({ x: L.x, z: L.z, icon: this.cleared.has(L.id) ? '✝' : '☠', color: this.cleared.has(L.id) ? '#8a8070' : '#ff6040' });
-    for (const ch of g.world.chunks.values()) for (const p of ch.pois) if (p.type === 'cache' && !this.opened.has(p.id)) out.push({ x: p.x, z: p.z, icon: '▪', color: '#e0c060' });
+    for (const L of this.lairsNear(P.x, P.z, 120)) if (this.known.has(L.id)) out.push({ x: L.x, z: L.z, icon: 'skull', color: this.cleared.has(L.id) ? '#8a8070' : '#ff6040' });
+    for (const ch of g.world.chunks.values()) for (const p of ch.pois) if (p.type === 'cache' && !this.opened.has(p.id)) out.push({ x: p.x, z: p.z, icon: 'crate', size: 12, color: '#e0c060' });
     return out;
   }
 }

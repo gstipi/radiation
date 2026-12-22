@@ -117,7 +117,9 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .whand + .whand { margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(0, 0, 0, 0.5); box-shadow: 0 -1px 0 rgba(255, 240, 210, 0.08); }
 .whand .wreload, .whand .wpips { grid-column: 1 / -1; }
 .wname { font-size: 11px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 1px #000; }
-.ammoic { width: 1.2em; height: 1.2em; vertical-align: -0.22em; fill: currentColor; }
+.gi { width: 1.15em; height: 1.15em; vertical-align: -0.2em; margin: 0 0.12em; fill: currentColor; } /* icons: ui/glyphs.js */
+.pipsq i { display: inline-block; width: 0.62em; height: 0.62em; margin-right: 0.28em; background: currentColor; }
+.pipsq .nx { background: #7aff5a; box-shadow: 0 0 6px rgba(120, 255, 90, 0.6); } .pipsq .mt { background: none; box-shadow: inset 0 0 0 1px currentColor; opacity: 0.45; }
 .wammo i:not(:empty) { margin-left: 5px; }
 .wammo { font-size: 11px; font-weight: 700; white-space: nowrap; color: #e8dcc0; }
 .wpips { --n: 10; position: relative; height: 5px; margin-top: 2px; background: repeating-linear-gradient(90deg, rgba(232, 224, 208, 0.16) 0 calc(100% / var(--n) - 1.5px), transparent 0 calc(100% / var(--n))); }
@@ -313,7 +315,7 @@ h1.win { color: var(--rad); font-size: clamp(26px, 8vw, 46px); letter-spacing: 0
 /* phase 4: level-up (field manual on the terminal), pause and settings (riveted plates) */
 .manual { width: min(94vw, 460px); display: flex; flex-direction: column; align-items: stretch; gap: 10px; text-align: left; }
 .lvlup { margin: 6px 0 0; font-size: 22px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--amb-hi); }
-.lvlup::after { content: '█'; margin-left: 6px; animation: blink 1s steps(2, start) infinite; }
+.lvlup::after { content: ''; display: inline-block; width: 0.6em; height: 1em; vertical-align: -0.12em; background: currentColor; margin-left: 6px; animation: blink 1s steps(2, start) infinite; }
 .sub { color: var(--dim); font-size: 12px; letter-spacing: 0.06em; }
 .cards.perks { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: none; }
 .card.perk { position: relative; padding: 11px 12px; gap: 6px; border-radius: 0; color: var(--ink); background: rgba(0, 0, 0, 0.35); border: 1px solid var(--amb-line); border-left: 3px solid var(--amb); text-shadow: inherit; animation: entryin 0.3s backwards; }
@@ -371,7 +373,7 @@ h1.win { color: var(--rad); font-size: clamp(26px, 8vw, 46px); letter-spacing: 0
 .upg { display: flex; align-items: center; gap: 10px; padding: 12px 14px; text-align: left; }
 .uinfo { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .uinfo b { font-family: var(--stencil); font-weight: 400; font-size: 15px; letter-spacing: 0.04em; color: #ffc860; }
-.upips { font-size: 11px; letter-spacing: 3px; color: #9aff40; } .upips i { font-style: normal; color: #5a5448; }
+.upips { font-size: 11px; letter-spacing: 3px; color: #9aff40; }
 .unow { font-size: 12px; color: #e8dcc0; } .unext { font-size: 11px; color: #9a8a70; }
 #scr-shelter .btn.buy { flex: none; padding: 10px 12px; font-family: ui-monospace, monospace; font-size: 13px; color: #b8ff80; text-transform: none; }
 .umax { flex: none; font-family: var(--stencil); font-size: 13px; color: #9aff40; padding: 0 8px; }
@@ -445,7 +447,7 @@ h1.win { color: var(--rad); font-size: clamp(26px, 8vw, 46px); letter-spacing: 0
 .crt { position: fixed; inset: 0; pointer-events: none; z-index: 5;
   background: repeating-linear-gradient(180deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 60%, rgba(0, 0, 0, 0.55) 100%); }
 .termbar { display: flex; justify-content: space-between; align-items: center; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #160e04; background: var(--amb-dim); padding: 2px 8px; text-shadow: none; }
-.termbar .cur { animation: blink 1s steps(2, start) infinite; }
+.termbar .cur { display: inline-block; width: 0.6em; height: 1em; background: currentColor; animation: blink 1s steps(2, start) infinite; }
 @keyframes blink { to { visibility: hidden; } }
 .inv { --gap: 6px; --tile: clamp(38px, calc((min(100vw, 560px) - 20px - 7 * var(--gap)) / 8), 62px); --btn-h: 42px;
   width: calc(8 * var(--tile) + 7 * var(--gap)); max-width: 100%; display: flex; flex-direction: column; gap: 10px; font-size: 12px; }
@@ -457,7 +459,7 @@ h1.win { color: var(--rad); font-size: clamp(26px, 8vw, 46px); letter-spacing: 0
 .invbody { display: flex; flex-direction: column; gap: 10px; min-height: 0; }
 .invleft { display: flex; flex-direction: column; gap: 6px; }
 .sect { display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--amb-dim); margin-top: 2px; }
-.sect::before { content: '▌'; color: var(--amb); }
+.sect::before { content: ''; display: inline-block; width: 0.3em; height: 1em; vertical-align: -0.12em; margin-right: 0.35em; background: var(--amb); }
 .sect::after { content: ''; flex: 1; border-top: 1px dashed var(--amb-line); }
 .sect span { order: 2; letter-spacing: 0.04em; color: var(--ink); }
 .grid { display: grid; grid-template-columns: repeat(8, var(--tile)); gap: var(--gap); }

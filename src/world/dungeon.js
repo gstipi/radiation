@@ -251,12 +251,12 @@ export class Bunkers {
   markers() {
     const g = this.g, P = g.player, out = [];
     if (g.inDungeon) {
-      if (this.chest && !this.chest.opened) out.push({ x: this.chest.x, y: 1, z: this.chest.z, label: '◆ Vault', color: '#ffd040' });
-      out.push({ x: this.exitPos.x, y: 1, z: this.exitPos.z, label: '⇡ Exit', color: '#60c0ff' });
+      if (this.chest && !this.chest.opened) out.push({ x: this.chest.x, y: 1, z: this.chest.z, icon: 'crate', label: 'Vault', color: '#ffd040' });
+      out.push({ x: this.exitPos.x, y: 1, z: this.exitPos.z, icon: 'exit', label: 'Exit', color: '#60c0ff' });
       return out;
     }
-    for (const E of this.near(P.x, P.z, 90)) { const d = Math.hypot(E.x - P.x, E.z - P.z); if (d > 6 && d < 70 && !this.cleared.has(E.id)) out.push({ x: E.x, y: 3, z: E.z, label: '▼ ' + E.name, dist: fmtDist(d), color: '#c0c8d0' }); }
+    for (const E of this.near(P.x, P.z, 90)) { const d = Math.hypot(E.x - P.x, E.z - P.z); if (d > 6 && d < 70 && !this.cleared.has(E.id)) out.push({ x: E.x, y: 3, z: E.z, icon: 'down', label: E.name, dist: fmtDist(d), color: '#c0c8d0' }); }
     return out;
   }
-  mapMarkers() { const g = this.g, P = g.player; if (g.inDungeon) return []; return this.near(P.x, P.z, 120).map((E) => ({ x: E.x, z: E.z, icon: '▼', color: this.cleared.has(E.id) ? '#7a7a7a' : '#c0c8d0' })); }
+  mapMarkers() { const g = this.g, P = g.player; if (g.inDungeon) return []; return this.near(P.x, P.z, 120).map((E) => ({ x: E.x, z: E.z, icon: 'down', size: 14, color: this.cleared.has(E.id) ? '#7a7a7a' : '#c0c8d0' })); }
 }

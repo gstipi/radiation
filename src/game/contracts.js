@@ -77,12 +77,12 @@ export class Contracts {
     const type = R.pick(['nest', 'rescue', 'tower', 'drop', 'cull']);
     if (type === 'cull') {
       const c = this.add('cull', P.x, P.z, 'radio', this.cullOf(P.x, P.z, R));
-      g.hud.toast(`📻 There are too many ${FACTION_NAMES[c.faction]} out there. Kill ${c.need}. (Cull, tracked)`, '#ffc890', 7);
+      g.hud.toast(`:radio: There are too many ${FACTION_NAMES[c.faction]} out there. Kill ${c.need}. (Cull, tracked)`, '#ffc890', 7);
     } else {
       const s = this.pickSpot(P.x, P.z);
       if (!s) return;
       this.add(type, s.x, s.z, 'radio');
-      g.hud.toast(`📻 ${JOBS[type].radio} (${JOBS[type].name}, marked)`, '#ffc890', 7);
+      g.hud.toast(`:radio: ${JOBS[type].radio} (${JOBS[type].name}, marked)`, '#ffc890', 7);
     }
     g.audio.play('geiger', { vol: 0.3 });
   }
@@ -225,8 +225,8 @@ export class Contracts {
   markers() {
     const g = this.g, P = g.player, out = [];
     if (g.inDungeon) return out;
-    for (const c of this.active()) { if (c.type === 'cull') continue; const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > 6) out.push({ x: c.x, y: 2.5, z: c.z, label: '◆ ' + this.title(c), dist: fmtDist(d), color: COLOR, always: false }); }
+    for (const c of this.active()) { if (c.type === 'cull') continue; const d = Math.hypot(c.x - P.x, c.z - P.z); if (d > 6) out.push({ x: c.x, y: 2.5, z: c.z, icon: 'diamond', label: this.title(c), dist: fmtDist(d), color: COLOR, always: false }); }
     return out;
   }
-  mapMarkers() { return this.g.inDungeon ? [] : this.active().filter((c) => c.type !== 'cull').map((c) => ({ x: c.x, z: c.z, icon: '◆', color: COLOR })); }
+  mapMarkers() { return this.g.inDungeon ? [] : this.active().filter((c) => c.type !== 'cull').map((c) => ({ x: c.x, z: c.z, icon: 'diamond', color: COLOR })); }
 }

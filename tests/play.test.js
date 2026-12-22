@@ -55,7 +55,7 @@ test('the Rad-X button is always there, dimmed when it cannot help', async () =>
 
 test('the radiation arrow shows the real change, up and down', async () => {
   await use(); const r = await p.evaluate(() => {
-    const g = window.__game, P = g.player, gen = g.world.gen, read = () => document.querySelector('#radTxt').textContent; g.pickups.reset(); g.input.update = () => {};
+    const g = window.__game, P = g.player, gen = g.world.gen, read = () => { const c = document.querySelector('#radTxt').cloneNode(true); for (const [n, s] of [['up', '▲'], ['down', '▼'], ['rad', '☢']]) for (const e of c.querySelectorAll('.gi-' + n)) e.replaceWith(s); return c.textContent; }; g.pickups.reset(); g.input.update = () => {};
     const at = (rate, lvl) => { gen.radAt = () => rate; gen.areaLevel = () => lvl; P.rad = 200; P.mutTier = 1; P.radLast = null; step(120); const a = P.rad; step(60); return [read().split(' ').pop(), Math.abs((P.rad - a) / 2 - P.radNet) < 0.02]; };
     const o = { nearClean: at(0, 1), farClean: at(0, 30), farMild: at(0.32, 30), hot: at(2.35, 1), balanced: at(0.35, 1)[0].includes('/s') };
     at(0, 1); P.antirad = 1; P.rad = 600; P.radLast = 600; P.useAntirad(); step(2); o.radx = read().split(' ').pop(); P.rad = 0; P.radLast = 0; step(90); o.clean = read(); return o; });

@@ -174,8 +174,8 @@ export class Memory {
   markers() {
     const g = this.g, P = g.player, out = [];
     if (g.inDungeon) return out;
-    for (const gr of this.graves) { if (gr.looted) continue; const d = Math.hypot(gr.x - P.x, gr.z - P.z); if (d < 130 && d > 4) out.push({ x: gr.x, y: 2, z: gr.z, label: '† ' + gr.name, dist: fmtDist(d), color: '#d8d0c0' }); }
+    for (const gr of this.graves) { if (gr.looted) continue; const d = Math.hypot(gr.x - P.x, gr.z - P.z); if (d < 130 && d > 4) out.push({ x: gr.x, y: 2, z: gr.z, icon: 'grave', label: gr.name, dist: fmtDist(d), color: '#d8d0c0' }); }
     return out;
   }
-  mapMarkers() { const g = this.g; if (g.inDungeon) return []; return this.graves.filter((gr) => !gr.looted).map((gr) => ({ x: gr.x, z: gr.z, icon: '†', color: '#d8d0c0' })); }
+  mapMarkers() { const g = this.g; if (g.inDungeon) return []; return this.graves.filter((gr) => !gr.looted).map((gr) => ({ x: gr.x, z: gr.z, icon: 'grave', color: '#d8d0c0' })); }
 }

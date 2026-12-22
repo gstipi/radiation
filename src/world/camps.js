@@ -9,6 +9,7 @@ import { randomItem, itemValue, RARITY, reforgeCost, reforgeItem } from '../game
 import { AMMO } from '../game/weapons.js';
 import { fmtDist } from '../core/math.js';
 import { RADIO } from '../game/lore.js';
+import { ic } from '../ui/glyphs.js';
 import { MAX_MEDS, MAX_ANTIRAD } from '../game/player.js';
 import { termBar } from '../game/inventory.js';
 import { JOBS, FACTION_NAMES } from '../game/contracts.js';
@@ -129,7 +130,7 @@ export class Camps {
     if (inCamp && P.hp < P.maxHp) P.heal(P.maxHp * 0.04 * dt, true);
     // radio voice
     const d0 = g.gen.prog(P.x, P.z);
-    while (this.radioIdx < RADIO.length && d0 >= RADIO[this.radioIdx].dist) { g.hud.toast('📻 ' + RADIO[this.radioIdx].text, '#b0e0a0', 8); g.audio.play('geiger', { vol: 0.3 }); this.radioIdx++; }
+    while (this.radioIdx < RADIO.length && d0 >= RADIO[this.radioIdx].dist) { g.hud.toast(':radio: ' + RADIO[this.radioIdx].text, '#b0e0a0', 8); g.audio.play('geiger', { vol: 0.3 }); this.radioIdx++; }
   }
 
   // ---------- trading UI ----------
@@ -156,7 +157,7 @@ export class Camps {
   tradeHtml() {
     const g = this.g, P = g.player, C = this.C, inv = g.inventory;
     const tabs = ['buy', 'sell', 'services', 'jobs'];
-    let h = `<div class="crt"></div><div class="inv">${termBar('Trade link')}<div class="invhead"><div class="ttl">&gt; ${C.name}<span>Trader</span></div><div class="res">¢ ${P.caps} <em>caps</em> · ⚙ ${P.scrap}</div><button class="btn close" data-act="close" aria-label="Close">✕</button></div>`;
+    let h = `<div class="crt"></div><div class="inv">${termBar('Trade link')}<div class="invhead"><div class="ttl">&gt; ${C.name}<span>Trader</span></div><div class="res">¢ ${P.caps} <em>caps</em> · ${ic('gear')} ${P.scrap}</div><button class="btn close" data-act="close" aria-label="Close">${ic('close')}</button></div>`;
     h += `<div class="tabs">${tabs.map((t) => `<button class="btn ${this.tab === t ? 'on' : ''}" data-tab="${t}">${t}</button>`).join('')}</div>`;
     if (this.tab === 'buy') {
       h += `<div class="sect">For sale</div><div class="grid">${C.items.map((it, i) => inv.itemTile(it, 's' + i)).join('')}</div>`;
@@ -172,8 +173,8 @@ export class Camps {
       else h += `<div class="detail"><div class="hint">Tap an item in your backpack to sell it or reforge its bonuses.</div><div class="btnrow"><button class="btn" data-act="sellall">Sell all common & uncommon</button></div></div>`;
     } else if (this.tab === 'services') {
       const S = [
-        ['med', '✚ Medkit', 25], ['antirad', '☢ Rad-X', 20], ['grenade', '✹ Grenade', 15], ['rest', '☾ Rest & heal', 18],
-        ['bag', `▦ Backpack +4`, 120 * (this.backpackBuys + 1)],
+        ['med', ic('plus') + ' Medkit', 25], ['antirad', ic('rad') + ' Rad-X', 20], ['grenade', ic('grenade') + ' Grenade', 15], ['rest', ic('moon') + ' Rest & heal', 18],
+        ['bag', ic('bag') + ' Backpack +4', 120 * (this.backpackBuys + 1)],
         ...Object.keys(AMMO).map((k) => ['ammo:' + k, `${AMMO[k].icon} ${{ light: 'Light', heavy: 'Heavy', shell: 'Shells', explosive: 'Explosives', fuel: 'Fuel', cell: 'Cells' }[k]} ×${AMMO[k].drop[1] * 2}`, Math.round(AMMO[k].drop[1] * 2 * ({ light: 0.4, heavy: 1.5, shell: 1, explosive: 5, fuel: 0.3, cell: 0.8 }[k]))]),
       ];
       h += `<div class="detail"><div class="btnrow svc">${S.map(([id, name, base]) => { const c = id === 'bag' ? base : this.price(C, base); const dis = P.caps < c || (id === 'bag' && P.backpackMax >= 32) || (id === 'med' && P.meds >= MAX_MEDS) || (id === 'antirad' && P.antirad >= MAX_ANTIRAD); return `<button class="btn" data-act="svc" data-id="${id}" data-cost="${c}" ${dis ? 'disabled' : ''} title="${id === 'rest' ? 'Full heal and -400 radiation' : ''}"><span>${name}</span><b>${c}¢</b></button>`; }).join('')}</div><div class="hint">Rest restores full health and clears 400 rads.</div></div>`;
@@ -228,8 +229,8 @@ export class Camps {
   markers() {
     const g = this.g, P = g.player, out = [];
     if (g.inDungeon) return out;
-    for (const C of this.near(P.x, P.z, 180)) { const d = Math.hypot(C.x - P.x, C.z - P.z); if (d > SAFE_R && (this.visited.has(C.id) || d < 110)) out.push({ x: C.x, y: 3, z: C.z, label: '⌂ ' + C.name, dist: fmtDist(d), color: '#ffd890' }); }
+    for (const C of this.near(P.x, P.z, 180)) { const d = Math.hypot(C.x - P.x, C.z - P.z); if (d > SAFE_R && (this.visited.has(C.id) || d < 110)) out.push({ x: C.x, y: 3, z: C.z, icon: 'house', label: C.name, dist: fmtDist(d), color: '#ffd890' }); }
     return out;
   }
-  mapMarkers() { const g = this.g, P = g.player; if (g.inDungeon) return []; return this.near(P.x, P.z, 120).map((C) => ({ x: C.x, z: C.z, icon: '⌂', color: '#ffd890' })); }
+  mapMarkers() { const g = this.g, P = g.player; if (g.inDungeon) return []; return this.near(P.x, P.z, 120).map((C) => ({ x: C.x, z: C.z, icon: 'house', color: '#ffd890' })); }
 }

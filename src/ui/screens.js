@@ -8,6 +8,7 @@ import { KITS } from '../core/save.js';
 import { MUT_BY_ID } from '../game/mutations.js';
 import { ENDINGS } from '../game/endings.js';
 import { TOPICS, TOPIC_EXTRA, TOUCH } from './guide.js';
+import { ic, iconize, pips } from './glyphs.js';
 import { makeBackup, readBackup, restoreBackup } from '../core/backup.js';
 
 // radiation trefoil for the title logo (an SVG, so it never turns into a colour emoji)
@@ -76,13 +77,13 @@ export class Screens {
         <button class="card mode" data-m="full"><b>Full run</b><span>2.8 km to the Epicenter · 1–2 h</span></button>
         <button class="card mode" data-m="expedition"><b>Expedition</b><span>900 m · 20–30 min · faster danger · half isotopes</span></button>
       </div>
-      <div class="diffsel">${Object.entries(DIFFICULTY).map(([id, d]) => `<button class="card diff ${open(id) ? '' : 'locked'}" data-d="${id}" ${open(id) ? '' : 'disabled'}><b>${d.name}</b><span class="skulls">${'☠'.repeat(skulls[id] || 2)}</span><span>${open(id) ? `${d.desc} ${d.iso === 1 ? '' : `Isotopes ×${d.iso}.`}` : `Locked: ${d.unlock.toLowerCase()}`}</span></button>`).join('')}</div>
+      <div class="diffsel">${Object.entries(DIFFICULTY).map(([id, d]) => `<button class="card diff ${open(id) ? '' : 'locked'}" data-d="${id}" ${open(id) ? '' : 'disabled'}><b>${d.name}</b><span class="skulls">${ic('skull').repeat(skulls[id] || 2)}</span><span>${open(id) ? `${d.desc} ${d.iso === 1 ? '' : `Isotopes ×${d.iso}.`}` : `Locked: ${d.unlock.toLowerCase()}`}</span></button>`).join('')}</div>
       <h3>Personnel file · starting kit</h3>
       <div class="dossiers">${kits.map((k, i) => `<button class="card kit dossier ${k.locked ? 'locked' : ''}" data-k="${k.id}" ${k.locked ? 'disabled' : ''} style="--rot:${((i * 37) % 5 - 2) * 0.6}deg">
         <span class="ftab">FILE ${String(i + 1).padStart(2, '0')}</span><span class="clip"></span>
         <b>${k.name}</b><span class="loadout">${kitIcons(k)}</span><span class="desc">${k.locked ? k.unlock : k.desc}</span>
         ${k.locked ? '<span class="stamp lock">LOCKED</span>' : '<span class="stamp ok">ASSIGNED</span>'}</button>`).join('')}</div>
-      <div class="menu row setupbar"><button class="btn" data-a="back">Back</button><button class="btn condbtn" data-a="conds">Options${st.conds.length || st.seed != null || (st.ending && st.ending !== 'epicenter') ? ` <span>${st.ending && st.ending !== 'epicenter' ? ENDINGS[st.ending].icon + ' ' : ''}×${condMult(st.conds).toFixed(2)}${st.seed != null ? ' · seed' : ''}</span>` : ''}</button><button class="btn big go" data-a="go">Explore</button></div>`, 'center');
+      <div class="menu row setupbar"><button class="btn" data-a="back">Back</button><button class="btn condbtn" data-a="conds">Options${st.conds.length || st.seed != null || (st.ending && st.ending !== 'epicenter') ? ` <span>${st.ending && st.ending !== 'epicenter' ? ic(ENDINGS[st.ending].icon) + ' ' : ''}×${condMult(st.conds).toFixed(2)}${st.seed != null ? ' · seed' : ''}</span>` : ''}</button><button class="btn big go" data-a="go">Explore</button></div>`, 'center');
     let diff = st.diff || g.settings.lastDiff || 'wastelander', kit = st.kit || g.settings.lastKit || 'scav', mode = st.mode || g.settings.lastMode || 'full';
     if (!kits.find((k) => k.id === kit && !k.locked)) kit = 'scav';
     if (!DIFFICULTY[diff] || !open(diff)) diff = 'wastelander';
@@ -102,7 +103,7 @@ export class Screens {
     this.show('conds', `
       <div class="hazard-head"><h2>Run options</h2></div>
       <h3 class="optsect">Objective</h3>
-      <div class="endsel">${Object.entries(ENDINGS).map(([id, E]) => `<button class="card ending ${(st.ending || 'epicenter') === id ? 'sel' : ''}" data-e="${id}" style="--ec:${E.color}"><b>${E.icon} ${E.name}</b><span>${E.desc}</span></button>`).join('')}</div>
+      <div class="endsel">${Object.entries(ENDINGS).map(([id, E]) => `<button class="card ending ${(st.ending || 'epicenter') === id ? 'sel' : ''}" data-e="${id}" style="--ec:${E.color}"><b>${ic(E.icon)} ${E.name}</b><span>${E.desc}</span></button>`).join('')}</div>
       <h3 class="optsect">Conditions</h3>
       <div class="isobank plate">${ISO} Isotopes <b>×${condMult(st.conds).toFixed(2)}</b> <small>· harder wastes, bigger payout</small></div>
       <div class="condlist">${CONDITIONS.map((c) => `<button class="cond plate ${st.conds.includes(c.id) ? 'on' : ''}" data-c="${c.id}"><span class="ctick"></span><span class="cinfo"><b>${c.name}</b><span>${c.desc}</span></span><span class="cbonus">+${Math.round(c.bonus * 100)}%</span></button>`).join('')}</div>
@@ -196,7 +197,7 @@ export class Screens {
       ${termBar('Bio-scan')}
       <h2 class="lvlup">&gt; Cellular mutation detected</h2>
       <div class="sub">Radiation ${Math.round(P.rad)} rads. Your body is changing. Accept one mutation:</div>
-      <div class="cards perks">${offers.map((m, i) => `<button class="card perk mutcard" data-i="${i}"><div class="phead"><span class="psec">M-${String(i + 1).padStart(2, '0')}</span><b>${m.name}</b></div><span class="pdesc mup">▲ ${m.up}</span><span class="pdesc mdown">▼ ${m.down}</span></button>`).join('')}</div>
+      <div class="cards perks">${offers.map((m, i) => `<button class="card perk mutcard" data-i="${i}"><div class="phead"><span class="psec">M-${String(i + 1).padStart(2, '0')}</span><b>${m.name}</b></div><span class="pdesc mup">${ic('up')} ${m.up}</span><span class="pdesc mdown">${ic('down')} ${m.down}</span></button>`).join('')}</div>
       <div class="btnrow">${rerolls > 0 ? `<button class="btn" data-a="reroll">Reroll (${rerolls})</button>` : ''}<button class="btn ghost" data-a="resist">Resist the change</button></div></div>`, 'center term mut');
     const cards = this.root.querySelectorAll('.perk');
     cards.forEach((c) => (c.disabled = true));
@@ -218,7 +219,7 @@ export class Screens {
       <div class="sub">Training available. Select one entry:</div>
       <div class="cards perks">${perks.map((p, i) => {
         const r = g.player.perks[p.id] || 0, tag = p.tags.find((t) => t !== 'general') || 'general';
-        return `<button class="card perk" data-i="${i}"><div class="phead"><span class="psec">§${SEC[tag] || 1}.${page(p.id)}</span><b>${p.name}</b><div class="ptags">${p.tags.filter((t) => t !== 'general').map((t) => `<i class="t-${t}">${t}</i>`).join('')}</div></div><span class="pdesc">${p.desc}</span><div class="rank">RANK ${'■'.repeat(r)}<em>${'■'.repeat(r + 1 <= p.max ? 1 : 0)}</em><u>${'□'.repeat(Math.max(0, p.max - r - 1))}</u> <small>${r + 1}/${p.max}</small></div></button>`;
+        return `<button class="card perk" data-i="${i}"><div class="phead"><span class="psec">§${SEC[tag] || 1}.${page(p.id)}</span><b>${p.name}</b><div class="ptags">${p.tags.filter((t) => t !== 'general').map((t) => `<i class="t-${t}">${t}</i>`).join('')}</div></div><span class="pdesc">${p.desc}</span><div class="rank">RANK ${pips(r, r + 1 <= p.max ? 1 : 0, Math.max(0, p.max - r - 1))} <small>${r + 1}/${p.max}</small></div></button>`;
       }).join('')}</div></div>`, 'center term');
     // short delay prevents accidental taps from the joystick thumb
     const cards = this.root.querySelectorAll('.perk');
@@ -234,7 +235,7 @@ export class Screens {
       <div class="plate runinfo">${g.runInfoHtml()}</div>
       ${g.conds && Object.keys(g.conds).length ? `<div class="condtags">${CONDITIONS.filter((c) => g.conds[c.id]).map((c) => `<span>${c.name}</span>`).join('')}</div>` : ''}
       ${this.mutTags(g.player.muts)}
-      ${g.contracts?.active().length ? `<div class="plate jobs">${g.contracts.active().map((c) => `<div class="job"><b>◆ ${g.contracts.title(c)}</b><span>${g.contracts.status(c)}</span><button class="btn tiny ghost" data-ab="${c.id}">Abandon</button></div>`).join('')}</div>` : ''}
+      ${g.contracts?.active().length ? `<div class="plate jobs">${g.contracts.active().map((c) => `<div class="job"><b>${ic('diamond')} ${g.contracts.title(c)}</b><span>${g.contracts.status(c)}</span><button class="btn tiny ghost" data-ab="${c.id}">Abandon</button></div>`).join('')}</div>` : ''}
       <div class="menu">
         <button class="btn big" data-a="resume">Resume</button>
         <button class="btn" data-a="inv">Inventory</button>
@@ -329,7 +330,7 @@ export class Screens {
     const keys = [['WASD / arrows', 'Move'], ['Space', 'Dash'], ['Q', 'Grenade'], ['E', 'Medkit'], ['R', 'Rad-X'], ['F', 'Interact'], ['I / Tab', 'Inventory'], ['Esc / P', 'Pause, back']];
     this.show('guide', `
       <div class="hazard-head"><h2>Field guide</h2></div>
-      <div class="guide">${[...TOPICS, ...TOPIC_EXTRA].map((t) => `<section class="plate"><h3>${t.name}</h3><p>${t.text()}</p></section>`).join('')}
+      <div class="guide">${[...TOPICS, ...TOPIC_EXTRA].map((t) => `<section class="plate"><h3>${t.name}</h3><p>${iconize(t.text())}</p></section>`).join('')}
         ${TOUCH ? '' : `<section class="plate"><h3>Keys</h3><dl>${keys.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>`}</div>
       <div class="menu setupbar"><button class="btn big" data-a="back">Back</button></div>`, 'center dim');
     this.on('[data-a=back]', () => back());
@@ -353,7 +354,7 @@ export class Screens {
     const g = this.g, m = Meta.load(), tab = this.shelterTab || 'vitals';
     const rows = UPGRADES.filter((u) => u.branch === tab).map((u) => {
       const r = Meta.rank(m, u.id), max = u.costs.length, cost = Meta.nextCost(m, u.id);
-      return `<div class="upg plate"><div class="uinfo"><b>${u.name}</b><span class="upips">${'■'.repeat(r)}<i>${'□'.repeat(max - r)}</i></span>
+      return `<div class="upg plate"><div class="uinfo"><b>${u.name}</b><span class="upips">${pips(r, 0, max - r)}</span>
         <span class="unow">${r ? u.desc(r) : 'Not installed'}</span>${cost != null ? `<span class="unext">Next: ${u.desc(r + 1)}</span>` : ''}</div>
         ${cost != null ? `<button class="btn buy" data-u="${u.id}" ${m.iso < cost ? 'disabled' : ''}>${ISO} ${cost}</button>` : '<span class="umax">MAX</span>'}</div>`;
     }).join('');
@@ -440,7 +441,7 @@ export class Screens {
       <h2>Hall of the Dead</h2>
       <div class="hall">${recs.length ? recs.map((r, i) => `<div class="memo ${r.won ? 'won' : ''}" style="--rot:${((i * 53) % 7 - 3) * 0.7}deg"><span class="pin"></span>
         <div class="photo ${r.thumb ? '' : 'none'}" ${r.thumb ? `style="background-image:url(${r.thumb})"` : ''}>${r.thumb ? '' : 'NO PHOTO'}</div>
-        <b>${r.won ? '★' : '†'} ${r.name ? r.name + ' · ' : ''}Lv ${r.level} · ${fmtDist(r.maxDist)}</b><span>${r.won ? (ENDINGS[r.ending] || ENDINGS.epicenter).won + (r.fell ? ' · fell later' : '') : 'Killed by ' + r.cause}</span><em>${r.kills} kills · ${fmtTime(r.time)} · ${r.diffName}${r.mode === 'expedition' ? ' · Expedition' : ''}${r.daily ? ' · Daily' : ''}${r.conds?.length ? ' · ' + condNames(r.conds) : ''}<br>${new Date(r.date).toLocaleDateString()}</em></div>`).join('') : '<div class="empty">No one has walked into the wastes yet.</div>'}</div>
+        <b>${ic(r.won ? 'star' : 'grave')} ${r.name ? r.name + ' · ' : ''}Lv ${r.level} · ${fmtDist(r.maxDist)}</b><span>${r.won ? (ENDINGS[r.ending] || ENDINGS.epicenter).won + (r.fell ? ' · fell later' : '') : 'Killed by ' + r.cause}</span><em>${r.kills} kills · ${fmtTime(r.time)} · ${r.diffName}${r.mode === 'expedition' ? ' · Expedition' : ''}${r.daily ? ' · Daily' : ''}${r.conds?.length ? ' · ' + condNames(r.conds) : ''}<br>${new Date(r.date).toLocaleDateString()}</em></div>`).join('') : '<div class="empty">No one has walked into the wastes yet.</div>'}</div>
       <div class="menu"><button class="btn big" data-a="back">Back</button></div>`, 'center');
     this.on('[data-a=back]', () => this.title());
   }

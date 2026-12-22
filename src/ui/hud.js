@@ -5,6 +5,7 @@ import { RARITY } from '../game/loot.js';
 import { xpForLevel } from '../game/player.js';
 import { fmtDist, fmtTime } from '../core/math.js';
 import { DOSE } from './theme.js';
+import { ic, rich, drawIcon } from './glyphs.js';
 import { MUT_AT } from '../game/mutations.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -95,7 +96,7 @@ export class HUD {
   }
 
   toast(text, color = '#e8e0d0', dur = 3) {
-    const t = document.createElement('div'); t.className = 'toast'; t.style.color = color; t.textContent = text;
+    const t = document.createElement('div'); t.className = 'toast'; t.style.color = color; rich(t, text); // with icons, see glyphs.js
     t.style.rotate = ((this.toastN++ % 3) - 1) * 0.5 + 'deg';
     this.q.toasts.appendChild(t);
     setTimeout(() => t.classList.add('out'), dur * 1000); setTimeout(() => t.remove(), dur * 1000 + 600);
@@ -118,11 +119,11 @@ export class HUD {
     this.set('hpt', Q.hptext, `${Math.ceil(P.hp)} / ${max}`);
     const low = P.hp / P.maxHp < 0.25;
     this.set('low', Q.hpbar, low ? 'hpbar low' : 'hpbar', 'className');
-    const rr = Math.abs(P.radNet) < 0.05 ? '' : ` ${P.radNet > 0 ? '▲' : '▼'}${Math.abs(P.radNet).toFixed(1)}/s`; // rising or fading
+    const rr = Math.abs(P.radNet) < 0.05 ? '' : ` ${ic(P.radNet > 0 ? 'up' : 'down')}${Math.abs(P.radNet).toFixed(1)}/s`; // rising or fading
     const nextMut = MUT_AT[P.mutTier]; // next mutation threshold
-    this.set('rad', Q.rad, P.rad > 1 || P.radNet >= 0.05 ? `☢ ${Math.round(P.rad)}${nextMut ? '/' + nextMut : ''}${rr}` : '');
-    const st = []; if (g.vehicle) st.push(`⛟ ${Math.round(g.vehicle.hp / g.vehicle.def.hp * 100)}% · ⛽ ${Math.round(g.vehicle.fuel)}`); if (P.frenzyStacks) st.push(`FRENZY x${P.frenzyStacks}`); if (P.healHot > 0) st.push('HEALING');
-    this.set('st', Q.st, st.join(' · '));
+    this.set('rad', Q.rad, P.rad > 1 || P.radNet >= 0.05 ? `${ic('rad')} ${Math.round(P.rad)}${nextMut ? '/' + nextMut : ''}${rr}` : '', 'innerHTML');
+    const st = []; if (g.vehicle) st.push(`${ic('car')} ${Math.round(g.vehicle.hp / g.vehicle.def.hp * 100)}% · ${ic('pump')} ${Math.round(g.vehicle.fuel)}`); if (P.frenzyStacks) st.push(`FRENZY x${P.frenzyStacks}`); if (P.healHot > 0) st.push('HEALING');
+    this.set('st', Q.st, st.join(' · '), 'innerHTML');
     // dosimeter: log-scale exposure rate, a spring needle kicked by the Geiger clicks
     const target = Math.min(1, Math.log10(1 + Math.max(0, P.radRate) * 2) / Math.log10(61));
     this.doseV += ((target - this.dose) * 40 - this.doseV * 7) * Math.min(dt, 0.05);
@@ -154,7 +155,7 @@ export class HUD {
       this.set('wr' + k, R.rl.style, `scaleX(${it && it.reloadT > 0 ? (1 - it.reloadT / w.reload).toFixed(3) : 0})`, 'transform');
     }
     const stand = other.filter((i) => P.weapons[i]).map((i) => P.weapons[i].name);
-    this.set('wx', Q.wnext, stand.length ? (melee ? '⌐ ' : '⚔ ') + stand.join(' + ') : '');
+    this.set('wx', Q.wnext, stand.length ? ic(melee ? 'gun' : 'swords') + ' ' + stand.join(' + ') : '', 'innerHTML');
     // buttons
     this.set('med', Q.medc, String(P.meds));
     this.set('radxe', Q.radx, P.antirad > 0 && P.rad >= 1 ? 'btn act radx hud-interactive' : 'btn act radx hud-interactive empty', 'className'); // always there, dimmed when it can't help
@@ -172,8 +173,8 @@ export class HUD {
     // location
     const gen = g.world.gen, b = gen.biome(P.x, P.z);
     this.set('bn', Q.bn, g.inDungeon ? g.dungeon.name : BIOMES[b].name);
-    const G = g.goal || { x: gen.epicenter.x, z: gen.epicenter.z, icon: '☢' }, here = g.inDungeon ? g.dungeon.E : P, de = Math.hypot(G.x - here.x, G.z - here.z);
-    this.set('ed', Q.ed, `<span>Lv ${gen.areaLevel(P.x, P.z)} · ${g.env.clockStr()}</span><br>` + (g.won ? `☢ ${fmtDist(Math.hypot(here.x, here.z))} home` : `${G.icon} ${fmtDist(de)}`), 'innerHTML');
+    const G = g.goal || { x: gen.epicenter.x, z: gen.epicenter.z, icon: 'rad' }, here = g.inDungeon ? g.dungeon.E : P, de = Math.hypot(G.x - here.x, G.z - here.z);
+    this.set('ed', Q.ed, `<span>Lv ${gen.areaLevel(P.x, P.z)} · ${g.env.clockStr()}</span><br>` + (g.won ? `${ic('rad')} ${fmtDist(Math.hypot(here.x, here.z))} home` : `${ic(G.icon)} ${fmtDist(de)}`), 'innerHTML');
     // boss bar
     const boss = g.activeBoss || g.objectiveBar; // objectiveBar: e.g. the evac countdown
     this.set('bossv', Q.boss, boss ? 'bossbar' : 'bossbar hidden', 'className');
@@ -240,8 +241,7 @@ export class HUD {
     for (const m of g.mapMarkers()) {
       const [mx, my] = toMap(m.x, m.z);
       const cx = Math.max(10, Math.min(S - 10, mx)), cy = Math.max(10, Math.min(S - 10, my));
-      ctx.fillStyle = m.color; ctx.font = '700 18px ui-monospace, monospace'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(m.icon, cx, cy);
+      drawIcon(ctx, m.icon, cx, cy, m.size || 17, m.color, 1);
     }
     // enemies
     for (const e of g.enemies.list) {

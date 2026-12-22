@@ -169,5 +169,5 @@ export class Vehicles {
   }
 
   markers() { return []; }
-  mapMarkers() { const g = this.g, P = g.player; if (g.inDungeon) return []; return this.near(P.x, P.z, 120).filter((v) => !v.driving).map((V) => ({ x: V.x, z: V.z, icon: '⛟', color: '#a0d0ff' })); }
+  mapMarkers() { const g = this.g, P = g.player; if (g.inDungeon) return []; return this.near(P.x, P.z, 120).filter((v) => !v.driving).map((V) => ({ x: V.x, z: V.z, icon: 'car', color: '#a0d0ff' })); }
 }
