@@ -22,6 +22,14 @@ export class Pickups {
     this.beamPool = new InstPool(scene, beamGeo, new THREE.MeshBasicMaterial({ ...add, side: THREE.DoubleSide, forceSinglePass: true }), 32);
   }
   reset() { this.list.length = 0; }
+  // Loot on the ground (not XP). In a vault you resume outside its door, so its items wait there (as in Bunkers.exit).
+  save() {
+    const g = this.g, pack = (p, x = p.x, z = p.z) => ({ k: p.kind, x: +x.toFixed(1), z: +z.toFixed(1), v: p.value, a: p.ammo, i: p.item, t: Math.round(p.t) });
+    if (!g.inDungeon) return this.list.filter((p) => p.kind !== 'xp').map((p) => pack(p));
+    const E = g.dungeon.E;
+    return (g.bunkers.savedPickups || []).filter((p) => p.kind !== 'xp').map((p) => pack(p)).concat(this.list.filter((p) => p.kind === 'item').map((p, i) => pack(p, E.x + Math.sin(i * 2.4) * 1.2, E.z + 2.8 + Math.cos(i * 2.4) * 0.8)));
+  }
+  load(d) { for (const p of d || []) if (p.k !== 'item' || p.i) this.add(p.k, p.x, p.z, p.v, { ammo: p.a, item: p.i, t: p.t || 0, h: 0, vy: 0, vx: 0, vz: 0 }); }
 
   add(kind, x, z, value = 1, extra = {}) {
     const y = this.g.world.gen.height(x, z);

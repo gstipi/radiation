@@ -126,7 +126,7 @@ export class Contracts {
     const g = this.g, before = new Set(g.enemies.list);
     for (let i = 0; i < packs; i++) { const a = R.float(0, 6.28), d = R.float(5, 12); g.spawner.spawnPack(c.x + Math.sin(a) * d, c.z + Math.cos(a) * d, lvl, { enemyOpts: { aggro: !!tag } }); }
     const out = g.enemies.list.filter((e) => !before.has(e));
-    for (const e of out) { e.contract = c.id; e.noDespawn = true; }
+    for (const e of out) e.contract = c.id; // left behind they despawn like any pack; update() brings them back
     return out;
   }
 
@@ -143,11 +143,11 @@ export class Contracts {
       if (!c.placed && d < 90) this.place(c);
       if (!c.placed) continue;
       if (c.type === 'nest') {
-        if (!c._e && d < 70) { c._e = g.enemies.spawn('hivenode', c.x, c.z, c.lvl + 1, { elite: true, noDespawn: true }); if (c._e) { c._e.name = 'Hive Node'; this.spawnAround(c, 1, c.lvl); } }
+        if (!c._e && d < 70) { c._e = g.enemies.spawn('hivenode', c.x, c.z, c.lvl + 1, { elite: true }); if (c._e) { c._e.name = 'Hive Node'; this.spawnAround(c, 1, c.lvl); } }
         if (c._e && !c._e.alive) { if (c._e.hp <= 0) this.complete(c); else c._e = null; }
       } else if (c.type === 'rescue') {
         if (!c._g && c.phase === 'idle' && d < 55) { c._g = this.spawnAround(c, c.packs || 3, c.lvl, true); }
-        // guards that vanished without dying (you visited a vault) come back in proportion to how many were left
+        // guards that vanished without dying (you visited a vault or walked far away) come back in proportion to how many were left
         if (c._g && c.phase === 'idle' && !c._g.some((e) => e.alive) && c._g.some((e) => e.hp > 0)) { c.packs = Math.max(1, Math.ceil(3 * c._g.filter((e) => e.hp > 0).length / c._g.length)); c._g = null; continue; }
         if (c._g && c.phase === 'idle' && !c._g.some((e) => e.alive)) { c.phase = 'free'; g.hud.toast('The captive is free to go. Cut their bonds.', COLOR, 4); }
         if (c.phase === 'free' && d < 2.6) g.interactable = { label: 'Free the captive', action: () => { g.hud.toast('“Thank you. I’ll tell them at the outpost.”', '#c8d8e8', 4); this.complete(c); } };
@@ -190,7 +190,7 @@ export class Contracts {
     g.audio.play('rare');
   }
 
-  abandon(id) { const c = this.list.find((x) => x.id === id); if (c) { c.state = 'abandoned'; for (const e of this.g.enemies.list) if (e.contract === id) e.noDespawn = false; } }
+  abandon(id) { const c = this.list.find((x) => x.id === id); if (c) c.state = 'abandoned'; }
   title(c) { return c.type === 'vault' ? `Salvage ${c.bname}` : c.type === 'cull' ? `Cull ${FACTION_NAMES[c.faction]}` : JOBS[c.type].name; }
   // progress for lists: kills for a cull, else the distance
   status(c) { const P = this.g.player; return c.type === 'cull' ? `${c.count}/${c.need}` : fmtDist(Math.hypot(c.x - P.x, c.z - P.z)); }

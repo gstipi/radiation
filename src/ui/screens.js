@@ -25,6 +25,15 @@ export class Screens {
     this.root.classList.add('on');
     return this.root.firstChild;
   }
+  // keyboard in menus: Escape/P go back or close, I/Tab close the inventory. Returns true when used.
+  menuKey(code) {
+    if (!this.cur) return false;
+    const inv = this.cur === 'inventory';
+    if (!(code === 'Escape' || (code === 'KeyP' && this.cur === 'pause') || (inv && (code === 'KeyI' || code === 'Tab')))) return false;
+    const b = this.root.querySelector('[data-act=close], [data-a=resume], [data-a=back], [data-a=done]');
+    if (b) b.click();
+    return !!b;
+  }
   hide() { this.root.innerHTML = ''; this.cur = null; this.root.classList.remove('on'); }
   on(sel, fn) { this.root.querySelectorAll(sel).forEach((b) => b.addEventListener('click', (e) => { this.g.audio.init(); this.g.audio.play('ui'); fn(e, b); })); }
 

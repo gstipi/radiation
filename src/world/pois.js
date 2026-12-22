@@ -194,7 +194,7 @@ export class POIs {
       c.setHex(FACTION_COLOR[L.faction]); const k = 0.28 + 0.1 * Math.sin(time * 2);
       this.beamPool.push(L.x, g.gen.height(L.x, L.z), L.z, 0, 1, 1, 1, c.r * k, c.g * k, c.b * k);
     }
-    if (!g.won) { const E = g.gen.epicenter; if (Math.hypot(E.x - P.x, E.z - P.z) < 400) { const k = 0.4 + 0.15 * Math.sin(time * 3); this.beamPool.push(E.x, g.gen.height(E.x, E.z), E.z, 0, 3, 1.5, 3, 0.5 * k, 1 * k, 0.25 * k); } }
+    if (!g.won && g.goal?.id === 'epicenter') { const E = g.gen.epicenter; if (Math.hypot(E.x - P.x, E.z - P.z) < 400) { const k = 0.4 + 0.15 * Math.sin(time * 3); this.beamPool.push(E.x, g.gen.height(E.x, E.z), E.z, 0, 3, 1.5, 3, 0.5 * k, 1 * k, 0.25 * k); } }
     for (const ch of g.world.chunks.values()) for (const p of ch.pois) {
       if (p.type !== 'cache') continue;
       (this.opened.has(p.id) ? this.openPool : this.cratePool).push(p.x, p.y, p.z, p.ry);
@@ -212,7 +212,7 @@ export class POIs {
       if (d < 14) continue;
       out.push({ x: L.x, y: 3, z: L.z, label: '☠ ' + BOSSES[L.boss].name, dist: fmtDist(d), color: '#ff8060' });
     }
-    if (!g.won) { const E = g.gen.epicenter, d = Math.hypot(E.x - P.x, E.z - P.z); if (d < 500 && d > 20) out.push({ x: E.x, y: 2, z: E.z, label: '☢ EPICENTER', dist: fmtDist(d), color: '#9aff40' }); }
+    if (!g.won && g.goal?.id === 'epicenter') { const E = g.gen.epicenter, d = Math.hypot(E.x - P.x, E.z - P.z); if (d < 500 && d > 20) out.push({ x: E.x, y: 2, z: E.z, label: '☢ EPICENTER', dist: fmtDist(d), color: '#9aff40' }); }
     return out;
   }
   mapMarkers() {

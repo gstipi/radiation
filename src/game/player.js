@@ -51,7 +51,7 @@ export class Player {
   isTwoHanded(i) { const it = this.weapons[i]; return !!it && WEAPONS[it.base].hands === 2; }
 
   recalc(fill = false) {
-    const prevMax = this.S ? this.maxHp : 0;
+    const prevMax = this.S ? this.maxHp : 0, frac = prevMax ? this.hp / prevMax : 1;
     const sources = [perkMods(this.perks), { maxHp: (this.level - 1) * 3 }, this.g.runMeta?.mods, this.g.conds?.glass ? { dmgPct: 0.5, maxHpPct: -0.5 } : null, mutMods(this.muts)]; // + Shelter upgrades, Glass Cannon, mutations
     this.mutFlags = mutFlags(this.muts);
     for (const k in this.equip) if (this.equip[k]) sources.push(itemMods(this.equip[k]));
@@ -71,7 +71,7 @@ export class Player {
     this.dashMax = this.S.dashCharges;
     this.grenadeMax = 2 + this.S.grenadeCount;
     if (fill) { this.hp = this.maxHp; this.dashCharges = this.dashMax; }
-    else if (prevMax && this.maxHp > prevMax) this.hp += this.maxHp - prevMax;
+    else this.hp = frac * this.maxHp; // same fraction as before: taking gear off and on again never heals or hurts
     this.hp = Math.min(this.hp, this.maxHp);
     this.buildWeaponMesh();
   }

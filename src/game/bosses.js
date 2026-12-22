@@ -131,8 +131,8 @@ export class Bosses {
         if (a.t >= a.dur) {
           const r = p.r + e.r;
           g.fx.explosion(e.x, e.y, e.z, r * 0.7, 0xc0a070); g.audio.play('boom', { size: 1.2, at: e }); g.renderer.addShake(0.7);
-          if (d < r + P.r) { P.hurt(e.dmg * 1.4, e.x, e.z); P.knock((P.x - e.x) / d * 12, (P.z - e.z) / d * 12); }
-          if (p.pulse) this.hazards.push({ kind: 'ring', x: e.x, z: e.z, r: r, speed: 8, maxR: r + 10, dmg: e.dmg * 0.8, hit: false, color: 0xc0a070, obj: g.fx.ring(e.x, e.y + 0.15, e.z, r, 0xffa060, 99) });
+          if (d < r + P.r) { P.hurt(e.dmg * 1.4, e.x, e.z, { src: e }); P.knock((P.x - e.x) / d * 12, (P.z - e.z) / d * 12); }
+          if (p.pulse) this.hazards.push({ kind: 'ring', src: e, x: e.x, z: e.z, r: r, speed: 8, maxR: r + 10, dmg: e.dmg * 0.8, hit: false, color: 0xc0a070, obj: g.fx.ring(e.x, e.y + 0.15, e.z, r, 0xffa060, 99) });
           done();
         }
         break;
@@ -142,7 +142,7 @@ export class Bosses {
         a.ct += dt;
         e.x += Math.sin(a.yaw) * p.speed * dt; e.z += Math.cos(a.yaw) * p.speed * dt;
         if (R.next() < 0.6) g.fx.particle(e.x, e.y + 0.2, e.z, R.float(-2, 2), 2, R.float(-2, 2), 0.7, 0.5, 0x8a7a60, { g: -0.5, drag: 2, smoke: true });
-        if (!a.hit && d < e.r + P.r + 0.5) { a.hit = true; P.hurt(e.dmg * 1.5, e.x, e.z); P.knock(Math.sin(a.yaw) * 16, Math.cos(a.yaw) * 16); }
+        if (!a.hit && d < e.r + P.r + 0.5) { a.hit = true; P.hurt(e.dmg * 1.5, e.x, e.z, { src: e }); P.knock(Math.sin(a.yaw) * 16, Math.cos(a.yaw) * 16); }
         if (a.ct >= p.dur || (e.blocked > 0.05 && a.ct > 0.15)) {
           if (e.blocked > 0.05) { g.renderer.addShake(0.5); g.fx.burst(e.x, e.y + 1, e.z, 10, 0xc0b090, { speed: 4, life: 0.6 }); }
           if (--a.left > 0) { a.t = 0; a.dur = 0.5; a.charging = false; g.fx.beam(e.x, e.y + 0.2, e.z, P.x, P.y + 0.2, P.z, 0xff3020, e.r * 1.4, 0.5); }
@@ -152,7 +152,7 @@ export class Bosses {
       case 'mortar': case 'boulder': case 'acid':
         if (a.t >= a.dur) {
           for (const [sx, sz] of a.spots) {
-            if (a.type === 'acid') { g.combat.puddles.push({ x: sx, z: sz, r: p.r, life: 4, dps: e.dmg * 0.7, color: 0x9aff40, owner: 'e', rad: 8 }); g.fx.burst(sx, g.world.gen.height(sx, sz) + 0.3, sz, 10, 0x9aff40, { glow: true, speed: 4, life: 0.5 }); if (Math.hypot(P.x - sx, P.z - sz) < p.r + P.r) P.hurt(e.dmg * 0.8, sx, sz); }
+            if (a.type === 'acid') { g.combat.puddles.push({ x: sx, z: sz, r: p.r, life: 4, dps: e.dmg * 0.7, color: 0x9aff40, owner: 'e', rad: 8 }); g.fx.burst(sx, g.world.gen.height(sx, sz) + 0.3, sz, 10, 0x9aff40, { glow: true, speed: 4, life: 0.5 }); if (Math.hypot(P.x - sx, P.z - sz) < p.r + P.r) P.hurt(e.dmg * 0.8, sx, sz, { src: e }); }
             else g.combat.explosion(sx, sz, p.r, e.dmg * (a.type === 'boulder' ? 1.3 : 1.0), 'e', { src: e, color: p.color ?? (a.type === 'boulder' ? 0xa08060 : 0xff8030), friendly: false });
           }
           done();
@@ -190,7 +190,7 @@ export class Bosses {
       case 'summon':
         if (a.t >= a.dur) {
           const n = p.n + e.phaseIdx;
-          for (let i = 0; i < n; i++) { const ang = (i / n) * 6.28; const sp = g.world.findFree(e.x + Math.sin(ang) * (e.r + 2), e.z + Math.cos(ang) * (e.r + 2), 0.6, 6, 2); if (sp) { const m = g.enemies.spawn(p.type, sp.x, sp.z, Math.max(1, e.level - 2), { aggro: true, noDespawn: true }); if (m) g.fx.burst(sp.x, m.y + 0.5, sp.z, 6, 0xffa040, { glow: true, speed: 3, life: 0.4 }); } }
+          for (let i = 0; i < n; i++) { const ang = (i / n) * 6.28; const sp = g.world.findFree(e.x + Math.sin(ang) * (e.r + 2), e.z + Math.cos(ang) * (e.r + 2), 0.6, 6, 2); if (sp) { const m = g.enemies.spawn(p.type, sp.x, sp.z, Math.max(1, e.level - 2), { aggro: true, noDespawn: !!g.inDungeon }); if (m) g.fx.burst(sp.x, m.y + 0.5, sp.z, 6, 0xffa040, { glow: true, speed: 3, life: 0.4 }); } }
           done();
         }
         break;
@@ -203,14 +203,14 @@ export class Bosses {
         if (R.next() < 0.5) g.fx.particle(e.x + bx * len * R.next(), e.y + 0.2, e.z + bz * len * R.next(), 0, 2, 0, 0.4, 0.2, col, { glow: true, g: -2 });
         a.hitT -= dt;
         const rx = P.x - e.x, rz = P.z - e.z, along = rx * bx + rz * bz, perp = Math.abs(rx * bz - rz * bx);
-        if (a.hitT <= 0 && along > 0 && along < len && perp < 0.8 + P.r) { a.hitT = 0.35; P.hurt(e.dmg * 0.6, e.x, e.z); }
+        if (a.hitT <= 0 && along > 0 && along < len && perp < 0.8 + P.r) { a.hitT = 0.35; P.hurt(e.dmg * 0.6, e.x, e.z, { src: e }); }
         if (a.t >= a.dur) done();
         break;
       }
       case 'pulse':
         if (a.rings.length === 0 || (p.double && a.rings.length === 1 && a.t > 0.8)) {
           a.rings.push(1);
-          this.hazards.push({ kind: 'ring', x: e.x, z: e.z, r: e.r, speed: p.speed, maxR: p.maxR, dmg: e.dmg * 0.9, hit: false, color: 0x9aff40, rad: 30, obj: g.fx.ring(e.x, e.y + 0.15, e.z, e.r, 0x9aff40, 99) });
+          this.hazards.push({ kind: 'ring', src: e, x: e.x, z: e.z, r: e.r, speed: p.speed, maxR: p.maxR, dmg: e.dmg * 0.9, hit: false, color: 0x9aff40, rad: 30, obj: g.fx.ring(e.x, e.y + 0.15, e.z, e.r, 0x9aff40, 99) });
           g.audio.play('boom', { size: 0.6, at: e });
         }
         if (a.t >= a.dur) done();
@@ -219,7 +219,7 @@ export class Bosses {
         if (a.t < p.windup) { e.yaw = turn(e.yaw, Math.atan2(a.tx - e.x, a.tz - e.z), dt * 6); break; }
         const k = Math.min(1, (a.t - p.windup) / 0.6);
         e.x = a.x0 + (a.tx - a.x0) * k; e.z = a.z0 + (a.tz - a.z0) * k; e.jumpY = Math.sin(k * Math.PI) * 4;
-        if (k >= 1) { e.jumpY = 0; g.fx.explosion(e.x, e.y, e.z, p.r * 0.6, 0xa09070); g.audio.play('boom', { at: e }); if (Math.hypot(P.x - e.x, P.z - e.z) < p.r + P.r) P.hurt(e.dmg * 1.3, e.x, e.z); done(); }
+        if (k >= 1) { e.jumpY = 0; g.fx.explosion(e.x, e.y, e.z, p.r * 0.6, 0xa09070); g.audio.play('boom', { at: e }); if (Math.hypot(P.x - e.x, P.z - e.z) < p.r + P.r) P.hurt(e.dmg * 1.3, e.x, e.z, { src: e }); done(); }
         break;
       }
       case 'burrow':
@@ -230,7 +230,7 @@ export class Bosses {
         if (a.marked && a.t >= 1.2 + p.windup) {
           e.x = a.ex; e.z = a.ez; e.hidden = false;
           g.fx.explosion(e.x, e.y, e.z, p.r * 0.6, 0xc0d8f0); g.audio.play('boom', { size: 1.2, at: e }); g.renderer.addShake(0.7);
-          if (Math.hypot(P.x - e.x, P.z - e.z) < p.r + P.r) P.hurt(e.dmg * 1.4, e.x, e.z);
+          if (Math.hypot(P.x - e.x, P.z - e.z) < p.r + P.r) P.hurt(e.dmg * 1.4, e.x, e.z, { src: e });
           if (p.shards) for (let i = 0; i < p.shards; i++) this.shoot(e, (i / p.shards) * 6.283, 10, 0.35, 0xa8e0ff, e.dmg * 0.5, 0.8);
           done();
         }
@@ -261,7 +261,7 @@ export class Bosses {
       h.r += h.speed * dt;
       if (h.obj) h.obj.r = h.r;
       const d = Math.hypot(P.x - h.x, P.z - h.z);
-      if (!h.hit && Math.abs(d - h.r) < 0.7) { h.hit = true; if (P.hurt(h.dmg, h.x, h.z) > 0 && h.rad) P.addRad(h.rad); }
+      if (!h.hit && Math.abs(d - h.r) < 0.7) { h.hit = true; if (P.hurt(h.dmg, h.x, h.z, { src: h.src }) > 0 && h.rad) P.addRad(h.rad); }
       if (h.r >= h.maxR) { if (h.obj) h.obj.dead = true; this.hazards.splice(i, 1); }
     }
     // roaming Alphas

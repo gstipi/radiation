@@ -45,8 +45,8 @@ export class Renderer {
     this.sun = new THREE.DirectionalLight(0xffe0b0, 2.4);
     this.sun.position.set(-20, 40, 12);
     this.sun.castShadow = this.q.shadows;
-    if (this.q.shadows) {
-      this.sun.shadow.mapSize.set(this.q.shadowSize, this.q.shadowSize);
+    { // set up even when shadows start off: quality can change later
+      this.sun.shadow.mapSize.set(this.q.shadowSize || 1024, this.q.shadowSize || 1024);
       const s = 26; Object.assign(this.sun.shadow.camera, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 90 });
       this.sun.shadow.bias = -0.0008; this.sun.shadow.normalBias = 0.04;
     }

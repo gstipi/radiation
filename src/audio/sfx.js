@@ -7,7 +7,7 @@ export class Audio {
     this.listener = { x: 0, z: 0 }; this.voices = 0;
   }
   init() {
-    if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
+    if (this.ctx) { if (this.ctx.state !== 'running' && !document.hidden) this.ctx.resume().catch(() => {}); return; } // 'suspended', or 'interrupted' after a call on iOS
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();
@@ -36,6 +36,8 @@ export class Audio {
     this.ready = true;
     if (this.onReady) this.onReady();
   }
+  // the app went to the background / came back
+  background(hidden) { if (!this.ctx) return; (hidden ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); }
   applyVolumes() {
     if (!this.ctx) return;
     const s = this.settings;

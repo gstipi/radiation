@@ -87,7 +87,8 @@ export class Game {
     this.ambience = new Ambience(this.audio);
     this.audio.onReady = () => { this.music.start(); this.ambience.start(); };
     this.fpsEl = document.createElement('div'); this.fpsEl.className = 'fps'; root.appendChild(this.fpsEl);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.persist(); if (this.state === 'play') this.pause(); } });
+    document.addEventListener('visibilitychange', () => { this.audio.background(document.hidden); if (document.hidden) { this.persist(); if (this.state === 'play') this.pause(); } });
+    this.input.menuKey = (code) => this.screens.menuKey(code); this.input.inMenu = () => !!this.screens.cur;
     window.addEventListener('pagehide', () => this.persist());
     const unlockAudio = () => { this.audio.init(); };
     window.addEventListener('pointerdown', unlockAudio, { passive: true });
@@ -198,6 +199,7 @@ export class Game {
     this.won = !!d.won; this.bossesKilled = d.bossesKilled || 0; this.winDate = d.winDate || null; this.winPending = !!d.winPending;
     this.lifeKills = d.lifeKills ?? (d.won ? d.p.kills : 0); this.lifeBosses = d.lifeBosses ?? (d.won ? this.bossesKilled : 0);
     for (const s of this.systems) s.load?.(d.sys?.[s.name]);
+    this.pickups.load(d.ground);
     this.world.ensureAround(P.x, P.z);
     this.renderer.snap(P.x, P.y, P.z);
     this.player.rig.root.visible = true;
@@ -210,14 +212,15 @@ export class Game {
   }
 
   persist() {
-    if (!this.player || this.player.dead || !['play', 'pause', 'inventory', 'levelup', 'mutation', 'trade', 'victory'].includes(this.state)) return;
+    if (!this.player || this.player.dead || !['play', 'pause', 'inventory', 'levelup', 'mutation', 'trade', 'grave', 'victory'].includes(this.state)) return;
     const P = this.player;
     const strip = (it) => (it ? { ...it, reloadT: 0 } : null);
-    Save.saveRun({
+    const stored = Save.saveRun({
       v: 1, seed: this.seed, diff: this.diffId, kit: this.kitId, mode: this.mode, meta: this.runMeta, isoPaid: this.isoPaid || 0, conds: condIds(this.conds), daily: this.daily, ending: this.ending, time: this.time, maxDist: this.maxDist, won: this.won, winDate: this.winDate, winPending: this.winPending, lifeKills: this.lifeKills, lifeBosses: this.lifeBosses, bossesKilled: this.bossesKilled, uid: nextUid(),
       p: { x: this.inDungeon ? this.dungeon.E.x : P.x, z: this.inDungeon ? this.dungeon.E.z + 2.5 : P.z, hp: P.hp, bag: P.backpackMax, muts: P.muts, mutTier: P.mutTier, pendingMuts: P.pendingMuts, pendingLevels: P.pendingLevels, revived: P.revived, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
-      sys: Object.fromEntries(this.systems.filter((s) => s.save).map((s) => [s.name, s.save()])),
+      sys: Object.fromEntries(this.systems.filter((s) => s.save).map((s) => [s.name, s.save()])), ground: this.pickups.save(),
     });
+    if (!stored && !(performance.now() - this.saveWarnT < 120000)) { this.saveWarnT = performance.now(); this.hud.toast('Can’t save: this browser’s storage is full or blocked.', '#ff6040', 8); }
   }
 
   pause() { if (this.state !== 'play') return; this.state = 'pause'; this.screens.pause(); this.input.endJoy(); }
@@ -354,7 +357,14 @@ export class Game {
     if (k === 'zoom') this.renderer.setZoom(this.settings.zoom);
     if (k === 'reduceFx') this.theme.apply();
     if (k === 'quality' && (this.settings.quality === 'medium' || this.settings.quality === 'high')) this.settings.noAA = false; // an explicit choice re-enables antialiasing (next launch)
-    if (k === 'quality') { const q = this.settings.quality === 'auto' ? 'medium' : this.settings.quality; this.renderer.setQuality(q); }
+    if (k === 'quality') { const q = this.settings.quality === 'auto' ? 'medium' : this.settings.quality; this.setQuality(q); this.aq = null; }
+  }
+
+  // change quality mid-run: renderer, view distance and particle amounts
+  setQuality(name) {
+    this.renderer.setQuality(name);
+    const q = this.renderer.q; this.fx.qmul = q.particles; if (this.world && !this.inDungeon) this.world.loadRadius = q.chunkRadius;
+    if (this.inDungeon && this.bunkers.overWorld) this.bunkers.overWorld.loadRadius = q.chunkRadius;
   }
 
   // ---------- markers for overlay / minimap ----------
@@ -372,6 +382,7 @@ export class Game {
 
   frame(t) {
     let dt = (t - this.lastT) / 1000; this.lastT = t;
+    const realDt = dt;
     if (!(dt > 0)) dt = 0.016;
     dt = Math.min(dt, 0.05);
     this.clock += dt;
@@ -382,6 +393,7 @@ export class Game {
     // hit-stop: briefly run the simulation at 12% speed (real time keeps counting down)
     if (this.hitStop > 0) { this.hitStop -= dt; dt *= 0.12; this.frameDt = this.state === 'play' || this.state === 'dying' ? dt : 0; }
     if (this.state === 'play' || this.state === 'dying') this.update(dt);
+    else if (this.state !== 'levelup' && this.state !== 'mutation') this.calmMusic();
     else if (this.state === 'title' || this.state === 'intro') {
       this.titleAng += dt * 0.02;
       const x = Math.sin(this.titleAng) * this.titleR, z = Math.cos(this.titleAng) * this.titleR;
@@ -405,24 +417,37 @@ export class Game {
     R_.render();
     if (this.snapCb) { const cb = this.snapCb; this.snapCb = null; try { cb(snapshot(R_.r.domElement)); } catch (e) { console.warn('snapshot failed', e); } }
     this.overlay.draw(this.state === 'play' || this.state === 'dying' ? dt : 0);
-    if (R_.trackFps(dt)) {
+    if (realDt > 0 && realDt < 0.5 && R_.trackFps(realDt)) { // real time: the simulation's dt is clamped and slowed by hit-stops
       if (this.settings.fps) this.fpsEl.textContent = `${Math.round(R_.fps)} fps · ${R_.qName} · ${R_.r.info.render.calls} dc · ${this.enemies?.list.length ?? 0} en`;
       this.fpsEl.style.display = this.settings.fps ? 'block' : 'none';
       this.autoQuality();
     }
   }
 
+  // Once a second while playing. Three slow seconds in a row drop one step. The step is then judged: if it
+  // bought no speed, the device is capped (iOS Low Power Mode runs everything at 30 fps) and the old quality
+  // comes back for good. Low quality is given one chance to go up again; a second drop settles it.
   autoQuality() {
     if (this.settings.quality !== 'auto' || this.state !== 'play') return;
-    const R_ = this.renderer;
-    R_.autoT = (R_.autoT || 0) + 1;
-    if (R_.autoT < 4) return;
-    if (R_.fps < 42 && R_.qName !== 'low') {
-      R_.setQuality(R_.qName === 'high' ? 'medium' : 'low'); R_.autoT = 0;
-      if (R_.qName === 'low' && !this.settings.noAA) { this.settings.noAA = true; this.saveSettings(); } // antialiasing off from the next launch
-    } else if (R_.fps > 58 && R_.qName === 'low' && R_.autoT > 30) {
-      R_.setQuality('medium'); R_.autoT = 0;
+    const R_ = this.renderer, A = this.aq || (this.aq = { t: 0, slow: 0, sum: 0, n: 0, trial: null, capped: 0, ups: 0 });
+    if (++A.t < 4) return; // skip the first seconds after a change: shaders compile
+    if (A.capped) { // stays put unless it gets clearly slower than the cap
+      A.slow = R_.fps < A.capped * 0.75 ? A.slow + 1 : 0;
+      if (A.slow >= 5) { A.capped = 0; A.slow = 0; }
+      return;
     }
+    if (A.trial) {
+      A.sum += R_.fps; if (++A.n < 4) return;
+      const { from, fps } = A.trial, now = A.sum / A.n; A.trial = null; A.t = A.slow = 0;
+      if (now < fps * 1.12) { A.capped = fps; this.setQuality(from); }
+      else if (R_.qName === 'low' && !this.settings.noAA) { this.settings.noAA = true; this.saveSettings(); } // antialiasing off from the next launch
+      return;
+    }
+    A.slow = R_.fps < 42 ? A.slow + 1 : 0;
+    if (A.slow >= 3 && R_.qName !== 'low') {
+      A.trial = { from: R_.qName, fps: R_.fps }; A.sum = A.n = A.t = A.slow = 0;
+      this.setQuality(R_.qName === 'high' ? 'medium' : 'low');
+    } else if (R_.fps > 58 && R_.qName === 'low' && A.t > 30 && A.ups < 1) { A.ups++; A.t = A.slow = 0; this.setQuality('medium'); }
   }
 
   update(dt) {
@@ -440,7 +465,7 @@ export class Game {
     this.enemies.update(dt);
     this.combat.update(dt);
     this.pickups.update(dt);
-    this.interactable = null;
+    this.interactable = null; this.objectiveBar = null; // systems set both again every frame they apply
     for (const s of this.systems) s.update?.(dt);
     if (this.interactable && input.consume('interact')) this.interactable.action();
     else input.consume('interact');
@@ -471,6 +496,12 @@ export class Game {
     this.ambience.setBiome(biome);
     this.ambience.setState({ intensity, boss, night: this.env.nightAmt, weather: this.env.wAmt, hp: P.hp / Math.max(1, P.maxHp), dead: P.dead });
     this.audio.listener.x = P.x; this.audio.listener.z = P.z;
+  }
+
+  // menus, title, death: the fight is over for the ears too
+  calmMusic() {
+    this.music.setState({ intensity: 0, boss: false, night: 0, weather: 0 });
+    this.ambience.setState({ intensity: 0, boss: false, hp: 1, dead: false });
   }
 
   levelUp() {

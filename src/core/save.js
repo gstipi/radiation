@@ -3,7 +3,14 @@
 export const BAD_DIST = 50000;
 const K = { settings: 'rad.settings', run: 'rad.run', hall: 'rad.hall', life: 'rad.life' };
 const get = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
-const set = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } };
+// Returns false if the value couldn't be stored. When storage is full, Hall photos are given up first.
+const put = (k, s) => { try { localStorage.setItem(k, s); return true; } catch { return false; } };
+const set = (k, v) => {
+  const s = JSON.stringify(v);
+  if (put(k, s)) return true;
+  if (k !== K.hall) { const h = get(K.hall, []); if (h.some((r) => r.thumb)) { for (const r of h) delete r.thumb; if (put(K.hall, JSON.stringify(h)) && put(k, s)) return true; } }
+  return false;
+};
 
 export const DEFAULT_SETTINGS = { autoScrap: 'off', sfxVol: 0.8, musicVol: 0.6, zoom: 1, quality: 'auto', dmgNumbers: true, shake: true, reduceFx: false, noAA: false, fps: false, lastDiff: 'wastelander', lastKit: 'scav', seenIntro: false };
 
@@ -12,7 +19,7 @@ export const Save = {
   saveSettings(s) { set(K.settings, s); },
   hasRun() { return !!get(K.run, null); },
   run() { return get(K.run, null); },
-  saveRun(data) { set(K.run, data); },
+  saveRun(data) { return set(K.run, data); },
   clearRun() { try { localStorage.removeItem(K.run); } catch { /* ignore */ } },
   // records written while vaults counted toward the furthest distance (~283 km) can't be recovered: show them as unknown
   hall() { const h = get(K.hall, []); let fix = false; for (const r of h) if (r.maxDist > BAD_DIST) { r.maxDist = null; r.prog = null; fix = true; } if (fix) set(K.hall, h); return h; },

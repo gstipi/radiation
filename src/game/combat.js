@@ -234,7 +234,7 @@ export class Combat {
       }
     } else {
       const P = g.player, d = Math.hypot(P.x - x, P.z - z);
-      if (d < radius + P.r) P.hurt(dmg * (1 - 0.4 * Math.min(1, d / radius)), x, z, { blast: true });
+      if (d < radius + P.r) P.hurt(dmg * (1 - 0.4 * Math.min(1, d / radius)), x, z, { blast: true, src: opts.src });
       if (opts.friendly !== false) for (const e of g.enemies.hash.query(x, z, radius + 1, [])) {
         if (e === opts.src || !e.alive || e.boss) continue;
         if (Math.hypot(e.x - x, e.z - z) < radius) this.damage(e, dmg * 0.5, { sx: x, sz: z, noCrit: true, noProc: true, quiet: true });
@@ -342,7 +342,7 @@ export class Combat {
     else if (p.kind === 'acid') {
       g.fx.burst(p.x, p.y + 0.2, p.z, 8, p.color, { glow: true, speed: 3, life: 0.4, size: 0.15 });
       const P = g.player;
-      if (Math.hypot(P.x - p.x, P.z - p.z) < 1.4 + P.r) P.hurt(p.dmg, p.x, p.z);
+      if (Math.hypot(P.x - p.x, P.z - p.z) < 1.4 + P.r) P.hurt(p.dmg, p.x, p.z, { src: p.src });
       if (p.puddle) { this.puddles.push({ x: p.x, z: p.z, r: 1.6, life: 4, dps: p.dmg * 0.6, color: p.color, owner: 'e', rad: 6 }); g.fx.decal(p.x, g.world.gen.height(p.x, p.z), p.z, 3, 0x4a8a20, 4.5); }
     }
   }

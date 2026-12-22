@@ -9,6 +9,8 @@ import { MUT_AT } from '../game/mutations.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 
+const MAP_N = 50, MAP_C = 3; // radar ground cells: 150 m across, a bit more than the 140 m shown
+
 export class HUD {
   constructor(game, root) {
     this.g = game;
@@ -64,8 +66,8 @@ export class HUD {
     tap('#btnBag', () => game.input.press('inventory'));
     tap('#btnInteract', () => game.input.press('interact'));
     this.mm = $('#minimap'); this.mctx = this.mm.getContext('2d');
-    this.mapCache = document.createElement('canvas'); this.mapCache.width = this.mapCache.height = 48;
-    this.mapT = 0; this.mapCx = 1e9; this.mapCz = 1e9;
+    this.mapCache = document.createElement('canvas'); this.mapCache.width = this.mapCache.height = MAP_N;
+    this.mapT = 0; this.map = null;
     this.cache = {};
     // element refs (update() runs every frame)
     const el = this.el, q = (s) => $(s, el);
@@ -180,34 +182,47 @@ export class HUD {
     if (this.mapT <= 0) { this.mapT = 0.1; this.drawMinimap(); }
   }
 
+  // Radar ground: MAP_N x MAP_N cells of MAP_C metres anchored to the world. Moving shifts the image and only the
+  // cells that came into view are computed (biome + road + pool noise), at most 160 per redraw, nearest rows first.
+  mapCells(gen, uP, vP) {
+    const N = MAP_N, gu = Math.floor(uP / MAP_C) - (N >> 1), gv = Math.floor(vP / MAP_C) - (N >> 1);
+    let M = this.map;
+    if (!M || M.gen !== gen) { const img = M?.img || new ImageData(N, N); M = this.map = { gen, gu, gv, img, px: new Uint32Array(img.data.buffer), tmp: M?.tmp || new Uint32Array(N * N), todo: N * N }; M.px.fill(0); }
+    let dirty = false;
+    const du = gu - M.gu, dv = gv - M.gv;
+    if (du || dv) {
+      M.tmp.set(M.px); M.px.fill(0); M.todo = 0; dirty = true;
+      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = i + du, b = j + dv, c = a >= 0 && b >= 0 && a < N && b < N ? M.tmp[b * N + a] : 0; if (c) M.px[j * N + i] = c; else M.todo++; }
+      M.gu = gu; M.gv = gv;
+    }
+    let budget = 160;
+    if (M.todo > 0) dirty = true;
+    for (let r = 0; r < N && M.todo > 0 && budget > 0; r++) {
+      const j = (N >> 1) + (r & 1 ? -((r + 1) >> 1) : r >> 1); if (j < 0 || j >= N) continue; // rows from the middle outward
+      for (let i = 0; i < N && budget > 0; i++) {
+        const k = j * N + i; if (M.px[k]) continue;
+        const u = (gu + i + 0.5) * MAP_C, v = (gv + j + 0.5) * MAP_C, wx = (u + v) * Math.SQRT1_2, wz = (v - u) * Math.SQRT1_2;
+        const bid = gen.biome(wx, wz);
+        const col = gen.pool(wx, wz, bid) > 0.5 ? 0x6aa030 : gen.road(wx, wz, bid) > 0.5 ? 0x2a2a2a : BIOMES[bid].ground[0];
+        M.px[k] = 0xff000000 | (((col & 255) * 0.75) << 16) | ((((col >> 8) & 255) * 0.75) << 8) | (((col >> 16) & 255) * 0.75); // ABGR
+        M.todo--; budget--;
+      }
+    }
+    if (dirty) this.mapCache.getContext('2d').putImageData(M.img, 0, 0);
+  }
+
   drawMinimap() {
     const g = this.g, P = g.player, ctx = this.mctx, S = 200, R = 70; // meters radius shown
     const gen = g.world.gen;
-    // rebuild biome cache when moved
-    if (Math.hypot(P.x - this.mapCx, P.z - this.mapCz) > 8) {
-      this.mapCx = P.x; this.mapCz = P.z;
-      const mc = this.mapCache.getContext('2d'), N = 48, img = mc.createImageData(N, N);
-      for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-        // map is rotated 45° so screen-up matches the isometric camera's up
-        const u = (i / (N - 1) - 0.5) * 2 * R, v = (j / (N - 1) - 0.5) * 2 * R;
-        const wx = P.x + (u + v) * Math.SQRT1_2, wz = P.z + (v - u) * Math.SQRT1_2;
-        const bid = gen.biome(wx, wz), B = BIOMES[bid];
-        let col = B.ground[0];
-        const rd = gen.road(wx, wz, bid); if (rd > 0.5) col = 0x2a2a2a;
-        if (gen.pool(wx, wz, bid) > 0.5) col = 0x6aa030;
-        const k = (j * N + i) * 4;
-        img.data[k] = ((col >> 16) & 255) * 0.75; img.data[k + 1] = ((col >> 8) & 255) * 0.75; img.data[k + 2] = (col & 255) * 0.75; img.data[k + 3] = 255;
-      }
-      mc.putImageData(img, 0, 0);
-    }
+    const uP = (P.x - P.z) * Math.SQRT1_2, vP = (P.x + P.z) * Math.SQRT1_2; // map axes: rotated 45° so screen-up matches the camera's up
+    this.mapCells(gen, uP, vP);
     ctx.clearRect(0, 0, S, S);
     ctx.save();
     ctx.beginPath(); ctx.arc(S / 2, S / 2, S / 2 - 2, 0, Math.PI * 2); ctx.clip();
-    // offset cache by movement since rebuild
     const toMap = (wx, wz) => { const dx = wx - P.x, dz = wz - P.z; const u = (dx - dz) * Math.SQRT1_2, v = (dx + dz) * Math.SQRT1_2; return [S / 2 + (u / R) * (S / 2), S / 2 + (v / R) * (S / 2)]; };
-    const [ox, oy] = toMap(this.mapCx, this.mapCz);
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.mapCache, ox - S / 2, oy - S / 2, S, S);
+    const px = S / 2 / R, M = this.map;
+    ctx.drawImage(this.mapCache, S / 2 + (M.gu * MAP_C - uP) * px, S / 2 + (M.gv * MAP_C - vP) * px, MAP_N * MAP_C * px, MAP_N * MAP_C * px);
     // fog-of-war vignette
     const grd = ctx.createRadialGradient(S / 2, S / 2, S * 0.3, S / 2, S / 2, S / 2);
     grd.addColorStop(0, 'rgba(0,0,0,0)'); grd.addColorStop(1, 'rgba(0,0,0,0.55)'); ctx.fillStyle = grd; ctx.fillRect(0, 0, S, S);
