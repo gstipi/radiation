@@ -80,7 +80,7 @@ export class Screens {
     this.on('[data-k]', (e, b) => { kit = b.dataset.k; sync(); });
     this.on('[data-a=conds]', () => { Object.assign(st, { diff, kit, mode }); this.conditions(); });
     this.on('[data-a=back]', () => { this.setup = null; this.title(); });
-    this.on('[data-a=go]', () => { g.settings.lastDiff = diff; g.settings.lastKit = kit; g.settings.lastMode = mode; g.saveSettings(); const o = { conds: st.conds, seed: st.seed ?? undefined, ending: st.ending || 'epicenter' }; this.setup = null; g.newRun(diff, kit, mode, o); });
+    this.on('[data-a=go]', () => { g.settings.lastDiff = diff; g.settings.lastKit = kit; g.settings.lastMode = mode; g.saveSettings(); const o = { conds: st.conds, seed: st.seed ?? undefined, ending: st.ending || 'epicenter' }; this.guardSave(() => { this.setup = null; g.newRun(diff, kit, mode, o); }, () => { Object.assign(st, { diff, kit, mode }); this.difficulty(); }); });
   }
 
   // run conditions (isotope multipliers) and an optional seed code, opened from run setup
@@ -141,7 +141,23 @@ export class Screens {
       <div class="menu row setupbar"><button class="btn" data-a="back">Back</button>${e.best ? '<button class="btn" data-a="share">Share</button>' : ''}<button class="btn big" data-a="go">Explore</button></div>`, 'center dim');
     this.on('[data-a=back]', () => this.title());
     this.on('[data-a=share]', (ev, b) => this.share(shareText(D, Daily.get(D.key)), b));
-    this.on('[data-a=go]', () => g.newRun(D.diff, D.kit, D.mode, { seed: D.seed, conds: D.conds, daily: D.key }));
+    this.on('[data-a=go]', () => this.guardSave(() => g.newRun(D.diff, D.kit, D.mode, { seed: D.seed, conds: D.conds, daily: D.key }), () => this.daily()));
+  }
+
+  // starting a run replaces the saved one: ask first, and retire that survivor properly
+  guardSave(start, back) {
+    const g = this.g, s = g.savedRecord();
+    if (!s) return start();
+    const r = s.rec;
+    this.show('replace', `
+      <div class="hazard-head"><h2>Leave them behind?</h2></div>
+      <div class="plate replace"><p>You have a run in progress. Starting a new one ends it.</p>
+        <b>${r.name}</b><span>Level ${r.level} · ${fmtDist(r.maxDist)} · ${r.kills} kills · ${fmtTime(r.time)}</span><span>${r.daily ? 'Daily expedition' : r.mode === 'expedition' ? 'Expedition' : 'Full run'} · ${r.diffName}</span>
+        <span class="rpay">${ISO} +${s.pay} isotopes go to the Shelter</span></div>
+      <div class="menu"><button class="btn big" data-a="keep">Continue that run</button><button class="btn warn" data-a="start">End it and start new</button><button class="btn ghost" data-a="back">Back</button></div>`, 'center dim');
+    this.on('[data-a=keep]', () => { this.setup = null; g.continueRun(); });
+    this.on('[data-a=start]', () => { g.retireSaved(); start(); });
+    this.on('[data-a=back]', () => back());
   }
 
   // seed code, conditions and the daily score on the death / victory screen
@@ -211,13 +227,14 @@ export class Screens {
         <button class="btn" data-a="inv">Inventory</button>
         <button class="btn" data-a="settings">Settings</button>
         <button class="btn warn" data-a="quit">Save & quit to title</button>
-        <button class="btn ghost" data-a="abandon">Abandon run</button>
+        ${g.won ? '<button class="btn ghost" data-a="retire">End run (you won)</button>' : '<button class="btn ghost" data-a="abandon">Abandon run</button>'}
       </div>`, 'center dim');
     this.on('[data-a=resume]', () => g.resume());
     this.on('[data-ab]', (e, b) => { g.contracts.abandon(+b.dataset.ab); this.pause(); });
     this.on('[data-a=inv]', () => g.openInventory());
     this.on('[data-a=settings]', () => this.settings(() => this.pause()));
     this.on('[data-a=quit]', () => g.quitToTitle());
+    this.on('[data-a=retire]', () => g.endVictorious());
     this.on('[data-a=abandon]', (e, b) => { if (b.dataset.confirm) g.abandon(); else { b.dataset.confirm = 1; b.textContent = 'Tap again — this kills your survivor'; } });
   }
 
@@ -297,7 +314,7 @@ export class Screens {
   death(rec) {
     const g = this.g;
     this.show('death', `<div class="obit">
-      ${this.polaroid(rec, 'DECEASED')}
+      ${this.polaroid({ ...rec, won: false }, 'DECEASED')}
       <div class="obit-info">
         <h1 class="dead">YOU DIED</h1>
         <div class="cause">Killed by ${rec.cause}</div>
@@ -325,7 +342,7 @@ export class Screens {
         ${this.isoLine(rec)}${this.runExtras(rec)}
       </div></div>
       <div class="menu row setupbar"><button class="btn" data-a="end">End run</button><button class="btn big" data-a="cont">Keep wandering</button></div>`, 'center dim');
-    this.on('[data-a=cont]', () => g.resume());
+    this.on('[data-a=cont]', () => g.keepWandering());
     this.on('[data-a=end]', () => g.endVictorious());
     this.bindExtras(rec);
   }
@@ -337,7 +354,7 @@ export class Screens {
       <h2>Hall of the Dead</h2>
       <div class="hall">${recs.length ? recs.map((r, i) => `<div class="memo ${r.won ? 'won' : ''}" style="--rot:${((i * 53) % 7 - 3) * 0.7}deg"><span class="pin"></span>
         <div class="photo ${r.thumb ? '' : 'none'}" ${r.thumb ? `style="background-image:url(${r.thumb})"` : ''}>${r.thumb ? '' : 'NO PHOTO'}</div>
-        <b>${r.won ? '★' : '†'} ${r.name ? r.name + ' · ' : ''}Lv ${r.level} · ${fmtDist(r.maxDist)}</b><span>${r.won ? (ENDINGS[r.ending] || ENDINGS.epicenter).won : 'Killed by ' + r.cause}</span><em>${r.kills} kills · ${fmtTime(r.time)} · ${r.diffName}${r.mode === 'expedition' ? ' · Expedition' : ''}${r.daily ? ' · Daily' : ''}${r.conds?.length ? ' · ' + condNames(r.conds) : ''}<br>${new Date(r.date).toLocaleDateString()}</em></div>`).join('') : '<div class="empty">No one has walked into the wastes yet.</div>'}</div>
+        <b>${r.won ? '★' : '†'} ${r.name ? r.name + ' · ' : ''}Lv ${r.level} · ${fmtDist(r.maxDist)}</b><span>${r.won ? (ENDINGS[r.ending] || ENDINGS.epicenter).won + (r.fell ? ' · fell later' : '') : 'Killed by ' + r.cause}</span><em>${r.kills} kills · ${fmtTime(r.time)} · ${r.diffName}${r.mode === 'expedition' ? ' · Expedition' : ''}${r.daily ? ' · Daily' : ''}${r.conds?.length ? ' · ' + condNames(r.conds) : ''}<br>${new Date(r.date).toLocaleDateString()}</em></div>`).join('') : '<div class="empty">No one has walked into the wastes yet.</div>'}</div>
       <div class="menu"><button class="btn big" data-a="back">Back</button></div>`, 'center');
     this.on('[data-a=back]', () => this.title());
   }

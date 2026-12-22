@@ -146,7 +146,9 @@ export class Contracts {
         if (!c._e && d < 70) { c._e = g.enemies.spawn('hivenode', c.x, c.z, c.lvl + 1, { elite: true, noDespawn: true }); if (c._e) { c._e.name = 'Hive Node'; this.spawnAround(c, 1, c.lvl); } }
         if (c._e && !c._e.alive) { if (c._e.hp <= 0) this.complete(c); else c._e = null; }
       } else if (c.type === 'rescue') {
-        if (!c._g && d < 55) c._g = this.spawnAround(c, 3, c.lvl, true);
+        if (!c._g && c.phase === 'idle' && d < 55) { c._g = this.spawnAround(c, c.packs || 3, c.lvl, true); }
+        // guards that vanished without dying (you visited a vault) come back in proportion to how many were left
+        if (c._g && c.phase === 'idle' && !c._g.some((e) => e.alive) && c._g.some((e) => e.hp > 0)) { c.packs = Math.max(1, Math.ceil(3 * c._g.filter((e) => e.hp > 0).length / c._g.length)); c._g = null; continue; }
         if (c._g && c.phase === 'idle' && !c._g.some((e) => e.alive)) { c.phase = 'free'; g.hud.toast('The captive is free to go. Cut their bonds.', COLOR, 4); }
         if (c.phase === 'free' && d < 2.6) g.interactable = { label: 'Free the captive', action: () => { g.hud.toast('“Thank you. I’ll tell them at the outpost.”', '#c8d8e8', 4); this.complete(c); } };
       } else if (c.type === 'tower') {

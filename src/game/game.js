@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Renderer } from '../render/renderer.js';
 import { FX } from '../render/fx.js';
 import { World } from '../world/world.js';
-import { WorldGen, EXPEDITION_DIST } from '../world/worldgen.js';
+import { WorldGen, EXPEDITION_DIST, EPICENTER_DIST } from '../world/worldgen.js';
 import { Meta, runMeta, isotopesFor } from './meta.js';
 import { condSet, condIds, condNames, encodeSeed, Daily, dailyScore } from './conditions.js';
 import { rollMutations, MUT_BY_ID } from './mutations.js';
@@ -123,6 +123,8 @@ export class Game {
     this.player.reset();
     for (const s of this.systems) s.reset?.();
     this.time = 0; this.maxDist = 0; this.won = false; this.activeBoss = null; this.bossesKilled = 0; this.pendingPerkShown = false;
+    this.runTok = {}; this.safeUntil = 0; this.winDate = null; this.winPending = false; // a fresh token per run: late timers check it
+    this.lifeKills = 0; this.lifeBosses = 0; // what this run has already added to the lifetime stats
   }
 
   setMode(mode) { this.mode = mode === 'expedition' ? 'expedition' : 'full'; this.modeDef = MODES[this.mode]; }
@@ -193,13 +195,17 @@ export class Game {
     P.recalc(true);
     P.hp = Math.min(P.maxHp, d.p.hp);
     this.time = d.time; this.maxDist = d.maxDist > BAD_DIST ? Math.hypot(d.p.x, d.p.z) : d.maxDist; // repair saves hit by the vault-distance bug
-    this.won = d.won; this.bossesKilled = d.bossesKilled || 0;
+    this.won = !!d.won; this.bossesKilled = d.bossesKilled || 0; this.winDate = d.winDate || null; this.winPending = !!d.winPending;
+    this.lifeKills = d.lifeKills ?? (d.won ? d.p.kills : 0); this.lifeBosses = d.lifeBosses ?? (d.won ? this.bossesKilled : 0);
     for (const s of this.systems) s.load?.(d.sys?.[s.name]);
     this.world.ensureAround(P.x, P.z);
     this.renderer.snap(P.x, P.y, P.z);
     this.player.rig.root.visible = true;
     this.warmIcons();
     this.screens.hide(); this.hud.show(true); this.state = 'play';
+    // the app was closed before the victory screen was answered: show it again
+    const win = this.winPending && Save.hall().find((r) => r.date === this.winDate);
+    if (win) { this.victoryRec = win; this.state = 'victory'; this.screens.victory(win); return; }
     this.hud.toast('Welcome back, survivor.', '#e0c060');
   }
 
@@ -208,7 +214,7 @@ export class Game {
     const P = this.player;
     const strip = (it) => (it ? { ...it, reloadT: 0 } : null);
     Save.saveRun({
-      v: 1, seed: this.seed, diff: this.diffId, kit: this.kitId, mode: this.mode, meta: this.runMeta, isoPaid: this.isoPaid || 0, conds: condIds(this.conds), daily: this.daily, ending: this.ending, time: this.time, maxDist: this.maxDist, won: this.won, bossesKilled: this.bossesKilled, uid: nextUid(),
+      v: 1, seed: this.seed, diff: this.diffId, kit: this.kitId, mode: this.mode, meta: this.runMeta, isoPaid: this.isoPaid || 0, conds: condIds(this.conds), daily: this.daily, ending: this.ending, time: this.time, maxDist: this.maxDist, won: this.won, winDate: this.winDate, winPending: this.winPending, lifeKills: this.lifeKills, lifeBosses: this.lifeBosses, bossesKilled: this.bossesKilled, uid: nextUid(),
       p: { x: this.inDungeon ? this.dungeon.E.x : P.x, z: this.inDungeon ? this.dungeon.E.z + 2.5 : P.z, hp: P.hp, bag: P.backpackMax, muts: P.muts, mutTier: P.mutTier, pendingMuts: P.pendingMuts, pendingLevels: P.pendingLevels, revived: P.revived, level: P.level, xp: P.xp, perks: P.perks, rad: P.rad, meds: P.meds, antirad: P.antirad, scrap: P.scrap, caps: P.caps, grenades: P.grenades, kills: P.kills, ammo: P.ammo, weapons: P.weapons.map(strip), equip: { armor: P.equip.armor, helmet: P.equip.helmet, trinket1: P.equip.trinket1, trinket2: P.equip.trinket2 }, backpack: P.backpack },
       sys: Object.fromEntries(this.systems.filter((s) => s.save).map((s) => [s.name, s.save()])),
     });
@@ -252,13 +258,15 @@ export class Game {
     this.audio.play('death');
     this.input.endJoy();
     Save.clearRun();
-    const rec = this.makeRecord(cause, false);
+    const rec = this.makeRecord(cause, this.won); // dying in endless mode doesn't undo a win
+    if (this.won) rec.fell = true;
     rec.unlocked = this.applyLifetime(rec);
     this.payIsotopes(rec); this.scoreDaily(rec);
     if (!this.daily) rec.legacy = legacyItem(P); // left in this survivor's grave for later runs
     const nem = this.memory.onPlayerDeath(P.killer); if (nem) rec.nemesis = { name: nem.name, rank: nem.rank, type: nem.type };
-    Save.addHall(rec);
-    this.takePhoto(0.45, (p) => { rec.photo = p.full; Save.setHallPhoto(rec.date, p.thumb); });
+    const hadWin = this.winDate; if (hadWin) rec.date = hadWin; // same run, same Hall entry (its victory photo stays)
+    if (hadWin) Save.updateHall(hadWin, rec); else Save.addHall(rec);
+    this.takePhoto(0.45, (p) => { rec.photo = p.full; if (!hadWin) Save.setHallPhoto(rec.date, p.thumb); });
     this.state = 'dying';
     setTimeout(() => { this.state = 'dead'; this.hud.show(false); this.screens.death(rec); }, 2200);
   }
@@ -269,11 +277,42 @@ export class Game {
     rec.unlocked = this.applyLifetime(rec, true);
     this.payIsotopes(rec); this.scoreDaily(rec);
     this.victoryRec = rec;
+    this.winDate = rec.date; this.winPending = true; this.safeUntil = this.time + 4; // nothing can kill you before the victory screen
+    Save.addHall(rec); // on the wall right away: closing the app or dying later can't lose the win
     this.persist(); // save the win now: leaving from the victory screen must not bring the final boss back
-    this.takePhoto(0.6, (p) => { rec.photo = p.full; rec.thumb = p.thumb; });
-    setTimeout(() => { if (this.player.dead) return; this.state = 'victory'; this.input.endJoy(); this.screens.victory(rec); }, 3500);
+    this.takePhoto(0.6, (p) => { rec.photo = p.full; rec.thumb = p.thumb; Save.setHallPhoto(rec.date, p.thumb); });
+    const tok = this.runTok;
+    setTimeout(() => {
+      if (this.runTok !== tok || this.player.dead || this.state === 'title') return; // left meanwhile: Continue shows it
+      this.state = 'victory'; this.input.endJoy(); this.screens.victory(rec);
+    }, 3500);
   }
-  endVictorious() { Save.addHall(this.victoryRec); Save.clearRun(); this.toTitle(); }
+  keepWandering() { this.winPending = false; this.resume(); this.persist(); }
+  // retire a won run (victory screen, or later from the pause menu): final numbers go on its Hall entry
+  endVictorious() {
+    const rec = this.makeRecord('', true);
+    this.applyLifetime(rec); this.payIsotopes(rec); this.scoreDaily(rec);
+    if (this.winDate) Save.updateHall(this.winDate, rec); else Save.addHall(rec);
+    Save.clearRun(); this.toTitle();
+  }
+
+  // The saved run as a finished record, for when a new run replaces it (same terms as "Abandon run").
+  savedRecord() {
+    const d = Save.run(); if (!d?.p) return null;
+    const dist = d.maxDist > BAD_DIST ? Math.hypot(d.p.x, d.p.z) : d.maxDist || 0, conds = d.conds || [], mode = d.mode || 'full', ending = d.ending || 'epicenter';
+    const rec = { name: survivorName(d.seed), cause: 'their own hand', won: !!d.won, fell: !!d.won, level: d.p.level, kills: d.p.kills || 0, maxDist: dist, prog: dist * (mode === 'expedition' ? EPICENTER_DIST / EXPEDITION_DIST : 1), time: d.time || 0, diff: d.diff, diffName: DIFFICULTY[d.diff]?.name || '', mode, vaults: d.sys?.bunkers?.cleared?.length || 0, contracts: d.sys?.contracts?.done || 0, muts: d.p.muts || [], conds, daily: d.daily || null, ending, code: encodeSeed(d.seed, mode, conds, ending), date: d.winDate || Date.now(), epitaph: R.pick(EPITAPHS), bosses: d.bossesKilled || 0 };
+    return { d, rec, pay: Math.max(0, isotopesFor(rec) - (d.isoPaid || 0)) };
+  }
+  // put the saved run on the wall and pay it out before a new run overwrites it
+  retireSaved() {
+    const s = this.savedRecord(); if (!s) return;
+    const { d, rec } = s;
+    this.isoPaid = d.isoPaid || 0; this.lifeKills = d.lifeKills ?? (d.won ? rec.kills : 0); this.lifeBosses = d.lifeBosses ?? (d.won ? rec.bosses : 0);
+    this.applyLifetime(rec); this.payIsotopes(rec); this.scoreDaily(rec);
+    if (!rec.daily) rec.legacy = legacyItem({ weapons: d.p.weapons || [], equip: d.p.equip || {} });
+    if (d.winDate) Save.updateHall(d.winDate, rec); else Save.addHall(rec);
+    Save.clearRun();
+  }
 
   // take an instant photo of the game view `delay` seconds from now (captured right after a render)
   takePhoto(delay, cb) { setTimeout(() => { this.snapCb = cb; }, delay * 1000); }
@@ -296,9 +335,9 @@ export class Game {
   applyLifetime(rec, win = false) {
     const before = this.unlocks.kits().filter((k) => !k.locked).map((k) => k.id);
     const l = Save.life();
-    l.totalKills += rec.kills - (this._countedKills || 0); this._countedKills = win ? rec.kills : 0;
+    l.totalKills += Math.max(0, rec.kills - this.lifeKills); this.lifeKills = rec.kills; // only what this run hasn't added yet (it can report twice: win, then endless)
     l.bestDist = Math.max(l.bestDist, rec.maxDist); l.bestLevel = Math.max(l.bestLevel, rec.level);
-    l.bosses += this.bossesKilledLife || 0; this.bossesKilledLife = 0;
+    l.bosses += Math.max(0, rec.bosses - this.lifeBosses); this.lifeBosses = rec.bosses;
     if (win) l.wins++;
     Save.saveLife(l);
     return this.unlocks.kits().filter((k) => !k.locked && !before.includes(k.id)).map((k) => k.name);

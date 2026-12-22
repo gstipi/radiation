@@ -146,7 +146,7 @@ export class Player {
   ignite(dps, dur) { if (this.mutFlags.fireWeak) dps *= 1.5; const on = this.burnT > 0; this.burnDps = on ? Math.max(this.burnDps, dps) : dps; this.burnT = Math.max(this.burnT || 0, dur); }
 
   hurt(dmg, sx, sz, o = {}) {
-    if (this.dead || this.invuln > 0 || this.g.godMode) return 0;
+    if (this.dead || this.invuln > 0 || this.g.godMode || this.g.time < this.g.safeUntil) return 0; // safeUntil: the moments after a win
     if (!o.dot && R.next() < Math.min(0.6, this.S.dodge)) { this.g.overlay.text(this.x, this.y + 2, this.z, 'DODGE', '#c0e0ff'); return 0; }
     const red = Math.min(0.75, this.S.armor / (this.S.armor + 50 + this.level * 5));
     dmg *= 1 - red;

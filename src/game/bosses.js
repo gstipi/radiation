@@ -244,7 +244,6 @@ export class Bosses {
     if (g.activeBoss === e) g.activeBoss = null;
     g.fx.explosion(e.x, e.y, e.z, 4, 0xffd080);
     g.renderer.addShake(1);
-    g.bossesKilledLife = (g.bossesKilledLife || 0) + 1;
     if (!e.alpha) g.bossesKilled++;
     g.hud.toast(`${e.name} has fallen`, '#ffd040', 5);
     g.audio.play('rare');

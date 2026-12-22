@@ -27,7 +27,8 @@ export class Enemies {
     this.mat = applyLimbAnimation(new THREE.MeshLambertMaterial({ vertexColors: true }), true);
     this.uid = 1; this.corpses = [];
   }
-  reset() { this.list.length = 0; this.corpses.length = 0; }
+  // removed, not killed (hp stays > 0): whoever still tracks one of them (contracts, lairs, the nemesis) can tell and respawn it
+  reset() { for (const e of this.list) e.alive = false; this.list.length = 0; this.corpses.length = 0; }
 
   // Building an enemy type's model costs 2-20 ms on a mid-range phone, which used to land in the frame
   // its first pack spawned. Every few seconds, queue the types that can spawn around the player and

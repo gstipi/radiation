@@ -62,7 +62,7 @@ export class Memory {
     if (g.daily) return;
     this.nem = Nemesis.get();
     this.nemT = g.mode === 'expedition' ? 150 : 240; // seconds before it finds you
-    const recs = Save.hall().filter((r) => !r.won && r.legacy && !r.looted && r.prog > 60).slice(0, 4);
+    const recs = Save.hall().filter((r) => (!r.won || r.fell) && r.legacy && !r.looted && r.prog > 60).slice(0, 4);
     const gen = g.gen, E = gen.epicenter, ea = Math.atan2(E.x, E.z);
     for (const r of recs) {
       const rr = new RNG(hash2(g.seed, Math.floor(r.date / 1000) & 0xffffff, 5));

@@ -13,6 +13,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #14120e; col
 canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 #boot { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; letter-spacing: 0.5em; font-size: 28px; color: var(--amber); }
 #boot small { letter-spacing: 0.15em; font-size: 12px; color: var(--dim); margin-top: 12px; }
+#boot.failed { background: #14120e; z-index: 60; padding: 24px; text-align: center; } #boot.failed p { letter-spacing: 0; font-size: 16px; color: var(--ink); max-width: 340px; margin: 18px 0 0; line-height: 1.45; } #boot.failed small { letter-spacing: 0; font-size: 13px; max-width: 340px; line-height: 1.5; } #boot.failed .btn { margin-top: 22px; }
 .hidden { display: none !important; }
 .fps { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(4px + var(--safe-b)); font-size: 10px; color: #7f7; z-index: 50; pointer-events: none; text-shadow: 0 0 2px #000; }
 
@@ -161,7 +162,7 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 /* screens */
 #screens { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
 #screens.on { pointer-events: auto; }
-.screen { position: absolute; inset: 0; display: flex; flex-direction: column; padding: calc(20px + var(--safe-t)) 18px calc(20px + var(--safe-b)); overflow-y: auto; animation: fade 0.3s; }
+.screen { position: absolute; inset: 0; display: flex; flex-direction: column; padding: calc(20px + var(--safe-t)) 18px calc(20px + var(--safe-b)); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; animation: fade 0.3s; }
 .screen.center { align-items: center; justify-content: center; text-align: center; }
 .screen.dim { background: rgba(8, 7, 5, 0.78); backdrop-filter: blur(2px); }
 .screen.red { background: radial-gradient(ellipse at center, rgba(60, 5, 0, 0.75), rgba(5, 2, 0, 0.95)); }
@@ -191,12 +192,12 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 #scr-intro .menu .btn { opacity: 0; animation: fade 1s forwards; }
 
 /* phase 3 screens: title, run setup, death / victory, Hall of the Dead */
-#scr-title .btn, #scr-diff .btn, #scr-death .btn, #scr-victory .btn, #scr-hall .btn, #scr-pause .btn, #scr-settings .btn, #scr-shelter .btn, #scr-conds .btn, #scr-daily .btn, #scr-grave .btn {
+#scr-title .btn, #scr-diff .btn, #scr-death .btn, #scr-victory .btn, #scr-hall .btn, #scr-pause .btn, #scr-settings .btn, #scr-shelter .btn, #scr-conds .btn, #scr-daily .btn, #scr-grave .btn, #scr-replace .btn {
   font-family: var(--stencil); text-transform: uppercase; letter-spacing: 0.08em; color: #e8d8b4; border: 0; border-radius: 3px; text-shadow: 0 1px 0 #000;
   background: var(--rivet) left 5px top 5px / 7px no-repeat, var(--rivet) right 5px top 5px / 7px no-repeat, var(--rivet) left 5px bottom 5px / 7px no-repeat, var(--rivet) right 5px bottom 5px / 7px no-repeat, var(--grain), linear-gradient(180deg, #4a453b, #2a2620);
   box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.18), inset 0 -2px 0 rgba(0, 0, 0, 0.5), 0 3px 8px rgba(0, 0, 0, 0.6); padding: 12px 24px; }
-#scr-title .btn.big, #scr-diff .btn.big, #scr-death .btn.big, #scr-victory .btn.big, #scr-hall .btn.big, #scr-pause .btn.big, #scr-settings .btn.big, #scr-shelter .btn.big, #scr-conds .btn.big, #scr-daily .btn.big, #scr-grave .btn.big { color: #ffc860; font-size: 17px; }
-#scr-title .btn:active, #scr-diff .btn:active, #scr-death .btn:active, #scr-victory .btn:active, #scr-hall .btn:active, #scr-pause .btn:active, #scr-settings .btn:active, #scr-shelter .btn:active, #scr-conds .btn:active, #scr-daily .btn:active, #scr-grave .btn:active { transform: translateY(1px) scale(0.98); filter: brightness(1.25); }
+#scr-title .btn.big, #scr-diff .btn.big, #scr-death .btn.big, #scr-victory .btn.big, #scr-hall .btn.big, #scr-pause .btn.big, #scr-settings .btn.big, #scr-shelter .btn.big, #scr-conds .btn.big, #scr-daily .btn.big, #scr-grave .btn.big, #scr-replace .btn.big { color: #ffc860; font-size: 17px; }
+#scr-title .btn:active, #scr-diff .btn:active, #scr-death .btn:active, #scr-victory .btn:active, #scr-hall .btn:active, #scr-pause .btn:active, #scr-settings .btn:active, #scr-shelter .btn:active, #scr-conds .btn:active, #scr-daily .btn:active, #scr-grave .btn:active, #scr-replace .btn:active { transform: translateY(1px) scale(0.98); filter: brightness(1.25); }
 #scr-diff h2, #scr-hall h2 { font-family: var(--stencil); font-size: 24px; letter-spacing: 0.12em; text-transform: uppercase; color: #ffc860; text-shadow: 0 2px 0 #000; }
 #scr-diff h3 { font-family: var(--stencil); font-weight: 400; color: #b8a888; }
 #scr-diff, #scr-hall { background: radial-gradient(ellipse at 50% 40%, rgba(12, 10, 7, 0.72), rgba(8, 6, 4, 0.92)); }
@@ -209,9 +210,9 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
   background: linear-gradient(180deg, rgba(8, 6, 4, 0), rgba(8, 6, 4, 0.92) 30%); }
 #scr-death > .menu.setupbar:last-child, #scr-victory > .menu.setupbar:last-child, #scr-diff > .menu.setupbar:last-child, #scr-shelter > .menu.setupbar:last-child, #scr-conds > .menu.setupbar:last-child, #scr-daily > .menu.setupbar:last-child { margin-bottom: 0; }
 /* tall content must stay scrollable to its top: centre with auto margins instead of justify-content */
-#scr-diff, #scr-hall, #scr-death, #scr-victory, #scr-pause, #scr-settings, #scr-level, #scr-shelter, #scr-conds, #scr-daily, #scr-mut, #scr-grave { justify-content: flex-start; }
-#scr-diff > :first-child, #scr-hall > :first-child, #scr-death > :first-child, #scr-victory > :first-child, #scr-pause > :first-child, #scr-settings > :first-child, #scr-shelter > :first-child, #scr-conds > :first-child, #scr-daily > :first-child, #scr-level > :last-child, #scr-mut > :last-child, #scr-grave > :first-child { margin-top: auto; }
-#scr-diff > :last-child, #scr-hall > :last-child, #scr-death > :last-child, #scr-victory > :last-child, #scr-pause > :last-child, #scr-settings > :last-child, #scr-shelter > :last-child, #scr-conds > :last-child, #scr-daily > :last-child, #scr-level > :last-child, #scr-mut > :last-child, #scr-grave > :last-child { margin-bottom: auto; }
+#scr-diff, #scr-hall, #scr-death, #scr-victory, #scr-pause, #scr-settings, #scr-level, #scr-shelter, #scr-conds, #scr-daily, #scr-mut, #scr-grave, #scr-replace { justify-content: flex-start; }
+#scr-diff > :first-child, #scr-hall > :first-child, #scr-death > :first-child, #scr-victory > :first-child, #scr-pause > :first-child, #scr-settings > :first-child, #scr-shelter > :first-child, #scr-conds > :first-child, #scr-daily > :first-child, #scr-level > :last-child, #scr-mut > :last-child, #scr-grave > :first-child, #scr-replace > :first-child { margin-top: auto; }
+#scr-diff > :last-child, #scr-hall > :last-child, #scr-death > :last-child, #scr-victory > :last-child, #scr-pause > :last-child, #scr-settings > :last-child, #scr-shelter > :last-child, #scr-conds > :last-child, #scr-daily > :last-child, #scr-level > :last-child, #scr-mut > :last-child, #scr-grave > :last-child, #scr-replace > :last-child { margin-bottom: auto; }
 /* title */
 #scr-title { background: radial-gradient(ellipse at 50% 38%, rgba(10, 8, 6, 0.15), rgba(10, 8, 6, 0.8) 75%), linear-gradient(180deg, rgba(10,8,6,0.7), rgba(10,8,6,0.1) 40%, rgba(10,8,6,0.85)); }
 .title { display: flex; flex-direction: column; align-items: center; }
@@ -408,6 +409,7 @@ h1.win { color: var(--rad); font-size: clamp(26px, 8vw, 46px); letter-spacing: 0
 
 .plate.jobs { width: min(86vw, 380px); margin-top: 10px; padding: 10px 14px; display: flex; flex-direction: column; gap: 6px; }
 .job { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #e8dcc0; text-align: left; } .job b { flex: 1; color: #ffb060; font-weight: 700; } .job span { color: var(--dim); }
+.plate.replace { width: min(86vw, 380px); padding: 16px 20px; display: flex; flex-direction: column; gap: 6px; text-align: center; font-size: 13px; color: var(--dim); } .replace p { margin: 0 0 8px; color: var(--ink); font-size: 14px; line-height: 1.45; } .replace b { color: var(--amber); font-size: 17px; } .replace .rpay { color: #b8ff7a; margin-top: 6px; }
 #scr-pause .btn.tiny { padding: 4px 8px; font-size: 10px; }
 
 /* inventory + trader: an amber CRT terminal. One tile size, one button size, one section style. */
