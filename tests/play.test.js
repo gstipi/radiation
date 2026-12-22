@@ -41,6 +41,11 @@ test('final bosses soak extreme burst but not normal damage', async () => {
   const normal = await secs(0.01), wild = await secs(0.15); assert.ok(normal > 90 && normal < 105, `normal ${normal}`); assert.ok(wild > 17, `wild ${wild}`);
 });
 
+test('ammo icons are drawn, never font characters', async () => {
+  await use(); const r = await p.evaluate(() => { const g = window.__game, P = g.player, R = new g.debug.RNG(2), o = []; for (const id of ['sawedOff', 'crossbow', 'pipePistol']) { P.setWeapon(0, null); P.setWeapon(1, null); P.setWeapon(0, g.debug.makeWeapon(R, id, 3, 1)); P.ammo[P.wr[0].ammo] = 50; P.mode = 'ranged'; g.hud.update(0.03); const el = document.querySelector('#wh0 .wammo'), b = el.querySelector('svg')?.getBoundingClientRect(), box = el.getBoundingClientRect(); o.push(/^\d+\/50$/.test(el.textContent.trim()) && !!b && b.width > 10 && b.right <= box.right + 0.5 && b.height > 10); } return o; });
+  assert.deepEqual(r, [true, true, true]);
+});
+
 test('the Rad-X button is always there, dimmed when it cannot help', async () => {
   await use({ touch: true }); const r = await p.evaluate(() => {
     const g = window.__game, P = g.player, b = document.querySelector('#btnRadx'), o = [], look = (rad, n) => { P.rad = rad; P.antirad = n; step(1); o.push([b.getBoundingClientRect().width > 30, b.classList.contains('empty'), b.querySelector('.cnt').textContent]); }, tap = () => { b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); step(1); };

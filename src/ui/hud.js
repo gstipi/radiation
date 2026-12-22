@@ -44,8 +44,8 @@ export class HUD {
   <div class="toasts"></div>
   <div class="weaponpanel hud-interactive" id="btnSwap">
     <div class="wmode"></div>
-    <div class="whand" id="wh0"><div class="wname"></div><div class="wammo"></div><div class="wpips"><i></i></div><div class="wreload"><div></div></div></div>
-    <div class="whand" id="wh1"><div class="wname"></div><div class="wammo"></div><div class="wpips"><i></i></div><div class="wreload"><div></div></div></div>
+    <div class="whand" id="wh0"><div class="wname"></div><div class="wammo"><span></span><i></i></div><div class="wpips"><i></i></div><div class="wreload"><div></div></div></div>
+    <div class="whand" id="wh1"><div class="wname"></div><div class="wammo"><span></span><i></i></div><div class="wpips"><i></i></div><div class="wreload"><div></div></div></div>
     <div class="wnext"></div>
   </div>
   <div class="actions">
@@ -77,7 +77,7 @@ export class HUD {
     this.q = {
       hpfill: q('.hpfill'), hpghost: q('.hpghost'), radfill: q('.radfill'), hptext: q('.hptext'), hpbar: q('.hpbar'), rad: q('#radTxt'), st: q('#statusTxt'),
       xp: q('.xpfill'), lvl: q('#lvlNum'), wmode: q('.wmode'), wnext: q('.wnext'), needle: q('.needle'), cracks: q('.cracks'),
-      rows: [0, 1].map((k) => { const r = q('#wh' + k); return { row: r, name: $('.wname', r), ammo: $('.wammo', r), pips: $('.wpips', r), pipf: $('.wpips i', r), rl: $('.wreload div', r) }; }),
+      rows: [0, 1].map((k) => { const r = q('#wh' + k); return { row: r, name: $('.wname', r), ammo: $('.wammo span', r), ammoic: $('.wammo i', r), pips: $('.wpips', r), pipf: $('.wpips i', r), rl: $('.wreload div', r) }; }),
       medc: q('#btnMed .cnt'), radx: q('#btnRadx'), radxc: q('#btnRadx .cnt'), nadec: q('#btnNade .cnt'), nadecd: q('#btnNade .cd'), dashc: q('#btnDash .cnt'), dashcd: q('#btnDash .cd'), dash: q('#btnDash'),
       bag: q('#btnBag'), hurt: q('.hurt'), radfx: q('.radfx'), bn: q('#biomeName'), ed: q('#epiDist'), boss: q('.bossbar'), bossn: q('.bossname'), bossf: q('.bossfill'), ia: q('#btnInteract'), toasts: q('.toasts'),
     };
@@ -143,7 +143,8 @@ export class HUD {
       const it = i !== undefined ? P.weapons[i] : null, w = it ? P.wr[i] : P.fistsR, gun = !!it && !w.melee;
       this.set('wn' + k, R.name, w.name);
       this.set('wc' + k, R.name.style, it ? RARITY[it.rarity].color : '#b8b4a8', 'color');
-      this.set('wa' + k, R.ammo, gun ? `${it.magAmmo}/${P.ammo[w.ammo]} ${AMMO[w.ammo].icon}` : '');
+      this.set('wa' + k, R.ammo, gun ? `${it.magAmmo}/${P.ammo[w.ammo]}` : '');
+      this.set('wai' + k, R.ammoic, gun ? AMMO[w.ammo].icon : '', 'innerHTML'); // apart from the count: only changes with the weapon
       this.set('wpd' + k, R.pips.style, gun ? '' : 'none', 'display');
       if (gun) {
         const n = w.mag <= 40 ? w.mag : 20;

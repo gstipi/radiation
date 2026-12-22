@@ -117,6 +117,8 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .whand + .whand { margin-top: 3px; padding-top: 3px; border-top: 1px solid rgba(0, 0, 0, 0.5); box-shadow: 0 -1px 0 rgba(255, 240, 210, 0.08); }
 .whand .wreload, .whand .wpips { grid-column: 1 / -1; }
 .wname { font-size: 11px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 1px 1px #000; }
+.ammoic { width: 1.2em; height: 1.2em; vertical-align: -0.22em; fill: currentColor; }
+.wammo i:not(:empty) { margin-left: 5px; }
 .wammo { font-size: 11px; font-weight: 700; white-space: nowrap; color: #e8dcc0; }
 .wpips { --n: 10; position: relative; height: 5px; margin-top: 2px; background: repeating-linear-gradient(90deg, rgba(232, 224, 208, 0.16) 0 calc(100% / var(--n) - 1.5px), transparent 0 calc(100% / var(--n))); }
 .wpips i { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, #e8c060 0 calc(100% / var(--n) - 1.5px), transparent 0 calc(100% / var(--n))); }
