@@ -19,7 +19,7 @@ export const TOPICS = [
     tip: () => `You’re hurt. ${T('Tap the red medkit button', 'Press E')} to heal.`, text: () => `A medkit${T('', ' (E)')} heals over a few seconds. You carry up to five. Resting at a camp also heals you.` },
   { id: 'rad', name: 'Radiation', when: (g) => g.player.rad >= 35,
     tip: () => 'Radiation eats your health bar from the right: it lowers your maximum health. It fades slowly by itself.',
-    text: () => 'Green pools, hot zones, rad storms and glowing creatures irradiate you. Rads lower your maximum health (the green end of the health bar) and fade slowly by themselves. The dial on the left shows how fast you are taking them.' },
+    text: () => 'Green pools, hot zones, rad storms and glowing creatures irradiate you. Rads lower your maximum health (the green end of the health bar) and fade slowly by themselves. The arrow next to your rads shows whether they are rising ▲ or fading ▼, and how fast.' },
   { id: 'radx', name: 'Rad-X', when: (g) => g.player.rad >= 150 && g.player.antirad > 0, done: (g, s) => { const a = g.player.antirad, u = s.a !== undefined && a < s.a; s.a = a; return u; },
     tip: () => `Rad-X clears 350 rads. ${T('Tap the green pill button', 'Press R')} when your health bar gets too short.`, text: () => `Removes 350 rads${T('', ' (R)')}. The button shows up once you carry some and are irradiated. You carry up to three.` },
   { id: 'mut', name: 'Mutations', when: (g) => g.player.rad >= 210 && g.player.mutTier === 0,

@@ -34,7 +34,7 @@ export class Player {
     this.ammo = {}; for (const k in AMMO) this.ammo[k] = 0;
     this.meds = 3; this.antirad = 1; this.scrap = 0; this.caps = 0;
     this.grenades = 2; this.grenadeT = 0;
-    this.rad = 0; this.radRate = 0; this.dead = false; this.burnT = 0; this.burnDps = 0;
+    this.rad = 0; this.radRate = 0; this.radNet = 0; this.radLast = null; this.dead = false; this.burnT = 0; this.burnDps = 0;
     this.muts = []; this.mutFlags = {}; this.mutTier = 0; this.pendingMuts = 0; this.revived = false; this.auraT = 0;
     this.dashCharges = 1; this.dashT = 0; this.dashCd = 0; this.invuln = 0; this.dashDir = { x: 0, z: 1 };
     this.target = null; this.targetT = 0; this.swingT = 0; this.recoil = 0; this.recoilSide = 0; this.walk = 0; this.spin = 0;
@@ -255,6 +255,10 @@ export class Player {
     // the body clears low-level exposure: 0.35/s near the start, slowing to 0.2/s far out, so late hot zones build up
     const far = Math.min(1, Math.max(0, ((this.g.gen.areaLevel?.(this.x, this.z) ?? 1) - 6) / 20));
     this.rad = Math.max(0, Math.min(1000, this.rad + (this.radRate - (0.35 - 0.15 * far) / hot * (this.mutFlags.slowClear ? 0.6 : 1)) * dt));
+    // radNet: what the rads really do per second (exposure, creatures, natural clearing), smoothed for the HUD.
+    // Cures drop them all at once (Rad-X, a camp bed): not a rate.
+    if (this.radLast !== null && dt > 0) { const d = this.rad - this.radLast; if (d > -3) this.radNet += (d / dt - this.radNet) * (1 - Math.exp(-dt / 0.5)); }
+    this.radLast = this.rad;
     // mutations: each radiation threshold, once per run
     while (this.mutTier < MUT_AT.length && this.rad >= MUT_AT[this.mutTier]) { this.mutTier++; this.pendingMuts++; }
     if (this.mutFlags.aura) this.glowAura(dt);

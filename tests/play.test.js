@@ -46,6 +46,15 @@ test('Rad-X has a button while it is useful, and a key', async () => {
   assert.deepEqual(r, [true, false, true, 1]);
 });
 
+test('the radiation arrow shows the real change, up and down', async () => {
+  await use(); const r = await p.evaluate(() => {
+    const g = window.__game, P = g.player, gen = g.world.gen, read = () => document.querySelector('#radTxt').textContent; g.pickups.reset(); g.input.update = () => {};
+    const at = (rate, lvl) => { gen.radAt = () => rate; gen.areaLevel = () => lvl; P.rad = 200; P.mutTier = 1; P.radLast = null; step(120); const a = P.rad; step(60); return [read().split(' ').pop(), Math.abs((P.rad - a) / 2 - P.radNet) < 0.02]; };
+    const o = { nearClean: at(0, 1), farClean: at(0, 30), farMild: at(0.32, 30), hot: at(2.35, 1), balanced: at(0.35, 1)[0].includes('/s') };
+    at(0, 1); P.antirad = 1; P.rad = 600; P.radLast = 600; P.useAntirad(); step(2); o.radx = read().split(' ').pop(); P.rad = 0; P.radLast = 0; step(90); o.clean = read(); return o; });
+  assert.deepEqual(r, { nearClean: ['▼0.3/s', true], farClean: ['▼0.2/s', true], farMild: ['▲0.1/s', true], hot: ['▲2.0/s', true], balanced: false, radx: '▼0.3/s', clean: '' });
+});
+
 test('tips: once each, never during fights with a boss unless urgent, silent for veterans', async () => {
   await use({ settings: { tips: true } }); const tip = () => p.evaluate(() => { const g = window.__game; return g.guide.cur?.id || null; });
   await p.evaluate(() => step(60)); assert.equal(await tip(), 'move'); await p.evaluate(() => { const g = window.__game; g.input.update = () => {}; g.input.move.x = 1; step(120); g.input.move.x = 0; }); assert.equal(await tip(), null, 'closes once you move');

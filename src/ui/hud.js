@@ -118,9 +118,9 @@ export class HUD {
     this.set('hpt', Q.hptext, `${Math.ceil(P.hp)} / ${max}`);
     const low = P.hp / P.maxHp < 0.25;
     this.set('low', Q.hpbar, low ? 'hpbar low' : 'hpbar', 'className');
-    const rr = Math.max(0, P.radRate - 0.35);
+    const rr = Math.abs(P.radNet) < 0.05 ? '' : ` ${P.radNet > 0 ? '▲' : '▼'}${Math.abs(P.radNet).toFixed(1)}/s`; // rising or fading
     const nextMut = MUT_AT[P.mutTier]; // next mutation threshold
-    this.set('rad', Q.rad, P.rad > 1 || rr > 0.05 ? `☢ ${Math.round(P.rad)}${nextMut ? '/' + nextMut : ''}${rr > 0.05 ? ' ▲' + rr.toFixed(1) + '/s' : ''}` : '');
+    this.set('rad', Q.rad, P.rad > 1 || P.radNet >= 0.05 ? `☢ ${Math.round(P.rad)}${nextMut ? '/' + nextMut : ''}${rr}` : '');
     const st = []; if (g.vehicle) st.push(`⛟ ${Math.round(g.vehicle.hp / g.vehicle.def.hp * 100)}% · ⛽ ${Math.round(g.vehicle.fuel)}`); if (P.frenzyStacks) st.push(`FRENZY x${P.frenzyStacks}`); if (P.healHot > 0) st.push('HEALING');
     this.set('st', Q.st, st.join(' · '));
     // dosimeter: log-scale exposure rate, a spring needle kicked by the Geiger clicks
