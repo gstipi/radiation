@@ -41,9 +41,11 @@ test('final bosses soak extreme burst but not normal damage', async () => {
   const normal = await secs(0.01), wild = await secs(0.15); assert.ok(normal > 90 && normal < 105, `normal ${normal}`); assert.ok(wild > 17, `wild ${wild}`);
 });
 
-test('Rad-X has a button while it is useful, and a key', async () => {
-  await use(); const r = await p.evaluate(() => { const g = window.__game, P = g.player, b = document.querySelector('#btnRadx'), o = []; P.antirad = 2; P.rad = 0; step(1); o.push(b.hidden); P.rad = 400; step(1); o.push(b.hidden); b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); step(1); o.push(Math.round(P.rad) <= 51, P.antirad); return o; });
-  assert.deepEqual(r, [true, false, true, 1]);
+test('the Rad-X button is always there, dimmed when it cannot help', async () => {
+  await use({ touch: true }); const r = await p.evaluate(() => {
+    const g = window.__game, P = g.player, b = document.querySelector('#btnRadx'), o = [], look = (rad, n) => { P.rad = rad; P.antirad = n; step(1); o.push([b.getBoundingClientRect().width > 30, b.classList.contains('empty'), b.querySelector('.cnt').textContent]); }, tap = () => { b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); step(1); };
+    look(0, 1); look(20, 1); look(400, 0); tap(); look(400, 2); tap(); o.push([Math.round(P.rad) <= 51, P.antirad]); return o; });
+  assert.deepEqual(r, [[true, true, '1'], [true, false, '1'], [true, true, '0'], [true, false, '2'], [true, 1]]);
 });
 
 test('the radiation arrow shows the real change, up and down', async () => {

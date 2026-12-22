@@ -138,7 +138,7 @@ canvas.overlay { position: absolute; inset: 0; pointer-events: none; z-index: 2;
 .btn.act.dash.empty { opacity: 0.5; }
 .btn.act.nade { right: 92px; bottom: 6px; width: 62px; height: 62px; color: #e08a30; }
 .btn.act.radx { right: 97px; bottom: 78px; width: 50px; height: 50px; color: #b0e050; }
-.btn.act.radx[hidden] { display: none; }
+.btn.act.radx.empty .ico { opacity: 0.35; }
 .btn.act.radx .cnt { bottom: 4px; }
 .btn.act.med { right: 30px; bottom: 92px; width: 58px; height: 58px; color: #e05050; }
 .vignette { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,0.55) 100%); pointer-events: none; }

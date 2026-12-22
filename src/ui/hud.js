@@ -50,7 +50,7 @@ export class HUD {
   </div>
   <div class="actions">
     <button class="btn act med hud-interactive" id="btnMed" aria-label="Medkit"><span class="ico">${ICON.med}</span><span class="cnt"></span></button>
-    <button class="btn act radx hud-interactive" id="btnRadx" aria-label="Rad-X" hidden><span class="ico">${ICON.radx}</span><span class="cnt"></span></button>
+    <button class="btn act radx hud-interactive" id="btnRadx" aria-label="Rad-X"><span class="ico">${ICON.radx}</span><span class="cnt"></span></button>
     <button class="btn act nade hud-interactive" id="btnNade" aria-label="Grenade"><span class="ico">${ICON.nade}</span><span class="cnt"></span><div class="cd"></div></button>
     <button class="btn act dash hud-interactive" id="btnDash" aria-label="Dash"><span class="ico">${ICON.dash}</span><span class="cnt"></span><div class="cd"></div></button>
   </div>
@@ -156,7 +156,7 @@ export class HUD {
     this.set('wx', Q.wnext, stand.length ? (melee ? '⌐ ' : '⚔ ') + stand.join(' + ') : '');
     // buttons
     this.set('med', Q.medc, String(P.meds));
-    this.set('radxv', Q.radx, !(P.antirad > 0 && (P.rad >= 50 || (P.rad >= 25 && !Q.radx.hidden))), 'hidden'); // only while it's of use
+    this.set('radxe', Q.radx, P.antirad > 0 && P.rad >= 1 ? 'btn act radx hud-interactive' : 'btn act radx hud-interactive empty', 'className'); // always there, dimmed when it can't help
     this.set('radx', Q.radxc, String(P.antirad));
     this.set('nade', Q.nadec, String(P.grenades));
     this.set('nadecd', Q.nadecd.style, `scaleY(${P.grenades < P.grenadeMax ? Math.min(1, Math.max(0, P.grenadeT) / 9).toFixed(3) : 0})`, 'transform');

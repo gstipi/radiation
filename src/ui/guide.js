@@ -21,7 +21,7 @@ export const TOPICS = [
     tip: () => 'Radiation eats your health bar from the right: it lowers your maximum health. It fades slowly by itself.',
     text: () => 'Green pools, hot zones, rad storms and glowing creatures irradiate you. Rads lower your maximum health (the green end of the health bar) and fade slowly by themselves. The arrow next to your rads shows whether they are rising ▲ or fading ▼, and how fast.' },
   { id: 'radx', name: 'Rad-X', when: (g) => g.player.rad >= 150 && g.player.antirad > 0, done: (g, s) => { const a = g.player.antirad, u = s.a !== undefined && a < s.a; s.a = a; return u; },
-    tip: () => `Rad-X clears 350 rads. ${T('Tap the green pill button', 'Press R')} when your health bar gets too short.`, text: () => `Removes 350 rads${T('', ' (R)')}. The button shows up once you carry some and are irradiated. You carry up to three.` },
+    tip: () => `Rad-X clears 350 rads. ${T('Tap the green pill button', 'Press R')} when your health bar gets too short.`, text: () => `Removes 350 rads${T('', ' (R)')}. The button is dimmed while you carry none or have no rads. You carry up to three.` },
   { id: 'mut', name: 'Mutations', when: (g) => g.player.rad >= 210 && g.player.mutTier === 0,
     tip: () => 'At 300 rads your body mutates. You choose one change, with an upside and a drawback, or resist.',
     text: () => 'Reaching 300, 550 and 800 rads for the first time in a run mutates you. Pick one of the offers, each with an upside and a drawback, or resist. Staying irradiated on purpose is a real strategy.' },

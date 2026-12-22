@@ -404,7 +404,7 @@ export class Player {
   }
   useAntirad() {
     const g = this.g;
-    if (this.antirad <= 0 || this.rad <= 0) { g.audio.play('deny'); return false; }
+    if (this.antirad <= 0 || this.rad < 1) { g.audio.play('deny'); if (g.state === 'play') g.overlay.text(this.x, this.y + 2.2, this.z, this.antirad <= 0 ? 'No Rad-X' : 'No radiation', '#a09880', 13); return false; }
     this.antirad--; this.rad = Math.max(0, this.rad - 350); g.audio.play('heal');
     return true;
   }
