@@ -8,14 +8,14 @@ import { before, after } from 'node:test';
 
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.txt': 'text/plain', '.webmanifest': 'application/manifest+json' };
-export const site = { url: '', mode: 'ok' }; // mode: ok | bad (503) | slow (15 s)
+export const site = { url: '', mode: 'ok' }; // mode: ok | bad (503) | slow (40 s)
 let server, browser;
 
 export function useGame() {
   before(async () => {
     server = createServer(async (q, s) => {
       const f = decodeURIComponent(q.url.split('?')[0]);
-      if (site.mode === 'slow') await new Promise((r) => setTimeout(r, 15000).unref());
+      if (site.mode === 'slow') await new Promise((r) => setTimeout(r, 40000).unref());
       if (site.mode === 'bad') { s.writeHead(503); return s.end('error page'); }
       try { const body = await readFile(join(DIST, f === '/' ? 'index.html' : f)); s.writeHead(200, { 'content-type': TYPES[extname(f)] || 'text/html' }); s.end(body); } catch { s.writeHead(404); s.end('missing'); }
     });

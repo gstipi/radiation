@@ -35,9 +35,10 @@ test('keyboard: typing seeds, Escape goes back, keys open and close menus', asyn
   await use(); await p.click('[data-a=new]'); await p.click('[data-a=conds]'); await p.click('#seedin'); await p.keyboard.type('efi mpq');
   assert.equal((await p.inputValue('#seedin')).toLowerCase(), 'efi mpq');
   await p.keyboard.press('Escape'); assert.equal(await screen(p), 'diff'); await p.keyboard.press('Escape'); assert.equal(await screen(p), 'title');
-  await run(p); await p.waitForTimeout(300); const seen = [];
-  for (const k of ['Escape', 'Escape', 'KeyI', 'KeyI', 'Tab', 'Escape', 'KeyP', 'KeyP']) { await p.keyboard.press(k); await p.waitForTimeout(150); seen.push(await state(p)); }
-  assert.deepEqual(seen, ['pause', 'play', 'inventory', 'play', 'inventory', 'play', 'pause', 'play']);
+  await run(p); // keys are read once per frame: wait for the state, not for a fixed time (slow machines)
+  for (const [k, want] of [['Escape', 'pause'], ['Escape', 'play'], ['KeyI', 'inventory'], ['KeyI', 'play'], ['Tab', 'inventory'], ['Escape', 'play'], ['KeyP', 'pause'], ['KeyP', 'play']]) {
+    await p.keyboard.press(k); await p.waitForFunction((w) => window.__game.state === w, want, { timeout: 10000 }).catch(async () => assert.fail(`${k} should lead to ${want}, not ${await state(p)}`));
+  }
 });
 
 test('backup: save a file, wipe the browser, restore it', async () => {
