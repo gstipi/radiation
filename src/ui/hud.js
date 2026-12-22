@@ -17,6 +17,7 @@ export class HUD {
     const ICON = {
       med: '<svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="14" rx="2.5"/><rect x="8.5" y="3" width="7" height="4" rx="1" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M10.4 9.5h3.2v2.7h2.7v3.2h-2.7v2.7h-3.2v-2.7H7.7v-3.2h2.7z" fill="#1a1612"/></svg>',
       nade: '<svg viewBox="0 0 24 24"><ellipse cx="11" cy="15" rx="6.5" ry="7.2"/><rect x="8.6" y="5.2" width="5" height="3.4" rx="0.8"/><path d="M13.4 6.2l5.4-2.4 0.8 1.7-5.2 2.6z"/><circle cx="17.6" cy="8.6" r="2" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5.5 13.2h11M5.5 16.8h11M9 8.8v13M13 8.8v13" stroke="#1a1612" stroke-width="1.2" opacity="0.6"/></svg>',
+      radx: '<svg viewBox="0 0 24 24"><g transform="rotate(45 12 12)"><rect x="7.4" y="2.5" width="9.2" height="19" rx="4.6"/><rect x="8.9" y="12.6" width="6.2" height="7.4" rx="3.1" fill="#1a1612" opacity="0.6"/></g></svg>',
       dash: '<svg viewBox="0 0 24 24"><path d="M3 5h4.5l6 7-6 7H3l6-7z"/><path d="M11 5h4.5l6 7-6 7H11l6-7z" opacity="0.65"/></svg>',
       bag: '<svg viewBox="0 0 24 24"><path d="M9 4.5a3 3 0 0 1 6 0V6h-1.8V4.6a1.2 1.2 0 0 0-2.4 0V6H9z"/><rect x="5" y="6" width="14" height="15" rx="3.5"/><rect x="8" y="13" width="8" height="5" rx="1" fill="#1a1612" opacity="0.55"/><rect x="7" y="9.5" width="10" height="1.6" rx="0.8" fill="#1a1612" opacity="0.55"/></svg>',
       pause: '<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4.2" height="14" rx="0.6"/><rect x="13.8" y="5" width="4.2" height="14" rx="0.6"/></svg>',
@@ -49,6 +50,7 @@ export class HUD {
   </div>
   <div class="actions">
     <button class="btn act med hud-interactive" id="btnMed" aria-label="Medkit"><span class="ico">${ICON.med}</span><span class="cnt"></span></button>
+    <button class="btn act radx hud-interactive" id="btnRadx" aria-label="Rad-X" hidden><span class="ico">${ICON.radx}</span><span class="cnt"></span></button>
     <button class="btn act nade hud-interactive" id="btnNade" aria-label="Grenade"><span class="ico">${ICON.nade}</span><span class="cnt"></span><div class="cd"></div></button>
     <button class="btn act dash hud-interactive" id="btnDash" aria-label="Dash"><span class="ico">${ICON.dash}</span><span class="cnt"></span><div class="cd"></div></button>
   </div>
@@ -60,6 +62,7 @@ export class HUD {
     tap('#btnDash', () => game.input.press('dash'));
     tap('#btnNade', () => game.input.press('grenade'));
     tap('#btnMed', () => game.input.press('medkit'));
+    tap('#btnRadx', () => game.input.press('antirad'));
     tap('#btnSwap', () => game.input.press('inventory'));
     tap('#btnPause', () => game.input.press('pause'));
     tap('#btnInv', () => game.input.press('inventory'));
@@ -75,7 +78,7 @@ export class HUD {
       hpfill: q('.hpfill'), hpghost: q('.hpghost'), radfill: q('.radfill'), hptext: q('.hptext'), hpbar: q('.hpbar'), rad: q('#radTxt'), st: q('#statusTxt'),
       xp: q('.xpfill'), lvl: q('#lvlNum'), wmode: q('.wmode'), wnext: q('.wnext'), needle: q('.needle'), cracks: q('.cracks'),
       rows: [0, 1].map((k) => { const r = q('#wh' + k); return { row: r, name: $('.wname', r), ammo: $('.wammo', r), pips: $('.wpips', r), pipf: $('.wpips i', r), rl: $('.wreload div', r) }; }),
-      medc: q('#btnMed .cnt'), nadec: q('#btnNade .cnt'), nadecd: q('#btnNade .cd'), dashc: q('#btnDash .cnt'), dashcd: q('#btnDash .cd'), dash: q('#btnDash'),
+      medc: q('#btnMed .cnt'), radx: q('#btnRadx'), radxc: q('#btnRadx .cnt'), nadec: q('#btnNade .cnt'), nadecd: q('#btnNade .cd'), dashc: q('#btnDash .cnt'), dashcd: q('#btnDash .cd'), dash: q('#btnDash'),
       bag: q('#btnBag'), hurt: q('.hurt'), radfx: q('.radfx'), bn: q('#biomeName'), ed: q('#epiDist'), boss: q('.bossbar'), bossn: q('.bossname'), bossf: q('.bossfill'), ia: q('#btnInteract'), toasts: q('.toasts'),
     };
     this.ghost = 1; this.ghostHold = 0; this.lastHpF = 1;
@@ -96,7 +99,7 @@ export class HUD {
     t.style.rotate = ((this.toastN++ % 3) - 1) * 0.5 + 'deg';
     this.q.toasts.appendChild(t);
     setTimeout(() => t.classList.add('out'), dur * 1000); setTimeout(() => t.remove(), dur * 1000 + 600);
-    const all = this.q.toasts.children; if (all.length > 3) all[0].remove(); // at most three strips
+    const all = this.q.toasts.querySelectorAll('.toast'); if (all.length > 3) all[0].remove(); // at most three strips
     return t;
   }
 
@@ -153,6 +156,8 @@ export class HUD {
     this.set('wx', Q.wnext, stand.length ? (melee ? '⌐ ' : '⚔ ') + stand.join(' + ') : '');
     // buttons
     this.set('med', Q.medc, String(P.meds));
+    this.set('radxv', Q.radx, !(P.antirad > 0 && (P.rad >= 50 || (P.rad >= 25 && !Q.radx.hidden))), 'hidden'); // only while it's of use
+    this.set('radx', Q.radxc, String(P.antirad));
     this.set('nade', Q.nadec, String(P.grenades));
     this.set('nadecd', Q.nadecd.style, `scaleY(${P.grenades < P.grenadeMax ? Math.min(1, Math.max(0, P.grenadeT) / 9).toFixed(3) : 0})`, 'transform');
     this.set('dash', Q.dashc, P.dashMax > 1 ? String(P.dashCharges) : '');

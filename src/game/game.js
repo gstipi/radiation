@@ -11,6 +11,7 @@ import { Memory, survivorName, legacyItem } from './memory.js';
 import { Endings, goalFor } from './endings.js';
 import { Contracts } from './contracts.js';
 import { Nav } from './nav.js';
+import { Guide } from '../ui/guide.js';
 import { BIOMES } from '../world/biomes.js';
 import { Input } from '../core/input.js';
 import { RNG, fx as R, hash2 } from '../core/rng.js';
@@ -70,7 +71,7 @@ export class Game {
     this.time = 0; this.clock = 0;
     this.systems = []; // optional extra systems (POIs, bosses, weather...) with update(dt)/reset()/render()
     this.dayNight = null;
-    this.unlocks = { kits: () => { const l = Save.life(); return KITS.map((k) => ({ ...k, locked: !k.test(l) })); } };
+    this.unlocks = { kits: () => { const l = Save.life(); return KITS.map((k) => ({ ...k, locked: !k.test(l) })); }, diff: (id) => !DIFFICULTY[id].unlock || Save.life().wins >= 1 };
     this.debug = { makeWeapon, randomItem, RNG, rollPerks, itemPower, rollMutations };
     this.bosses = this.addSystem(new Bosses(this));
     this.pois = this.addSystem(new POIs(this));
@@ -82,6 +83,7 @@ export class Game {
     this.contracts = this.addSystem(new Contracts(this));
     this.nav = this.addSystem(new Nav(this));
     this.vehicles = this.addSystem(new Vehicles(this));
+    this.guide = this.addSystem(new Guide(this));
     this.isSafeAt = (x, z) => this.camps.isSafeAt(x, z);
     this.music = new Music(this.audio);
     this.ambience = new Ambience(this.audio);
@@ -157,6 +159,7 @@ export class Game {
     for (const k in AMMO) P.ammo[k] = Math.min(AMMO[k].max, Math.round(AMMO[k].start * M.ammo * (P.wr.some((w) => w && w.ammo === k) ? 1 : 0.15)));
     P.recalc(true);
     const life = Save.life(); life.runs++; Save.saveLife(life);
+    if (!/firefox/i.test(navigator.userAgent)) navigator.storage?.persist?.().catch(() => {}); // ask the browser not to clear saves (Firefox would show a prompt)
     this.world.ensureAround(0, 0);
     this.renderer.snap(0, 0, 0);
     this.player.rig.root.visible = true;
@@ -176,9 +179,13 @@ export class Game {
     }
   }
 
+  // a save that can't be opened (damaged, or from a future version) must not leave a frozen screen
   continueRun() {
     const d = Save.run();
     if (!d) return this.screens.title();
+    try { this.openRun(d); } catch (err) { console.error(err); this.state = 'title'; this.toTitle(); this.screens.badSave(); }
+  }
+  openRun(d) {
     this.seed = d.seed; this.diffId = d.diff; this.diff = DIFFICULTY[d.diff]; this.kitId = d.kit;
     this.setMode(d.mode); this.runMeta = d.meta || runMeta({ up: {} }); this.isoPaid = d.isoPaid || 0;
     this.conds = condSet(d.conds); this.daily = d.daily || null; this.survivor = survivorName(d.seed); this.ending = d.ending || 'epicenter';
@@ -212,7 +219,7 @@ export class Game {
   }
 
   persist() {
-    if (!this.player || this.player.dead || !['play', 'pause', 'inventory', 'levelup', 'mutation', 'trade', 'grave', 'victory'].includes(this.state)) return;
+    if (this.noSave || !this.player || this.player.dead || !['play', 'pause', 'inventory', 'levelup', 'mutation', 'trade', 'grave', 'victory'].includes(this.state)) return;
     const P = this.player;
     const strip = (it) => (it ? { ...it, reloadT: 0 } : null);
     const stored = Save.saveRun({
@@ -312,7 +319,7 @@ export class Game {
     const { d, rec } = s;
     this.isoPaid = d.isoPaid || 0; this.lifeKills = d.lifeKills ?? (d.won ? rec.kills : 0); this.lifeBosses = d.lifeBosses ?? (d.won ? rec.bosses : 0);
     this.applyLifetime(rec); this.payIsotopes(rec); this.scoreDaily(rec);
-    if (!rec.daily) rec.legacy = legacyItem({ weapons: d.p.weapons || [], equip: d.p.equip || {} });
+    if (!rec.daily) try { rec.legacy = legacyItem({ weapons: d.p.weapons || [], equip: d.p.equip || {} }); } catch { /* a damaged save: no heirloom */ }
     if (d.winDate) Save.updateHall(d.winDate, rec); else Save.addHall(rec);
     Save.clearRun();
   }

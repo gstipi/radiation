@@ -180,6 +180,7 @@ export class Combat {
       if (Math.abs(da) < 1.1) { dmg *= 1 - e.def.shield; if (R.next() < 0.3) g.fx.burst(e.x + Math.sin(e.yaw) * 0.6, e.y + 1, e.z + Math.cos(e.yaw) * 0.6, 2, 0xffe0a0, { glow: true, speed: 3, life: 0.15, size: 0.08 }); }
     }
     if (e.armorMul) dmg *= e.armorMul;
+    if (e.def.final) dmg = this.finalArmor(e, dmg);
     dmg = Math.max(1, dmg);
     e.hp -= dmg;
     e.flash = 0.09;
@@ -217,6 +218,17 @@ export class Combat {
       if (!o.dot && (crit || o.melee || (P.lastPunch || 0) > 0.8 || e.elite || e.boss) && g.clock - (this.lastStop || 0) > 0.5) { this.lastStop = g.clock; g.hitStop = Math.max(g.hitStop || 0, e.boss ? 0.25 : e.elite ? 0.1 : 0.05); }
     }
     return dmg;
+  }
+
+  // Final bosses soak extreme burst: past a sustained 2.5% of their health per second (a 6% reserve refills at that
+  // rate) a hit lands at a fifth. Normal builds deal 0.5-1.5% and never notice; runaway ones can't end the run's
+  // last fight in a few seconds.
+  finalArmor(e, dmg) {
+    const now = this.g.time, max = e.maxHp;
+    e.soak = Math.max(0, (e.soak || 0) - (now - (e.soakT ?? now)) * 0.025 * max); e.soakT = now;
+    const free = Math.max(0, 0.06 * max - e.soak), out = dmg <= free ? dmg : free + (dmg - free) * 0.2;
+    e.soak += Math.min(dmg, free);
+    return out;
   }
 
   explosion(x, z, radius, dmg, owner, opts = {}) {

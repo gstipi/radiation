@@ -12,7 +12,7 @@ const set = (k, v) => {
   return false;
 };
 
-export const DEFAULT_SETTINGS = { autoScrap: 'off', sfxVol: 0.8, musicVol: 0.6, zoom: 1, quality: 'auto', dmgNumbers: true, shake: true, reduceFx: false, noAA: false, fps: false, lastDiff: 'wastelander', lastKit: 'scav', seenIntro: false };
+export const DEFAULT_SETTINGS = { autoScrap: 'off', sfxVol: 0.8, musicVol: 0.6, zoom: 1, quality: 'auto', dmgNumbers: true, shake: true, reduceFx: false, noAA: false, fps: false, tips: true, lastDiff: 'wastelander', lastKit: 'scav', seenIntro: false };
 
 export const Save = {
   settings() { return { ...DEFAULT_SETTINGS, ...get(K.settings, {}) }; },

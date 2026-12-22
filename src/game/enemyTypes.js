@@ -56,9 +56,11 @@ export const BIOME_PALETTE = {
 };
 
 export const DIFFICULTY = {
-  survivor:    { name: 'Survivor', desc: 'Forgiving. Enemies hit softer, you heal faster.', hp: 0.75, dmg: 0.6, xp: 1.15, loot: 1.0, elite: 0.6, regen: 1.0 },
-  wastelander: { name: 'Wastelander', desc: 'The intended experience.', hp: 1.0, dmg: 1.0, xp: 1.0, loot: 1.0, elite: 1.0, regen: 0 },
-  hardcore:    { name: 'Hardcore', desc: 'Deadlier and denser. Better loot.', hp: 1.3, dmg: 1.45, xp: 1.0, loot: 1.3, elite: 1.6, regen: 0 },
+  // iso: isotope payout
+  survivor:    { name: 'Survivor', iso: 0.8, desc: 'Forgiving. Enemies hit softer, you heal faster.', hp: 0.75, dmg: 0.6, xp: 1.15, loot: 1.0, elite: 0.6, regen: 1.0 },
+  wastelander: { name: 'Wastelander', iso: 1, desc: 'The intended experience.', hp: 1.0, dmg: 1.0, xp: 1.0, loot: 1.0, elite: 1.0, regen: 0 },
+  hardcore:    { name: 'Hardcore', iso: 1.4, desc: 'Deadlier and denser. Better loot.', hp: 1.3, dmg: 1.45, xp: 1.0, loot: 1.3, elite: 1.6, regen: 0 },
+  nightmare:   { name: 'Nightmare', iso: 2, desc: 'For a well-stocked Shelter. Merciless.', unlock: 'Win a run', hp: 2.4, dmg: 2.0, xp: 1.0, loot: 1.5, elite: 2.2, regen: 0 },
 };
 
 export const hpScale = (lvl) => Math.pow(1.13, lvl - 1) * (1 + (lvl - 1) * 0.04);

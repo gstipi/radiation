@@ -244,6 +244,7 @@ export class Player {
     if (this.grenades < this.grenadeMax && this.grenadeT <= 0) { this.grenades++; this.grenadeT = this.grenades < this.grenadeMax ? 9 : 0; }
     if (input.consume('grenade')) this.throwGrenade();
     if (input.consume('medkit')) this.useMedkit();
+    if (input.consume('antirad') && this.useAntirad()) g.overlay.text(this.x, this.y + 2.2, this.z, '−350 rads', '#b0e050');
     if (this.healHot > 0) { const h = Math.min(this.healHot, this.maxHp * 0.25 * dt); this.healHot -= h; this.heal(h, true); }
     // --- regen & radiation ---
     if (this.hp < this.maxHp) this.hp = Math.min(this.maxHp, this.hp + S.regen * dt);

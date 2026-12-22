@@ -15,6 +15,8 @@ npm install
 npm run dev       # dev server
 npm run build     # production build → dist/
 npm run preview   # serve dist/ on port 4173
+npm run test:unit # rules without a browser (1 s)
+npm test          # build + all tests in headless Chromium (~1.5 min); also runs on GitHub for every push
 ```
 
 ## Code map
@@ -73,10 +75,15 @@ npm run preview   # serve dist/ on port 4173
 - Radar ground (`HUD.mapCells`): world-anchored 3 m cells; moving shifts the image and only new cells are computed, 160 per redraw.
 - Saves include loot on the ground (`Pickups.save`, not XP; vault items move to the vault door). `Save.saveRun` returns false when storage is full (after dropping Hall photos) and the player is told.
 - Offline (`public/sw.js`): network first, stored copy on a server error, offline, or after 4 s; bump `CACHE` when its rules change.
+- Tips and field guide (`ui/guide.js`, system `g.guide`): `TOPICS` holds both the first-time tip (`when`/`done`/`tip`) and the guide text; explain a new feature by adding a topic. Seen tips: `rad.tips`; players with 3+ runs start with all seen. The tip card is the first child of `.toasts`. `TOUCH` picks the control wording.
+- Save backup (`core/backup.js`): all `rad.*` keys as one JSON; a new key must be added to `KEYS`. `readBackup` treats the file as hostile (record text goes into innerHTML): keep new fields passing `clean`, items through `validItem`. `g.noSave` blocks writes until the reload after a restore. `continueRun` catches unreadable saves (`Screens.badSave`).
+- Difficulty (`DIFFICULTY` in enemyTypes.js): `iso` is the isotope multiplier everywhere; `unlock` hides it until a win. Nightmare is for a full Shelter (bot: median 11 min alive with one, against 25+ on Wastelander; 4 min on Wastelander without). Don't raise final boss levels to fight runaway builds (normal ones win about half at level 28): `Combat.finalArmor` softens burst above 2.5% of the boss's health per second instead.
+- Licences: `public/licenses.txt` (all full texts) and `Screens.credits`; update both when a dependency changes. `public/og.jpg` is the link preview.
 - Enemy models are prebuilt in idle time (`Enemies.prewarm`, every 3 s, `requestIdleCallback`) for the types that can spawn around the player.
 
 ## Testing
-- No unit tests. Verify with headless Playwright against `npm run preview`. Chromium is preinstalled; launch it with `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.
+- `tests/`: `unit.test.js` (seed codes, isotopes, backups; imports src directly) and browser suites `menus`, `runs`, `play`, `offline` using `helper.js` (`open()` = a fresh player, `run(p, { sim: true })` = a quiet run the test steps with `step(n)`). Every browser test also fails on script errors. Add a test with each fix. The Tests workflow doesn't block the Pages deploy.
+- For anything visual, verify with headless Playwright against `npm run preview`. Chromium is preinstalled; launch it with `--use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader`.
 - Debug handle `window.__game`: `godMode`, `simMode` (stops the rAF update so a script can step `g.update(dt)` itself), `debug.{makeWeapon, randomItem, RNG, rollPerks, itemPower}`.
 - Mobile profiling: throttle the CPU with CDP `Emulation.setCPUThrottlingRate` (4x is roughly a mid-range phone) at a small viewport (SwiftShader rasterisation otherwise dominates), and record per-frame JS time per system, `world.update` cost, long frames and heap churn (`performance.memory` with `--enable-precise-memory-info`).
 - Balance was tuned with an autopilot bot that steps the game loop at accelerated speed. Target: a full run (2.8 km to the Epicenter) takes 1–2 hours.

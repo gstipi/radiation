@@ -7,6 +7,8 @@ import { CONDITIONS, condMult, condNames, decodeSeed, daily, Daily, shareText } 
 import { KITS } from '../core/save.js';
 import { MUT_BY_ID } from '../game/mutations.js';
 import { ENDINGS } from '../game/endings.js';
+import { TOPICS, TOPIC_EXTRA, TOUCH } from './guide.js';
+import { makeBackup, readBackup, restoreBackup } from '../core/backup.js';
 
 // radiation trefoil for the title logo (an SVG, so it never turns into a colour emoji)
 const TREFOIL = `<svg class="trefoil" viewBox="-50 -50 100 100" aria-hidden="true"><circle r="48" fill="#e0b040" stroke="#1a1408" stroke-width="4"/>${[60, 180, 300].map((a) => `<path d="M0 0 L${(40 * Math.sin((a - 30) * Math.PI / 180)).toFixed(1)} ${(-40 * Math.cos((a - 30) * Math.PI / 180)).toFixed(1)} A40 40 0 0 1 ${(40 * Math.sin((a + 30) * Math.PI / 180)).toFixed(1)} ${(-40 * Math.cos((a + 30) * Math.PI / 180)).toFixed(1)} Z" fill="#1a1408"/>`).join('')}<circle r="13" fill="#e0b040"/><circle r="8" fill="#1a1408"/></svg>`;
@@ -47,9 +49,10 @@ export class Screens {
         <button class="btn dailybtn" data-a="daily">Daily expedition <span>#${daily().num}${Daily.get(daily().key).best ? ' · best ' + Daily.get(daily().key).best : ''}</span></button>
         <button class="btn shelterbtn" data-a="shelter">Shelter <span>${ISO} ${Meta.load().iso}</span></button>
         <button class="btn" data-a="hall">Hall of the Dead</button>
-        <button class="btn" data-a="settings">Settings</button>
+        <div class="pair"><button class="btn" data-a="guide">Field guide</button><button class="btn" data-a="settings">Settings</button></div>
       </div>
-      <div class="foot">Move with the left thumb · Aim and fire are automatic · Find the Epicenter</div>`, 'center');
+      <div class="foot">${TOUCH ? 'Move with the left thumb' : 'Move with WASD'} · Aim and fire are automatic · Find the Epicenter</div>`, 'center');
+    this.on('[data-a=guide]', () => this.guide(() => this.title()));
     this.on('[data-a=new]', () => this.difficulty());
     this.on('[data-a=continue]', () => g.continueRun());
     this.on('[data-a=hall]', () => this.hall());
@@ -61,7 +64,7 @@ export class Screens {
   // run setup: difficulty plates and personnel-file kit dossiers
   difficulty() {
     const g = this.g, kits = g.unlocks.kits();
-    const skulls = { survivor: 1, wastelander: 2, hardcore: 3 };
+    const skulls = { survivor: 1, wastelander: 2, hardcore: 3, nightmare: 4 }, open = (id) => g.unlocks.diff(id);
     const st = this.setup || (this.setup = { conds: [], seed: null, code: '' });
     const kitIcons = (k) => (Array.isArray(k.weapons) ? k.weapons : [null, null]).map((b) => {
       const c = b && g.icons.cls({ kind: 'weapon', base: b });
@@ -73,7 +76,7 @@ export class Screens {
         <button class="card mode" data-m="full"><b>Full run</b><span>2.8 km to the Epicenter · 1–2 h</span></button>
         <button class="card mode" data-m="expedition"><b>Expedition</b><span>900 m · 20–30 min · faster danger · half isotopes</span></button>
       </div>
-      <div class="diffsel">${Object.entries(DIFFICULTY).map(([id, d]) => `<button class="card diff" data-d="${id}"><b>${d.name}</b><span class="skulls">${'☠'.repeat(skulls[id] || 2)}</span><span>${d.desc}</span></button>`).join('')}</div>
+      <div class="diffsel">${Object.entries(DIFFICULTY).map(([id, d]) => `<button class="card diff ${open(id) ? '' : 'locked'}" data-d="${id}" ${open(id) ? '' : 'disabled'}><b>${d.name}</b><span class="skulls">${'☠'.repeat(skulls[id] || 2)}</span><span>${open(id) ? `${d.desc} ${d.iso === 1 ? '' : `Isotopes ×${d.iso}.`}` : `Locked: ${d.unlock.toLowerCase()}`}</span></button>`).join('')}</div>
       <h3>Personnel file · starting kit</h3>
       <div class="dossiers">${kits.map((k, i) => `<button class="card kit dossier ${k.locked ? 'locked' : ''}" data-k="${k.id}" ${k.locked ? 'disabled' : ''} style="--rot:${((i * 37) % 5 - 2) * 0.6}deg">
         <span class="ftab">FILE ${String(i + 1).padStart(2, '0')}</span><span class="clip"></span>
@@ -82,6 +85,7 @@ export class Screens {
       <div class="menu row setupbar"><button class="btn" data-a="back">Back</button><button class="btn condbtn" data-a="conds">Options${st.conds.length || st.seed != null || (st.ending && st.ending !== 'epicenter') ? ` <span>${st.ending && st.ending !== 'epicenter' ? ENDINGS[st.ending].icon + ' ' : ''}×${condMult(st.conds).toFixed(2)}${st.seed != null ? ' · seed' : ''}</span>` : ''}</button><button class="btn big go" data-a="go">Explore</button></div>`, 'center');
     let diff = st.diff || g.settings.lastDiff || 'wastelander', kit = st.kit || g.settings.lastKit || 'scav', mode = st.mode || g.settings.lastMode || 'full';
     if (!kits.find((k) => k.id === kit && !k.locked)) kit = 'scav';
+    if (!DIFFICULTY[diff] || !open(diff)) diff = 'wastelander';
     const sync = () => { this.root.querySelectorAll('[data-m]').forEach((b) => b.classList.toggle('sel', b.dataset.m === mode)); this.root.querySelectorAll('[data-d]').forEach((b) => b.classList.toggle('sel', b.dataset.d === diff)); this.root.querySelectorAll('[data-k]').forEach((b) => b.classList.toggle('sel', b.dataset.k === kit)); };
     sync();
     this.on('[data-m]', (e, b) => { mode = b.dataset.m; if (st.seed != null) { st.seed = null; st.code = ''; } sync(); });
@@ -234,7 +238,7 @@ export class Screens {
       <div class="menu">
         <button class="btn big" data-a="resume">Resume</button>
         <button class="btn" data-a="inv">Inventory</button>
-        <button class="btn" data-a="settings">Settings</button>
+        <div class="pair"><button class="btn" data-a="guide">Field guide</button><button class="btn" data-a="settings">Settings</button></div>
         <button class="btn warn" data-a="quit">Save & quit to title</button>
         ${g.won ? '<button class="btn ghost" data-a="retire">End run (you won)</button>' : '<button class="btn ghost" data-a="abandon">Abandon run</button>'}
       </div>`, 'center dim');
@@ -244,6 +248,7 @@ export class Screens {
     this.on('[data-a=settings]', () => this.settings(() => this.pause()));
     this.on('[data-a=quit]', () => g.quitToTitle());
     this.on('[data-a=retire]', () => g.endVictorious());
+    this.on('[data-a=guide]', () => this.guide(() => this.pause()));
     this.on('[data-a=abandon]', (e, b) => { if (b.dataset.confirm) g.abandon(); else { b.dataset.confirm = 1; b.textContent = 'Tap again — this kills your survivor'; } });
   }
 
@@ -257,16 +262,88 @@ export class Screens {
       <div class="settings">
         <fieldset class="plate"><legend>Audio</legend>${range('sfxVol', 'Sound effects', 0, 1, 0.05)}${range('musicVol', 'Music', 0, 1, 0.05)}</fieldset>
         <fieldset class="plate"><legend>Display</legend>${range('zoom', 'Zoom', 0.7, 1.4, 0.05)}${sel('quality', 'Graphics', ['auto', 'low', 'medium', 'high'].map((q) => [q, q[0].toUpperCase() + q.slice(1)]))}${chk('fps', 'Show FPS')}</fieldset>
-        <fieldset class="plate"><legend>Gameplay</legend>${sel('autoScrap', 'Auto-scrap junk', [['off', 'Off'], ['common', 'Commons'], ['uncommon', 'Up to uncommon'], ['rare', 'Up to rare']])}${chk('dmgNumbers', 'Damage numbers')}</fieldset>
+        <fieldset class="plate"><legend>Gameplay</legend>${sel('autoScrap', 'Auto-scrap junk', [['off', 'Off'], ['common', 'Commons'], ['uncommon', 'Up to uncommon'], ['rare', 'Up to rare']])}${chk('dmgNumbers', 'Damage numbers')}${chk('tips', 'Tips while playing')}<button class="btn small" data-a="again">Show all tips again</button></fieldset>
         <fieldset class="plate"><legend>Comfort</legend>${chk('shake', 'Screen shake')}${chk('reduceFx', 'Reduce screen effects' + (sys ? ' <em>(system)</em>' : ''), s.reduceFx || sys, sys)}</fieldset>
+        <fieldset class="plate"><legend>Save data</legend><p>Your run, Shelter and Hall live in this browser only. Keep a backup, or move them to another device.</p>
+          <div class="pair"><button class="btn small" data-a="backup">Back up</button><button class="btn small" data-a="restore" ${g.state === 'title' ? '' : 'disabled'}>Restore…</button></div>
+          ${g.state === 'title' ? '' : '<p>Restore from the title screen.</p>'}<input type="file" id="bakfile" accept=".json,application/json,text/plain" hidden><p class="bakmsg" role="status"></p></fieldset>
       </div>
-      <div class="menu"><button class="btn big" data-a="back">Back</button></div>`, 'center dim');
+      <div class="menu"><button class="btn big" data-a="back">Back</button><button class="btn ghost" data-a="credits">Credits and licences</button></div>`, 'center dim');
+    this.bindBackup();
+    this.on('[data-a=again]', (e, b) => { g.guide.again(); b.textContent = 'Tips will show again'; const c = this.root.querySelector('[data-s=tips]'); if (c) c.checked = true; });
+    this.on('[data-a=credits]', () => { g.saveSettings(); this.credits(() => this.settings(back)); });
     this.root.querySelectorAll('[data-s]').forEach((el) => el.addEventListener('input', () => {
       const k = el.dataset.s;
       s[k] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
       g.applySettings(k);
     }));
     this.on('[data-a=back]', () => { g.saveSettings(); back(); });
+  }
+
+  // ---------- save backup ----------
+  bindBackup() {
+    const g = this.g, msg = this.root.querySelector('.bakmsg'), say = (t) => { msg.textContent = t; }, file = this.root.querySelector('#bakfile');
+    this.on('[data-a=backup]', async () => {
+      g.saveSettings(); g.persist();
+      const d = new Date(), name = `radiation-backup-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`;
+      const f = new File([makeBackup()], name, { type: 'application/json' });
+      if (TOUCH && navigator.canShare?.({ files: [f] })) { // phones: the share sheet offers Files, mail, AirDrop...
+        try { await navigator.share({ files: [f] }); say('Backup shared.'); return; } catch (err) { if (err.name === 'AbortError') return; }
+      }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      say(`Saved as ${name}.`);
+    });
+    this.on('[data-a=restore]', () => file.click());
+    file.addEventListener('change', async () => {
+      const f = file.files[0]; file.value = ''; if (!f) return;
+      try { this.confirmRestore(readBackup(await f.text())); } catch (err) { say(err.message); }
+    });
+  }
+  confirmRestore({ data, summary: s }) {
+    const g = this.g, m = Meta.load(), now = [`${m.iso} isotopes`, `${Object.values(m.up).reduce((a, b) => a + b, 0)} upgrades`, `${g.save.hall().length} in the Hall`, g.save.hasRun() ? 'a run in progress' : 'no run in progress'];
+    this.show('replace', `
+      <div class="hazard-head"><h2>Restore backup?</h2></div>
+      <div class="plate replace"><p>This replaces everything on this device.</p>
+        <b>Backup${s.date ? ' of ' + s.date.toLocaleDateString() : ''}</b><span>${s.iso} isotopes · ${s.upgrades} upgrades · ${s.hall} in the Hall</span><span>${s.run ? `Run in progress, level ${s.run.level}` : 'No run in progress'}</span>
+        <span>On this device now: ${now.join(' · ')}</span></div>
+      <div class="menu"><button class="btn big" data-a="back">Keep what I have</button><button class="btn warn" data-a="do">Replace with the backup</button></div>`, 'center dim');
+    this.on('[data-a=back]', () => this.settings(() => this.title()));
+    this.on('[data-a=do]', () => {
+      g.noSave = true; // nothing may write over the restored data before the reload
+      if (restoreBackup(data)) { location.reload(); return; }
+      g.noSave = false; this.settings(() => this.title()); this.root.querySelector('.bakmsg').textContent = 'This browser has no room for the backup. Nothing was changed.';
+    });
+  }
+  badSave() {
+    const g = this.g;
+    this.show('replace', `
+      <div class="hazard-head"><h2>This save won’t open</h2></div>
+      <div class="plate replace"><p>The saved run is damaged or was made by another version of the game. Your Shelter and the Hall are fine.</p></div>
+      <div class="menu"><button class="btn big" data-a="back">Back</button><button class="btn warn" data-a="del">Delete the saved run</button></div>`, 'center dim');
+    this.on('[data-a=back]', () => this.title());
+    this.on('[data-a=del]', () => { g.save.clearRun(); this.title(); });
+  }
+
+  // every tip as a reference, plus the controls
+  guide(back) {
+    const keys = [['WASD / arrows', 'Move'], ['Space', 'Dash'], ['Q', 'Grenade'], ['E', 'Medkit'], ['R', 'Rad-X'], ['F', 'Interact'], ['I / Tab', 'Inventory'], ['Esc / P', 'Pause, back']];
+    this.show('guide', `
+      <div class="hazard-head"><h2>Field guide</h2></div>
+      <div class="guide">${[...TOPICS, ...TOPIC_EXTRA].map((t) => `<section class="plate"><h3>${t.name}</h3><p>${t.text()}</p></section>`).join('')}
+        ${TOUCH ? '' : `<section class="plate"><h3>Keys</h3><dl>${keys.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>`}</div>
+      <div class="menu setupbar"><button class="btn big" data-a="back">Back</button></div>`, 'center dim');
+    this.on('[data-a=back]', () => back());
+  }
+
+  credits(back) {
+    this.show('credits', `
+      <div class="hazard-head"><h2>Credits</h2></div>
+      <div class="guide">
+        <section class="plate"><h3>RADIATION</h3><p>Free software under the GNU General Public License v3. Source code: <a href="https://github.com/gstipi/radiation" target="_blank" rel="noopener">github.com/gstipi/radiation</a></p></section>
+        <section class="plate"><h3>Built with</h3><p>three.js, © 2010–2026 three.js authors, MIT licence.<br>simplex-noise, © 2018 Jonas Wagner, MIT licence.<br>Black Ops One by James Grieshaber and Eben Sorkin (Sorkin Type), SIL Open Font License 1.1.</p><p><a href="./licenses.txt" target="_blank" rel="noopener">Full licence texts</a></p></section>
+      </div>
+      <div class="menu setupbar"><button class="btn big" data-a="back">Back</button></div>`, 'center dim');
+    this.on('[data-a=back]', () => back());
   }
 
   isoLine(rec) { return rec.iso != null ? `<div class="isoline">${ISO} +${rec.iso} isotopes recovered <em>· ${rec.isoBank} in the Shelter</em></div>` : ''; }
